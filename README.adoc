@@ -90,7 +90,7 @@ art/                 the icon's source (icon.py)
 docs/                screenshots, coverage badge
 ----
 
-`make` lists the targets: `make arch-install`, `make phone-install PHONE=…`, `make test`, `make shaders`.
+`make` lists the targets: `make arch-install` (the release), `make arch-git-install` (`ryugin-git`, your working tree), `make phone-install PHONE=…`, `make test`, `make shaders`.
 The Sailfish OS package needs the Sailfish SDK in `~/SailfishOS`, `aarch64-linux-gnu-gcc` and `rpm-tools`; `make phone-install PHONE=…` builds it and installs it over SSH.
 
 Tests: `make test` (needs `golangci-lint`). Lint with no warning, the Go and QML tests against a mock Navidrome, headless, and the real program; any QML warning fails, and the Go coverage must be 100 %.
