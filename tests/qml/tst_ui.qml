@@ -456,6 +456,16 @@ TestCase {
         Api.checkLibrary();
         tryVerify(function () { return mock.called("getAlbumList2", "type=newest") && mock.called("getAlbumList2", "alphabeticalByName") && mock.called("getArtists"); }, 5000);
         verify(home.newest.length > 0 && albums.albums.length > 0, "the old lists stay while the new ones come");
+        // A scan still running: asked again on its own until it ends, then the reload.
+        mock.scan(true);
+        Api.checkLibrary();
+        tryVerify(function () { return Api.scanWait.running; }, 5000);
+        mock.calls(true);
+        Api.scanWait.interval = 100;
+        mock.scan();
+        tryVerify(function () { return mock.called("getAlbumList2", "alphabeticalByName"); }, 5000);
+        verify(!Api.scanWait.running, "the scan ended: no more asking");
+        Api.scanWait.interval = 30000;
     }
 
     // ---- Its menu again: the page is kept (no blink), scrolled to the top; from an album
