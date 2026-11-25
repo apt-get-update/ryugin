@@ -84,7 +84,7 @@ if [ "$1" = install ]; then
     [ -n "$2" ] || { echo "usage: $0 install PHONE" >&2; exit 1; }
     # qt-runner (the window for Qt 6 apps), Chum's with a music cover (play/pause, next) and
     # D-Bus activate: github.com/rinigus/qt-runner pull request, shipped with the release.
-    qtr=qt-runner-0.4.6-1.9.2.bso.mpris3.aarch64.rpm
+    qtr=qt-runner-0.4.6-1.9.2.bso.mpris4.aarch64.rpm
     [ -e "RPMS/$qtr" ] || curl -fLo "RPMS/$qtr" "https://github.com/apt-get-update/ryugin/releases/download/v1.0.0/$qtr"
     scp "$rpm" "RPMS/$qtr" "defaultuser@$2:"
     # Chum and its testing repo (Qt 6) for the phone's own release, once.
