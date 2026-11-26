@@ -3,10 +3,13 @@ import QtQuick.Effects
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// The song's cover as the page's wallpaper, under glass as Sailfish shows the ambience's
-// wallpaper inside an app: filling the page, blurred (at 256 px, stretched, then blurred
-// again), toned to the scheme (darkened, or washed white), tinted with the highlight
-// dimmer, dithered. A new cover fades in over the last.
+// The song's cover as the app's wallpaper (ryugin.qml: under every page), treated as
+// Sailfish treats the ambience's behind an app (Keel's ApplicationWindow and its
+// keelambience image provider): at an eighth of the window, blurred about 7.5% of its
+// width, toned to the scheme (black 62%, or white 45%), tinted with the highlight
+// dimmer, dithered as glass. Shown while the app follows the song's colours. A new cover
+// fades in over the last. Drawn once into a picture, kept until the cover changes (not
+// blurred again each frame).
 SilicaItem {
     id: backdrop
 
@@ -14,7 +17,10 @@ SilicaItem {
     readonly property string _source: R.Player.current ? R.Api.cover(R.Player.current.cover, 256) : ""
     property bool _second
 
+    visible: R.Theme.settings.followCover && R.Player.current !== null
     clip: true
+    layer.enabled: visible
+    palette.highlightDimmerColor: pageStack.palette.highlightDimmerColor
 
     on_SourceChanged: {
         if (covers.count === 2) {
@@ -42,8 +48,8 @@ SilicaItem {
                 height: 1.5 * parent.height
                 fillMode: Image.PreserveAspectCrop
                 sourceSize {
-                    width: 256
-                    height: 256
+                    width: width / 8
+                    height: height / 8
                 }
                 smooth: true
                 asynchronous: true
@@ -69,7 +75,7 @@ SilicaItem {
     Rectangle {
         anchors.fill: parent
         color: backdrop._light ? "white" : "black"
-        opacity: backdrop._light ? 0.35 : 0.4
+        opacity: backdrop._light ? 0.45 : 0.62
     }
     Rectangle {
         anchors.fill: parent

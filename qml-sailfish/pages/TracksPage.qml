@@ -15,7 +15,11 @@ Page {
 
     SilicaListView {
         anchors.fill: parent
-        bottomMargin: R.Player.current ? Theme.itemSizeLarge : 0 // the player docked over its end
+        // Room for the player docked over its end (the pull-down menu owns bottomMargin).
+        footer: Item {
+            width: 1
+            height: R.Player.current ? Theme.itemSizeLarge : 0
+        }
         model: page.tracks
 
         Pulley {

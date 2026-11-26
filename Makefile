@@ -9,7 +9,7 @@ QSB ?= /usr/lib/qt6/bin/qsb
 ARCH = packaging/arch
 SAILFISH = packaging/sailfish/build.sh
 
-.PHONY: help all arch arch-install arch-git arch-git-install phone phone-install test bench shaders clean need-phone
+.PHONY: help all arch arch-install arch-git arch-git-install phone phone-install phone-test test bench shaders clean need-phone
 
 help:
 	@echo "make arch            Arch package of the release ($(ARCH)/*.pkg.tar.zst)"
@@ -20,7 +20,8 @@ help:
 	@echo "make phone-install   build and install it on PHONE"
 	@echo "make all             both packages"
 	@echo "make test            lint and every test (tests/run.sh)"
-	@echo "make bench           bench on PHONE (tests/phone.sh)"
+	@echo "make phone-test      every page on PHONE, the keyboard, landscape, quitting"
+	@echo "make bench           page switches on PHONE, slow frames (PERF=1 tests/silica.sh)"
 	@echo "make shaders         compile qml/ shaders to .qsb"
 	@echo "make clean           remove the build leftovers"
 
@@ -47,8 +48,13 @@ phone-install: need-phone
 test:
 	tests/run.sh
 
+phone-test: need-phone
+	PLAY=1 tests/silica.sh $(PHONE) home AlbumsPage ArtistsPage PlaylistsPage FavoritesPage SettingsPage QueuePage NowPlayingPage LyricsPage
+	NOBUILD=1 KEYBOARD=1 tests/silica.sh $(PHONE) SearchPage LoginDialog
+	NOBUILD=1 PLAY=1 LANDSCAPE=1 tests/silica.sh $(PHONE) home NowPlayingPage LyricsPage
+
 bench: need-phone
-	tests/phone.sh $(PHONE)
+	PERF=1 PLAY=1 tests/silica.sh $(PHONE)
 
 # GLSL for desktop GL and for GLES (phones: 100 es, as Qt's own shaders, or GLES will not
 # link ours with them), HLSL and MSL.

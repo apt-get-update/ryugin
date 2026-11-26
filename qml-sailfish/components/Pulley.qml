@@ -8,6 +8,19 @@ import Sailfish.Silica 1.0
 PullDownMenu {
     id: menu
 
+    // A page at its top stays there when what is above its first row grows (a header
+    // filled once loaded): Silica's C++ does it, Keel's lists stayed where they were, a line
+    // down.
+    property real _rest: NaN
+
+    on_InactivePositionChanged: {
+        var f = flickable
+        if (f && !f.moving && !active && Math.abs(f.contentY - _rest) < 1) {
+            f.contentY = _inactivePosition
+        }
+        _rest = _inactivePosition
+    }
+
     property Connections _keelFix: Connections {
         target: menu.flickable
 

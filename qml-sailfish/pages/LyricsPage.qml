@@ -1,7 +1,6 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
-import "../components"
 
 // The song's lyrics: synced ones follow the song, the line sung lit and kept in the middle,
 // word by word when the lyrics have word times (1.2's); a tap on a line goes there.
@@ -44,10 +43,6 @@ Page {
         onTriggered: page.ms = R.Player.position + Math.min(1000, Date.now() - page._stamp)
     }
 
-    Backdrop {
-        anchors.fill: parent
-    }
-
     SilicaListView {
         id: list
 
@@ -59,9 +54,10 @@ Page {
         preferredHighlightEnd: height / 2
         highlightMoveDuration: 400
 
+        // Named as Sailfish's pages are (it opens from Now playing's title too), the song under.
         header: PageHeader {
-            title: R.Player.current ? R.Player.current.title : ""
-            description: R.Player.current ? R.Player.current.artist : ""
+            title: "Lyrics"
+            description: R.Player.current ? R.Player.current.title + "  ·  " + R.Player.current.artist : ""
         }
 
         delegate: BackgroundItem {

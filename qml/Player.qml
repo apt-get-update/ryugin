@@ -387,9 +387,7 @@ QtObject {
             seeked: seeked,
             nonce: Math.random()
         };
-        if (withTrack)
-            state.recentArt = recentArt();
-        if (withTrack && current && !restored) // restored: not yet, the cover keeps its split
+        if (withTrack && current && !restored) // restored: not played yet in this run
             state.track = {
                 id: current.id, title: current.title, artist: current.artist, album: current.album,
                 art: Api.cover(current.cover, 512), length: current.duration * 1000000
@@ -397,9 +395,9 @@ QtObject {
         bridge.objectName = JSON.stringify(state);
     }
 
-    // The covers of the last 3 albums played, for MPRIS (qt-runner's cover on Sailfish OS
-    // shows them while nothing plays, as the media player does); the server's newest
-    // albums fill in until 3 were played.
+    // The covers of the last 3 albums played, for the Sailfish home screen's card while
+    // nothing plays (as the media player's); the server's newest albums fill in until 3
+    // were played.
     property var serverCovers: []
     function recentArt() {
         // One per album: its songs can each have their own cover id.
@@ -417,9 +415,7 @@ QtObject {
         if (Api.configured)
             Api.albumList("newest", 3, 0, function (l) {
                 serverCovers = l.map(function (a) { return a.cover; });
-                report(true, false);
             });
-        report(true, false);
     }
     onBridgeChanged: lookServerCovers()
     readonly property Connections apiConfigured: Connections {

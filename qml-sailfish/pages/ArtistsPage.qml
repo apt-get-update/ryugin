@@ -36,7 +36,7 @@ Page {
 
         delegate: ListItem {
             contentHeight: Theme.itemSizeSmall
-            onClicked: pageStack.push(Qt.resolvedUrl("ArtistPage.qml"), { artistId: model.id, name: model.name })
+            onClicked: pageStack.animatorPush(Qt.resolvedUrl("ArtistPage.qml"), { artistId: model.id, name: model.name })
 
             Label {
                 anchors {

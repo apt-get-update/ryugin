@@ -37,7 +37,7 @@ Page {
             ValueButton {
                 label: "Server"
                 value: R.Api.configured ? R.Api.settings.user + " @ " + R.Api.settings.url : "None"
-                onClicked: pageStack.push(Qt.resolvedUrl("LoginDialog.qml"))
+                onClicked: pageStack.animatorPush(Qt.resolvedUrl("LoginDialog.qml"))
             }
 
             SectionHeader {

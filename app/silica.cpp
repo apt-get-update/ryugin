@@ -23,6 +23,10 @@ void silica_application(int *argc, char **argv)
 void *silica_view(void)
 {
     view = SailfishApp::createView();
+    // The card's close: Keel calls Qt.quit(). Out of the event loop at once, as Keel's own
+    // SIGTERM does: QCoreApplication::quit() first closes the windows, Keel refuses the close
+    // and asks to quit again, round and round (the app never died).
+    QObject::connect(view->engine(), &QQmlEngine::quit, qApp, [] { QCoreApplication::exit(0); }, Qt::QueuedConnection);
     return view->rootContext();
 }
 

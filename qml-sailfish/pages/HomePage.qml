@@ -3,8 +3,9 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// The library's sections, as Jolla's Media player lists them, then the albums played
-// lately, the most played and the newest.
+// One tap to play (50 random songs, the library's radio), then the library's
+// sections, as Jolla's Media player lists them, the songs played lately, the albums added
+// lately (new music, to play at once), played lately and the most played.
 Page {
     id: page
 
@@ -29,21 +30,17 @@ Page {
 
     SilicaFlickable {
         anchors.fill: parent
-        bottomMargin: R.Player.current ? Theme.itemSizeLarge : 0 // the player docked over its end
-        contentHeight: column.height + Theme.paddingLarge
+        // With room for the player docked over its end (the pull-down menu owns bottomMargin).
+        contentHeight: column.height + Theme.paddingLarge + (R.Player.current ? Theme.itemSizeLarge : 0)
 
         Pulley {
             MenuItem {
                 text: "Settings"
-                onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
-            }
-            MenuItem {
-                text: "Feeling lucky"
-                onClicked: R.Api.randomSongs(50, function (l) { R.Player.play(l, 0) })
+                onClicked: pageStack.animatorPush(Qt.resolvedUrl("SettingsPage.qml"))
             }
             MenuItem {
                 text: "Search"
-                onClicked: pageStack.push(Qt.resolvedUrl("SearchPage.qml"))
+                onClicked: pageStack.animatorPush(Qt.resolvedUrl("SearchPage.qml"))
             }
         }
 
@@ -54,6 +51,66 @@ Page {
 
             PageHeader {
                 title: "Ryūgin"
+            }
+
+            SectionHeader {
+                text: "Play"
+            }
+            Repeater {
+                model: [
+                    { name: "Feeling lucky", hint: "50 random songs", icon: "image://theme/icon-m-shuffle",
+                      run: function () { R.Api.randomSongs(50, function (l) { R.Player.play(l, 0) }) } },
+                    { name: "Library radio", hint: "500 random songs", icon: "image://theme/icon-m-media-radio",
+                      run: function () { R.Api.randomSongs(500, function (l) { R.Player.play(l, 0) }) } }
+                ]
+
+                delegate: BackgroundItem {
+                    id: action
+
+                    width: column.width
+                    height: Theme.itemSizeMedium
+                    enabled: R.Api.configured
+                    onClicked: modelData.run()
+
+                    Icon {
+                        id: actionIcon
+
+                        anchors {
+                            left: parent.left
+                            leftMargin: Theme.horizontalPageMargin
+                            verticalCenter: parent.verticalCenter
+                        }
+                        source: modelData.icon
+                        highlighted: action.highlighted
+                    }
+                    Column {
+                        anchors {
+                            left: actionIcon.right
+                            leftMargin: Theme.paddingLarge
+                            right: parent.right
+                            rightMargin: Theme.horizontalPageMargin
+                            verticalCenter: parent.verticalCenter
+                        }
+
+                        Label {
+                            width: parent.width
+                            truncationMode: TruncationMode.Fade
+                            color: action.highlighted ? palette.highlightColor : palette.primaryColor
+                            text: modelData.name
+                        }
+                        Label {
+                            width: parent.width
+                            truncationMode: TruncationMode.Fade
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: action.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
+                            text: modelData.hint
+                        }
+                    }
+                }
+            }
+
+            SectionHeader {
+                text: "Library"
             }
 
             Repeater {
@@ -70,7 +127,7 @@ Page {
                     width: column.width
                     height: Theme.itemSizeSmall
                     enabled: R.Api.configured
-                    onClicked: pageStack.push(Qt.resolvedUrl(modelData.page))
+                    onClicked: pageStack.animatorPush(Qt.resolvedUrl(modelData.page))
 
                     Icon {
                         id: icon
@@ -97,15 +154,19 @@ Page {
 
             Shelf {
                 title: "Recently played"
+                songs: R.Player.history
+            }
+            Shelf {
+                title: "Recently added"
+                albums: page.newest
+            }
+            Shelf {
+                title: "Recent albums"
                 albums: page.recent
             }
             Shelf {
                 title: "Most played"
                 albums: page.frequent
-            }
-            Shelf {
-                title: "New"
-                albums: page.newest
             }
         }
 

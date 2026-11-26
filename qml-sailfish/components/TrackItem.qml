@@ -2,7 +2,8 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// One song in a list: title over artist, its length; the playing one lit. A tap plays the
+// One song in a list: its album's cover (or its number, on its album), title over artist,
+// its length; the playing one lit. A tap plays the
 // list from it, a long press offers the rest.
 ListItem {
     id: item
@@ -29,7 +30,7 @@ ListItem {
         MenuItem {
             visible: item.track.albumId !== ""
             text: "Go to album"
-            onClicked: pageStack.push(Qt.resolvedUrl("../pages/AlbumPage.qml"), { albumId: item.track.albumId })
+            onClicked: pageStack.animatorPush(Qt.resolvedUrl("../pages/AlbumPage.qml"), { albumId: item.track.albumId })
         }
     }
 
@@ -48,10 +49,30 @@ ListItem {
         text: item.track.number || ""
     }
 
+    Image {
+        id: art
+
+        visible: !item.showNumber
+        anchors {
+            left: parent.left
+            leftMargin: Theme.horizontalPageMargin
+            verticalCenter: parent.verticalCenter
+        }
+        width: visible ? Theme.itemSizeMedium - 2 * Theme.paddingSmall : 0
+        height: width
+        sourceSize {
+            width: width
+            height: height
+        }
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        source: visible ? R.Api.cover(item.track.cover, 128) : ""
+    }
+
     Column {
         anchors {
-            left: number.right
-            leftMargin: item.showNumber ? Theme.paddingMedium : Theme.horizontalPageMargin
+            left: item.showNumber ? number.right : art.right
+            leftMargin: item.showNumber ? Theme.paddingMedium : Theme.paddingLarge
             right: length.left
             rightMargin: Theme.paddingMedium
             verticalCenter: parent.verticalCenter

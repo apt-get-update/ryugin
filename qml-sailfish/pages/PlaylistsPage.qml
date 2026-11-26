@@ -25,7 +25,7 @@ Page {
 
         delegate: ListItem {
             contentHeight: Theme.itemSizeMedium
-            onClicked: pageStack.push(Qt.resolvedUrl("PlaylistPage.qml"), { playlistId: modelData.id, name: modelData.name })
+            onClicked: pageStack.animatorPush(Qt.resolvedUrl("PlaylistPage.qml"), { playlistId: modelData.id, name: modelData.name })
 
             Image {
                 id: art

@@ -1,4 +1,4 @@
-import QtQuick 2.0
+import QtQuick 6.4
 import Sailfish.Silica 1.0
 import "../qml" as R
 import "components"
@@ -52,6 +52,7 @@ ApplicationWindow {
     }
 
     allowedOrientations: defaultAllowedOrientations
+    _defaultPageOrientations: defaultAllowedOrientations // the pages too (Sailfish's app template)
 
     onGoCommandChanged: {
         var c = JSON.parse(goCommand)
@@ -84,7 +85,6 @@ ApplicationWindow {
             R.Api.streamProxy = goStreamProxy // qmllint disable unqualified
         }
         R.Api.cache({ on: R.Player.settings.cache ? 1 : 0, limit: R.Player.settings.cacheLimit })
-        R.Player.backdropSide = Math.max(width, height) // asks Go for the song's colours
         Object.keys(_palette).forEach(function (name) {
             pageStack.palette[name] = Qt.binding(function () { return app._palette[name] })
             player.songPalette[name] = Qt.binding(function () { return app._palette[name] })
@@ -95,21 +95,93 @@ ApplicationWindow {
         if (typeof goShot !== "undefined") {
             _shot.start()
         }
+        if (typeof goLandscape !== "undefined") {
+            deviceOrientation = Orientation.Landscape
+        }
         if (typeof goScroll !== "undefined") {
             _scroll.start()
         }
+        if (typeof goPerf !== "undefined") {
+            _perf.running = true
+        }
+        if (typeof goKeyboard !== "undefined") {
+            _keyboard.start()
+        }
     }
 
-    // Minimized: the desktop's player does less (Nav.covered).
+    // Asks Go for the song's colours, once the window has its size (none yet when made).
     Binding {
-        target: R.Nav
-        property: "covered"
-        value: !app.applicationActive
+        target: R.Player
+        property: "backdropSide"
+        value: Math.max(app.width, app.height)
+        when: app.width > 0
+    }
+
+    // The song's cover, the wallpaper under every page, turned with them (as the ambience's
+    // in landscape), one for each way: on a turn, the new one is under at once and the one
+    // before fades out over it, as long as the page's own turn (Silica's: out, turn, in).
+    // Out of the window's content, which fades out while the screen turns: it stays, as a
+    // real wallpaper behind an app.
+    Item {
+        id: backdrops
+
+        readonly property int orientation: pageStack.currentPage ? pageStack.currentPage.orientation : Orientation.Portrait
+        readonly property bool landscape: (orientation & Orientation.LandscapeMask) !== 0
+        readonly property Item shown: turns.count === 2 ? turns.itemAt(landscape ? 1 : 0) : null
+        // The page's turn, in degrees.
+        readonly property int angle: orientation === Orientation.Landscape ? 90
+                                   : orientation === Orientation.PortraitInverted ? 180
+                                   : orientation === Orientation.LandscapeInverted ? 270 : 0
+
+        anchors.fill: parent
+        z: -1
+        Component.onCompleted: parent = app
+
+        Repeater {
+            id: turns
+
+            model: 2 // portrait, landscape
+
+            Item {
+                readonly property bool mine: (index === 1) === backdrops.landscape
+
+                anchors.centerIn: parent
+                width: index === 1 ? parent.height : parent.width
+                height: index === 1 ? parent.width : parent.height
+                rotation: (index === 1) === backdrops.landscape ? backdrops.angle : index * 90
+                z: mine ? 0 : 1
+                opacity: mine ? 1 : 0
+                onMineChanged: {
+                    fade.stop()
+                    if (mine) {
+                        opacity = 1
+                    } else {
+                        fade.start()
+                    }
+                }
+
+                NumberAnimation on opacity {
+                    id: fade
+
+                    running: false
+                    from: 1
+                    to: 0
+                    duration: 300
+                    easing.type: Easing.InOutQuad
+                }
+
+                Backdrop {
+                    anchors.fill: parent
+                }
+            }
+        }
     }
 
     // Over the pages' end (they leave room for it), not beside: its glass shows them.
     MiniPlayer {
         id: player
+
+        backdrop: backdrops.shown
     }
 
     // tests/silica.sh, page "cover": the home screen's card, drawn over the window.
@@ -124,6 +196,64 @@ ApplicationWindow {
 
     // tests/silica.sh, SCROLL=1: the page's view, where it is each frame it moves (60 s),
     // while someone scrolls it.
+    // tests/silica.sh, KEYBOARD=1: the page's first text field focused and the keyboard
+    // shown, as a tap on it does ("keyboard:").
+    Timer {
+        id: _keyboard
+
+        function input(item) {
+            if (item.placeholderText !== undefined && item.forceActiveFocus !== undefined) {
+                return item
+            }
+            for (var i = 0; i < item.children.length; i++) {
+                var found = input(item.children[i])
+                if (found) {
+                    return found
+                }
+            }
+            return null
+        }
+
+        interval: 3000
+        onTriggered: {
+            var field = pageStack.currentPage ? input(pageStack.currentPage) : null
+            if (field) {
+                field.forceActiveFocus()
+                Qt.inputMethod.show()
+            }
+            console.log("keyboard:", field !== null, Qt.inputMethod.visible)
+        }
+    }
+    // tests/silica.sh, PERF=1: a page pushed and popped every 1.2 s for 20 s; the frames
+    // that took long logged ("perf:"), then a sum.
+    FrameAnimation {
+        id: _perf
+
+        property int frames
+        property int slow
+        property real worst
+        property real total
+
+        onTriggered: {
+            if (elapsedTime < 2) return
+            if (elapsedTime > 22) {
+                running = false
+                console.log("perf: frames", frames, "slow(>20ms)", slow, "worst", Math.round(worst * 1000), "ms", "fps", Math.round(frames / total))
+                return
+            }
+            frames++
+            total += frameTime
+            worst = Math.max(worst, frameTime)
+            if (frameTime > 0.02) {
+                slow++
+                console.log("perf: slow", Math.round(frameTime * 1000), "ms at +" + Math.round((elapsedTime % 1.2) * 1000), "depth", pageStack.depth)
+            }
+            if (Math.floor((elapsedTime - frameTime) / 1.2) !== Math.floor(elapsedTime / 1.2)) {
+                if (pageStack.depth > 1) pageStack.pop()
+                else pageStack.animatorPush(Qt.resolvedUrl("pages/" + (goPerf === "1" ? "AlbumsPage" : goPerf) + ".qml")) // qmllint disable unqualified
+            }
+        }
+    }
     Timer {
         id: _scroll
 

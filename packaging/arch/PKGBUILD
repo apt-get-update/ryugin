@@ -3,14 +3,14 @@
 # The latest commit, uncommitted changes included: PKGBUILD-git (ryugin-git).
 
 pkgname=ryugin
-pkgver=1.2.0
+pkgver=2.0.0beta1
 pkgrel=1
 pkgdesc="Navidrome player with synced lyrics (Go + QML)"
 arch=('x86_64')
 license=('AGPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'qt6-imageformats')
 makedepends=('go' 'git')
-source=("$pkgname::git+file://${startdir%/packaging/arch}#tag=v$pkgver")
+source=("$pkgname::git+file://${startdir%/packaging/arch}#tag=v${pkgver/beta/-beta}") # 2.0.0beta1: v2.0.0-beta1
 sha256sums=('SKIP')
 
 build() {

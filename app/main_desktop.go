@@ -14,14 +14,10 @@ import (
 )
 
 func main() {
-	sailfish := underQtRunner()
-	if running(sailfish) {
+	if running() {
 		return
 	}
 	startQt()
-	if sailfish {
-		logFile()
-	}
 	log.Println("start, pid", os.Getpid())
 	// $RYUGIN_QML, next to the binary, or the installed copy.
 	exe, _ := os.Executable()
@@ -32,9 +28,6 @@ func main() {
 	_, hasTray := newTray(dir, send)
 	root.SetProperty("hasTray", qt.NewQVariant8(hasTray))
 	newMenuBar(send)
-	if addr := os.Getenv("FLATPAK_MALIIT_CONTAINER_DBUS"); sailfish && addr != "" {
-		watchContainer(addr, send)
-	}
 	bridge.OnObjectNameChanged(fromQML(startMpris(send), send))
 
 	// SIGTERM (a logout, tests/run.sh) quits cleanly.

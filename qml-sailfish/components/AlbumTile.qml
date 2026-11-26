@@ -2,14 +2,30 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// An album as its cover, title and artist under it. A tap opens it.
+// An album (or a song) as its cover, title and artist under it. A tap opens the album, or
+// does what the row says (tapped); while a menu (of its row) is open, a tap only closes it.
 BackgroundItem {
     id: tile
 
     property var album
+    property bool opens: true
+    property ContextMenu menu: null
+
+    property bool _menuWasOpen // at the press: still shown (it starts closing at a press anywhere)
+
+    signal tapped()
 
     height: width + Theme.itemSizeSmall
-    onClicked: pageStack.push(Qt.resolvedUrl("../pages/AlbumPage.qml"), { albumId: album.id })
+    onPressed: _menuWasOpen = menu !== null && menu._open
+    onClicked: {
+        if (_menuWasOpen) {
+            menu.close()
+        } else if (opens) {
+            pageStack.animatorPush(Qt.resolvedUrl("../pages/AlbumPage.qml"), { albumId: album.id })
+        } else {
+            tapped()
+        }
+    }
 
     Image {
         id: art

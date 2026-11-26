@@ -11,10 +11,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime/coverage"
-	"strconv"
-	"strings"
-	"syscall"
 
 	qt "github.com/mappu/miqt/qt6"
 	"github.com/mappu/miqt/qt6/mainthread"
@@ -36,75 +32,10 @@ func qmlDir(main string, dirs ...string) string {
 	return ""
 }
 
-// phoneScale restarts the program with Qt scaling the UI to about 160 dpi, the size it is
-// drawn for, on a dense screen whose compositor gives no scale (a phone running Sailfish
-// OS's qt-runner). QT_SCALE_FACTOR, when set, wins; RYUGIN_DPI, when set, is the screen's dpi.
-func phoneScale() {
-	s := qt.QGuiApplication_PrimaryScreen()
-	dpi, err := strconv.ParseFloat(os.Getenv("RYUGIN_DPI"), 64)
-	if err != nil && s != nil {
-		dpi = s.PhysicalDotsPerInch()
-	}
-	if os.Getenv("QT_SCALE_FACTOR") != "" || s == nil || s.DevicePixelRatio() != 1 || dpi < 200 {
-		return
-	}
-	os.Setenv("QT_SCALE_FACTOR", fmt.Sprintf("%.2f", dpi/160))
-	_ = coverage.WriteCountersDir(os.Getenv("GOCOVERDIR")) // tests/run.sh: exec skips the exit that writes them
-	log.Println("phone scale:", syscall.Exec("/proc/self/exe", os.Args, os.Environ()))
-}
-
-// underQtRunner is true on Sailfish OS, whose qt-runner shows the app, and sets Qt up for
-// it: wl-shell, all its small compositor offers (Qt 6 tries xdg-shell otherwise).
-func underQtRunner() bool {
-	comm, _ := os.ReadFile(fmt.Sprintf("/proc/%d/comm", os.Getppid()))
-	if strings.TrimSpace(string(comm)) != "qt-runner" {
-		return false
-	}
-	if os.Getenv("QT_WAYLAND_SHELL_INTEGRATION") == "" {
-		os.Setenv("QT_WAYLAND_SHELL_INTEGRATION", "wl-shell")
-	}
-	sailfishEnv()
-	// qt-runner gives few frames: Qt's animations step one vsync per frame and crawl
-	// (a 0.6 s fade took seconds). Wall-clock steps keep them on time.
-	os.Setenv("QSG_USE_SIMPLE_ANIMATION_DRIVER", "1")
-	// Waiting for qt-runner's frame callbacks paces frames 8-28 ms apart (judder): draw
-	// without waiting, qt-runner shows the newest frame (tried on the phone: smoother).
-	os.Setenv("QSG_NO_VSYNC", "1")
-	return true
-}
-
-// sailfishEnv sets Qt up for Sailfish OS, under qt-runner or Keel.
-func sailfishEnv() {
-	// Qt writes to the journal when stderr is no terminal, and Sailfish OS drops QML's
-	// console.log there: to stderr (ryugin.log, logFile), console.log included.
-	os.Setenv("QT_FORCE_STDERR_LOGGING", "1")
-	if os.Getenv("QT_LOGGING_RULES") == "" {
-		os.Setenv("QT_LOGGING_RULES", "qml.debug=true")
-	}
-	// GStreamer, as Chum's qt6-start.sh sets for its Qt 6 apps: FFmpeg's sound came slow and
-	// distorted on the phone's speaker.
-	if os.Getenv("QT_MEDIA_BACKEND") == "" {
-		os.Setenv("QT_MEDIA_BACKEND", "gstreamer")
-	}
-}
-
-// logFile sends stderr (Qt, FFmpeg, Go, a crash's trace) to ~/.cache/ryugin/ryugin.log, the
-// last run's kept as ryugin.log.old: Sailfish OS's journal keeps only a few minutes.
-func logFile() {
-	cache, _ := os.UserCacheDir()
-	p := filepath.Join(cache, appID, appID+".log")
-	os.MkdirAll(filepath.Dir(p), 0o755)
-	os.Rename(p, p+".old")
-	if f, err := os.Create(p); err == nil {
-		_ = syscall.Dup3(int(f.Fd()), 2, 0) // failed: stderr as it was
-	}
-}
-
-// startQt makes the Qt application: names, 8 bits per colour, scaled on a phone.
+// startQt makes the Qt application: names, 8 bits per colour.
 func startQt() {
 	qtSetup()
 	qt.NewQApplication(os.Args) // widgets, for the tray icon
-	phoneScale()
 }
 
 // qtSetup sets what Qt needs before its application: names, 8 bits per colour.
@@ -161,16 +92,6 @@ func sender(root *qt.QObject) func(map[string]any) {
 	}
 }
 
-// watchContainer tells QML when qt-runner is in front or not (Sailfish OS).
-func watchContainer(addr string, send func(map[string]any)) {
-	conn, err := containerConn(addr)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "qt-runner bus:", err)
-		return
-	}
-	go watchActive(conn, send)
-}
-
 // startMpris puts the player on the session bus, or returns nil (and says why).
 func startMpris(send func(map[string]any)) *mpris {
 	conn, err := sessionBus()
@@ -194,9 +115,12 @@ func fromQML(player *mpris, send func(map[string]any)) func(string) {
 		}
 		if json.Unmarshal([]byte(msg), &req) == nil && req.CoverURL != "" {
 			go func() {
-				if c, w, f, err := coverLook(req.CoverURL, req.Side); err == nil {
-					send(map[string]any{"cmd": "coverColor", "color": c, "wash": w, "flow": f, "url": req.CoverURL})
+				c, w, f, err := coverLook(req.CoverURL, req.Side)
+				if err != nil {
+					log.Println("cover colour:", err)
+					return
 				}
+				send(map[string]any{"cmd": "coverColor", "color": c, "wash": w, "flow": f, "url": req.CoverURL})
 			}()
 			return
 		}

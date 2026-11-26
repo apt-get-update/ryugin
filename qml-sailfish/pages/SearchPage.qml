@@ -41,6 +41,11 @@ Page {
         header: Column {
             width: list.width
 
+            // Its title, as Sailfish's search pages: it also keeps the field clear of the
+            // display's notch.
+            PageHeader {
+                title: "Search"
+            }
             SearchField {
                 width: parent.width
                 placeholderText: "Search artists, albums, songs"
@@ -59,7 +64,7 @@ Page {
 
                 delegate: BackgroundItem {
                     width: list.width
-                    onClicked: pageStack.push(Qt.resolvedUrl("ArtistPage.qml"), { artistId: modelData.id, name: modelData.name })
+                    onClicked: pageStack.animatorPush(Qt.resolvedUrl("ArtistPage.qml"), { artistId: modelData.id, name: modelData.name })
 
                     Label {
                         x: Theme.horizontalPageMargin

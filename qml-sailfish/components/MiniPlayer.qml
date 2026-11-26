@@ -10,6 +10,8 @@ import "../../qml" as R
 DockedPanel {
     id: panel
 
+    // The app's wallpaper (Backdrop, out of the window's content), for the glass.
+    property Item backdrop
     // The song's colours, for its text and buttons (ryugin.qml sets them).
     readonly property var songPalette: content.palette
     readonly property bool _songPage: pageStack.currentPage !== null
@@ -21,7 +23,7 @@ DockedPanel {
     dock: Dock.Bottom
     open: R.Player.current !== null && !_songPage
 
-    // Silica glass, as Backdrop: the page under the bar (at a quarter size: a strong blur),
+    // Silica glass, as Backdrop: what is under the bar (at a quarter size: a strong blur),
     // blurred, toned to the scheme, tinted with the highlight dimmer, dithered, and the
     // ambience's panel tint over it.
     background: Component {
@@ -34,23 +36,52 @@ DockedPanel {
             palette.highlightBackgroundColor: pageStack.palette.highlightBackgroundColor
             palette.highlightDimmerColor: pageStack.palette.highlightDimmerColor
 
-            // With a margin above: the blur reads past the bar's top.
-            ShaderEffectSource {
+            // Without the song's wallpaper (song colours off: Lipstick draws the ambience,
+            // out of reach), a base the page's text cannot show through.
+            Rectangle {
+                anchors.fill: parent
+                visible: !R.Theme.settings.followCover
+                color: glass.light ? "white" : "black"
+                opacity: 0.85
+            }
+            // The window under the bar, its wallpaper and page together (text has no
+            // background: a page alone blurs thin and lets it through), with a margin
+            // above (the blur reads past the bar's top). Their pictures are turned to the bar's
+            // (the window's content stays in the screen's frame, the wallpaper turns).
+            Item {
                 id: under
 
-                readonly property real pad: 2 * Theme.paddingLarge
+                readonly property Item window: __silica_applicationwindow_instance // qmllint disable unqualified
 
-                y: -pad
+                y: -2 * Theme.paddingLarge
                 width: parent.width
-                height: parent.height + pad
+                height: parent.height - y
                 visible: false
-                live: panel.expanded
-                sourceItem: pageStack
-                textureSize: Qt.size(width / 4, height / 4)
-                sourceRect: {
-                    panel.y
-                    var p = panel.mapToItem(pageStack, 0, -pad)
-                    return Qt.rect(p.x, p.y, width, height)
+
+                Repeater {
+                    model: panel.backdrop ? [panel.backdrop, under.window.contentItem] : [under.window.contentItem]
+
+                    ShaderEffectSource {
+                        readonly property bool turned: Math.abs(rotation) % 180 === 90
+
+                        anchors.centerIn: parent
+                        rotation: modelData.rotation - under.window.screenRotation // the wallpaper turns too
+                        width: turned ? parent.height : parent.width
+                        height: turned ? parent.width : parent.height
+                        live: panel.open // open from the start (a song restored): never "expanded"
+                        sourceItem: modelData
+                        textureSize: Qt.size(width / 4, height / 4)
+                        sourceRect: {
+                            // Again when the bar moves or turns.
+                            panel.y
+                            panel.width
+                            panel.height
+                            rotation
+                            var a = under.mapToItem(sourceItem, 0, 0)
+                            var b = under.mapToItem(sourceItem, under.width, under.height)
+                            return Qt.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y))
+                        }
+                    }
                 }
             }
             MultiEffect {
@@ -85,14 +116,23 @@ DockedPanel {
         }
     }
 
+    // Its content clear of the display's notch (the screen's top: at the bar's left end in
+    // landscape, its right end turned over), as Keel keeps pages clear of it; the glass
+    // goes under it, as the wallpaper.
     SilicaItem {
         id: content
 
-        anchors.fill: parent
+        readonly property int orientation: pageStack.currentPage ? pageStack.currentPage.orientation : Orientation.Portrait
+
+        anchors {
+            fill: parent
+            leftMargin: orientation === Orientation.Landscape ? Screen.topCutout.height : 0
+            rightMargin: orientation === Orientation.LandscapeInverted ? Screen.topCutout.height : 0
+        }
 
         MouseArea {
             anchors.fill: parent
-            onClicked: pageStack.push(Qt.resolvedUrl("../pages/NowPlayingPage.qml"))
+            onClicked: pageStack.animatorPush(Qt.resolvedUrl("../pages/NowPlayingPage.qml"))
         }
 
         Image {

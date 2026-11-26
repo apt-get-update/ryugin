@@ -20,14 +20,18 @@ Page {
         id: list
 
         anchors.fill: parent
-        bottomMargin: R.Player.current ? Theme.itemSizeLarge : 0 // the player docked over its end
+        // Room for the player docked over its end (the pull-down menu owns bottomMargin).
+        footer: Item {
+            width: 1
+            height: R.Player.current ? Theme.itemSizeLarge : 0
+        }
         model: page.tracks
 
         Pulley {
             MenuItem {
                 visible: page.album !== null && page.album.artistId !== ""
                 text: "Go to artist"
-                onClicked: pageStack.push(Qt.resolvedUrl("ArtistPage.qml"), { artistId: page.album.artistId, name: page.album.artist })
+                onClicked: pageStack.animatorPush(Qt.resolvedUrl("ArtistPage.qml"), { artistId: page.album.artistId, name: page.album.artist })
             }
             MenuItem {
                 text: "Add to queue"

@@ -2,7 +2,7 @@
 
 // Sailfish OS with Keel (Silica on Qt 6): a native Silica UI (qml-sailfish/), started by
 // Keel's SailfishApp in direct mode. The desktop's main is main_desktop.go.
-// Keel's headers and library are in .keel/, fetched by packaging/sailfish/build.sh (SILICA=1).
+// Keel's headers and library are in .keel/, fetched by packaging/sailfish/build.sh.
 package main
 
 /*
@@ -35,11 +35,17 @@ func init() { runtime.LockOSThread() }
 
 func main() {
 	sailfishEnv()
-	if running(false) { // a copy runs: it was asked to show itself (MPRIS Raise)
+	if running() { // a copy runs: it was asked to show itself (MPRIS Raise)
 		return
 	}
 	logFile()
 	qtSetup()
+	// The keyboard's Qt 6 plugin (Maliit, Sailfish's) reports the keyboard's area to a
+	// container's D-Bus link, which qt-runner and keel-shell give; started directly there is
+	// none, and it crashed as the keyboard opened. A link that leads nowhere: it skips it.
+	if os.Getenv("FLATPAK_MALIIT_CONTAINER_DBUS") == "" {
+		os.Setenv("FLATPAK_MALIIT_CONTAINER_DBUS", "unix:path=/nonexistent")
+	}
 	silicaApplication()
 	log.Println("start (silica), pid", os.Getpid())
 	exe, _ := os.Executable()
@@ -48,7 +54,7 @@ func main() {
 	ctx := qml.UnsafeNewQQmlContext(C.silica_view())
 	bridge := setContext(ctx)
 	// tests/silica.sh: the page to open first, and where to save the window's picture.
-	for name, env := range map[string]string{"goStartPage": "RYUGIN_PAGE", "goShot": "RYUGIN_SHOT", "goScroll": "RYUGIN_SCROLL"} {
+	for name, env := range map[string]string{"goStartPage": "RYUGIN_PAGE", "goShot": "RYUGIN_SHOT", "goScroll": "RYUGIN_SCROLL", "goLandscape": "RYUGIN_LANDSCAPE", "goPerf": "RYUGIN_PERF", "goKeyboard": "RYUGIN_KEYBOARD"} {
 		if v := os.Getenv(env); v != "" {
 			ctx.SetContextProperty2(name, qt.NewQVariant14(v))
 		}
@@ -64,7 +70,8 @@ func main() {
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM, os.Interrupt)
-	go func() { log.Println("quit:", <-quit); mainthread.Start(qt.QCoreApplication_Quit) }()
+	// Out of the event loop at once (silica.cpp: a plain quit loops with Keel).
+	go func() { log.Println("quit:", <-quit); mainthread.Start(qt.QCoreApplication_Exit) }()
 
 	qt.QGuiApplication_Exec()
 	log.Println("exit")
@@ -82,4 +89,31 @@ func silicaApplication() {
 	}
 	args[len(os.Args)] = nil
 	C.silica_application(argc, argv)
+}
+
+// sailfishEnv sets Qt up for Sailfish OS (Keel).
+func sailfishEnv() {
+	// Qt writes to the journal when stderr is no terminal, and Sailfish OS drops QML's
+	// console.log there: to stderr (ryugin.log, logFile), console.log included.
+	os.Setenv("QT_FORCE_STDERR_LOGGING", "1")
+	if os.Getenv("QT_LOGGING_RULES") == "" {
+		os.Setenv("QT_LOGGING_RULES", "qml.debug=true")
+	}
+	// GStreamer, as Chum's qt6-start.sh sets for its Qt 6 apps: FFmpeg's sound came slow and
+	// distorted on the phone's speaker.
+	if os.Getenv("QT_MEDIA_BACKEND") == "" {
+		os.Setenv("QT_MEDIA_BACKEND", "gstreamer")
+	}
+}
+
+// logFile sends stderr (Qt, FFmpeg, Go, a crash's trace) to ~/.cache/ryugin/ryugin.log, the
+// last run's kept as ryugin.log.old: Sailfish OS's journal keeps only a few minutes.
+func logFile() {
+	cache, _ := os.UserCacheDir()
+	p := filepath.Join(cache, appID, appID+".log")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	os.Rename(p, p+".old")
+	if f, err := os.Create(p); err == nil {
+		_ = syscall.Dup3(int(f.Fd()), 2, 0) // failed: stderr as it was
+	}
 }

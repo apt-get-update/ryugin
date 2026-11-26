@@ -109,7 +109,7 @@ CoverBackground {
         width: parent.width - 2 * Theme.paddingMedium
         spacing: Theme.paddingSmall
         visible: !cover.idle
-        // Paused: greyed, as 1.2's.
+        // Paused: dimmed, as 1.2's.
         opacity: R.Player.playing ? 1.0 : Theme.opacityHigh
 
         Label {
@@ -121,10 +121,9 @@ CoverBackground {
             font.pixelSize: Theme.fontSizeLarge
             lineHeightMode: Text.FixedHeight
             lineHeight: Theme.itemSizeMedium / 2 // aligned with the clock cover's text
-            color: R.Player.playing ? (art.visible && Theme.colorScheme === Theme.DarkOnLight
-                                       ? Theme.highlightFromColor(Theme.highlightColor, Theme.LightOnDark)
-                                       : Theme.highlightColor)
-                                    : Theme.secondaryColor
+            color: art.visible && Theme.colorScheme === Theme.DarkOnLight
+                   ? Theme.highlightFromColor(Theme.highlightColor, Theme.LightOnDark)
+                   : Theme.highlightColor
             text: cover.track ? cover.track.artist : ""
         }
         Label {
@@ -136,8 +135,7 @@ CoverBackground {
             font.pixelSize: Theme.fontSizeLarge
             lineHeightMode: Text.FixedHeight
             lineHeight: Theme.itemSizeMedium / 2
-            color: R.Player.playing ? (art.visible && Theme.colorScheme === Theme.DarkOnLight ? Theme.lightPrimaryColor : Theme.primaryColor)
-                                    : Theme.secondaryColor
+            color: art.visible && Theme.colorScheme === Theme.DarkOnLight ? Theme.lightPrimaryColor : Theme.primaryColor
             text: cover.track ? cover.track.title : ""
         }
     }
