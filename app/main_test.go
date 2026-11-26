@@ -270,10 +270,10 @@ func TestQMLRunsOnQt67(t *testing.T) {
 func TestQmlDir(t *testing.T) {
 	empty, full := t.TempDir(), t.TempDir()
 	os.WriteFile(filepath.Join(full, "Main.qml"), nil, 0o644)
-	if d := qmlDir("", empty, full); d != full {
+	if d := qmlDir("Main.qml", "", empty, full); d != full {
 		t.Error(d)
 	}
-	if d := qmlDir(empty); d != "" {
+	if d := qmlDir("Main.qml", empty); d != "" {
 		t.Error(d)
 	}
 }

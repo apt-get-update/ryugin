@@ -402,12 +402,16 @@ QtObject {
     // albums fill in until 3 were played.
     property var serverCovers: []
     function recentArt() {
-        const seen = [];
-        const covers = history.map(function (s) { return s.cover; }).concat(serverCovers);
-        for (let i = 0; i < covers.length && seen.length < 3; i++)
-            if (covers[i] && seen.indexOf(covers[i]) < 0)
-                seen.push(covers[i]);
-        return seen.map(function (c) { return Api.cover(c, 512); });
+        // One per album: its songs can each have their own cover id.
+        const keys = [], art = [];
+        const all = history.map(function (s) { return [s.albumId || s.cover, s.cover]; })
+            .concat(serverCovers.map(function (c) { return [c, c]; }));
+        for (let i = 0; i < all.length && art.length < 3; i++)
+            if (all[i][1] && keys.indexOf(all[i][0]) < 0) {
+                keys.push(all[i][0]);
+                art.push(Api.cover(all[i][1], 512));
+            }
+        return art;
     }
     function lookServerCovers() {
         if (Api.configured)

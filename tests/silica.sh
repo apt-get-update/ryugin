@@ -1,0 +1,42 @@
+#!/bin/sh
+# tests/silica.sh PHONE [PAGE...]: Ryūgin's Silica UI (Keel) on a Sailfish OS phone, from
+# this PC, with a picture of each page. Builds (SILICA=1 packaging/sailfish/build.sh,
+# NOBUILD=1 skips it), copies the binary, qml/ and qml-sailfish/ to ~/ryugin-silica on the
+# phone (nothing is installed; Keel must be), starts it once per page (RYUGIN_PAGE, empty:
+# the first page) and saves the window as tests/phone/<page>.png, with the log beside it.
+# PLAY=1 plays first (MPRIS); the page "cover" draws the home screen's card over the
+# window. PAUSE=1 pauses after playing. SCROLL=1 keeps it open 60 s and logs where the
+# page is each frame it moves ("scroll:"), while someone scrolls it.
+set -e
+cd "$(dirname "$0")/.."
+phone=${1:?usage: tests/silica.sh PHONE [PAGE...]}
+shift
+[ -n "$NOBUILD" ] || SILICA=1 packaging/sailfish/build.sh >/dev/null
+tar cf - ryugin qml qml-sailfish | ssh "$phone" 'rm -rf ryugin-silica && mkdir ryugin-silica && tar xf - -C ryugin-silica'
+mkdir -p tests/phone
+for page in "${@:-home}"; do
+    [ "$page" = home ] && p= || p=$page
+    ssh "$phone" "sh -s '$p' '$PLAY' '$PAUSE' '$SCROLL'" <<'EOF'
+dir=$HOME/ryugin-silica
+log=$HOME/.cache/ryugin/ryugin.log
+# Until every copy is gone: one still on D-Bus makes the next show it and quit (one copy).
+pkill -f '^/usr/bin/ryugin' || true; pkill -f "^$dir/ryugin" || true
+i=0; while pgrep -f "ryugin$|ryugin " >/dev/null && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+dbus-send --system --type=method_call --dest=com.nokia.mce /com/nokia/mce/request com.nokia.mce.request.req_display_state_on
+rm -f /tmp/ryugin-shot.png "$log" # an old "shot:" would end the run at once
+. /etc/locale.conf 2>/dev/null; export LANG
+RYUGIN_QML=$dir/qml-sailfish RYUGIN_PAGE=$1 RYUGIN_SHOT=/tmp/ryugin-shot.png RYUGIN_SCROLL=$4 setsid "$dir/ryugin" </dev/null >/dev/null 2>&1 &
+if [ -n "$2" ]; then
+    sleep 3
+    dbus-send --session --type=method_call --dest=org.mpris.MediaPlayer2.ryugin /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player.Play
+    [ -z "$3" ] || { sleep 2; dbus-send --session --type=method_call --dest=org.mpris.MediaPlayer2.ryugin /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player.Pause; }
+fi
+# The picture is whole once the log says so.
+i=0; while ! grep -q "^.*shot:" "$log" 2>/dev/null && [ $i -lt 30 ]; do sleep 0.5; i=$((i + 1)); done
+[ -z "$4" ] || sleep 60
+pkill -f "^$dir/ryugin" || true
+EOF
+    scp -q "$phone:/tmp/ryugin-shot.png" "tests/phone/$page.png" || echo "FAIL   : no picture of $page"
+    scp -q "$phone:.cache/ryugin/ryugin.log" "tests/phone/$page.log"
+    grep -E "\[W\]|\[C\]|qml:.*rror" "tests/phone/$page.log" | grep -v "swap buffers\|libGLES_mali\|mapper.mediatek" || true
+done

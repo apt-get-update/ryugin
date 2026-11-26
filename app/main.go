@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"runtime/coverage"
 	"strconv"
@@ -27,10 +26,10 @@ const appID = "ryugin"
 // version is set by the build: -ldflags "-X main.version=1.0.0".
 var version = "dev"
 
-// qmlDir is the first of dirs with a Main.qml, or "".
-func qmlDir(dirs ...string) string {
+// qmlDir is the first of dirs that holds the file main (Main.qml, Keel's ryugin.qml), or "".
+func qmlDir(main string, dirs ...string) string {
 	for _, dir := range dirs {
-		if _, err := os.Stat(filepath.Join(dir, "Main.qml")); dir != "" && err == nil {
+		if _, err := os.Stat(filepath.Join(dir, main)); dir != "" && err == nil {
 			return dir
 		}
 	}
@@ -64,6 +63,18 @@ func underQtRunner() bool {
 	if os.Getenv("QT_WAYLAND_SHELL_INTEGRATION") == "" {
 		os.Setenv("QT_WAYLAND_SHELL_INTEGRATION", "wl-shell")
 	}
+	sailfishEnv()
+	// qt-runner gives few frames: Qt's animations step one vsync per frame and crawl
+	// (a 0.6 s fade took seconds). Wall-clock steps keep them on time.
+	os.Setenv("QSG_USE_SIMPLE_ANIMATION_DRIVER", "1")
+	// Waiting for qt-runner's frame callbacks paces frames 8-28 ms apart (judder): draw
+	// without waiting, qt-runner shows the newest frame (tried on the phone: smoother).
+	os.Setenv("QSG_NO_VSYNC", "1")
+	return true
+}
+
+// sailfishEnv sets Qt up for Sailfish OS, under qt-runner or Keel.
+func sailfishEnv() {
 	// Qt writes to the journal when stderr is no terminal, and Sailfish OS drops QML's
 	// console.log there: to stderr (ryugin.log, logFile), console.log included.
 	os.Setenv("QT_FORCE_STDERR_LOGGING", "1")
@@ -75,13 +86,6 @@ func underQtRunner() bool {
 	if os.Getenv("QT_MEDIA_BACKEND") == "" {
 		os.Setenv("QT_MEDIA_BACKEND", "gstreamer")
 	}
-	// qt-runner gives few frames: Qt's animations step one vsync per frame and crawl
-	// (a 0.6 s fade took seconds). Wall-clock steps keep them on time.
-	os.Setenv("QSG_USE_SIMPLE_ANIMATION_DRIVER", "1")
-	// Waiting for qt-runner's frame callbacks paces frames 8-28 ms apart (judder): draw
-	// without waiting, qt-runner shows the newest frame (tried on the phone: smoother).
-	os.Setenv("QSG_NO_VSYNC", "1")
-	return true
 }
 
 // logFile sends stderr (Qt, FFmpeg, Go, a crash's trace) to ~/.cache/ryugin/ryugin.log, the
@@ -96,41 +100,15 @@ func logFile() {
 	}
 }
 
-func main() {
-	sailfish := underQtRunner()
-	if running(sailfish) {
-		return
-	}
-	startQt()
-	if sailfish {
-		logFile()
-	}
-	log.Println("start, pid", os.Getpid())
-	// $RYUGIN_QML, next to the binary, or the installed copy.
-	exe, _ := os.Executable()
-	dir := qmlDir(os.Getenv("RYUGIN_QML"), filepath.Join(filepath.Dir(exe), "qml"), "/usr/share/"+appID+"/qml")
-	root, bridge := loadQML(dir)
-	send := sender(root)
-
-	_, hasTray := newTray(dir, send)
-	root.SetProperty("hasTray", qt.NewQVariant8(hasTray))
-	newMenuBar(send)
-	if addr := os.Getenv("FLATPAK_MALIIT_CONTAINER_DBUS"); sailfish && addr != "" {
-		watchContainer(addr, send)
-	}
-	bridge.OnObjectNameChanged(fromQML(startMpris(send), send))
-
-	// SIGTERM (a logout, tests/run.sh) quits cleanly.
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGTERM, os.Interrupt)
-	go func() { log.Println("quit:", <-quit); mainthread.Start(qt.QCoreApplication_Quit) }()
-
-	qt.QGuiApplication_Exec()
-	log.Println("exit")
-}
-
 // startQt makes the Qt application: names, 8 bits per colour, scaled on a phone.
 func startQt() {
+	qtSetup()
+	qt.NewQApplication(os.Args) // widgets, for the tray icon
+	phoneScale()
+}
+
+// qtSetup sets what Qt needs before its application: names, 8 bits per colour.
+func qtSetup() {
 	qt.QCoreApplication_SetOrganizationName(appID)
 	qt.QCoreApplication_SetApplicationName(appID)
 	qt.QCoreApplication_SetApplicationVersion(version)
@@ -143,27 +121,31 @@ func startQt() {
 	f.SetBlueBufferSize(8)
 	f.SetAlphaBufferSize(8)
 	qt.QSurfaceFormat_SetDefaultFormat(f)
-	qt.NewQApplication(os.Args) // widgets, for the tray icon
-	phoneScale()
 }
 
 // loadQML loads dir/Main.qml with goBridge and goStreamProxy set, and returns its window
 // and the bridge.
 func loadQML(dir string) (*qt.QObject, *qt.QObject) {
 	engine := qml.NewQQmlApplicationEngine()
-	bridge := qt.NewQObject()
-	engine.RootContext().SetContextProperty("goBridge", bridge)
-	// Streams through Go (stream.go): Sailfish OS's https, and the song cache.
-	cache, _ := os.UserCacheDir()
-	if prefix, err := streamProxy(nil, filepath.Join(cache, appID)); err == nil {
-		engine.RootContext().SetContextProperty2("goStreamProxy", qt.NewQVariant14(prefix))
-	}
+	bridge := setContext(engine.RootContext())
 	engine.LoadWithFilePath(filepath.Join(dir, "Main.qml"))
 	roots := engine.RootObjects()
 	if len(roots) == 0 {
 		log.Fatal("QML failed to load (set RYUGIN_QML to the qml folder)")
 	}
 	return roots[0], bridge
+}
+
+// setContext gives QML goBridge and goStreamProxy, and returns the bridge.
+func setContext(ctx *qml.QQmlContext) *qt.QObject {
+	bridge := qt.NewQObject()
+	ctx.SetContextProperty("goBridge", bridge)
+	// Streams through Go (stream.go): Sailfish OS's https, and the song cache.
+	cache, _ := os.UserCacheDir()
+	if prefix, err := streamProxy(nil, filepath.Join(cache, appID)); err == nil {
+		ctx.SetContextProperty2("goStreamProxy", qt.NewQVariant14(prefix))
+	}
+	return bridge
 }
 
 // sender sends QML a command (Go -> QML), from any goroutine.
