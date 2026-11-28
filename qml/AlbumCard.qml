@@ -11,13 +11,6 @@ Item {
     function playSongs() {
         Player.play(songs, Math.max(0, songs.findIndex(function (s) { return s.id === song.id; })));
     }
-    // The whole album, in order (from the song).
-    function playAlbum() {
-        Api.getAlbum(song ? song.albumId : album.id, function (a, tracks) {
-            const i = song ? tracks.findIndex(function (t) { return t.id === song.id; }) : 0;
-            Player.play(tracks, Math.max(0, i));
-        });
-    }
     width: 168
     height: width + 52
     enabled: item !== null // an empty card, while its row loads
@@ -37,7 +30,7 @@ Item {
             cursorShape: Qt.PointingHandCursor
             // A single click waits a moment, so a double-click can play instead.
             onClicked: card.song ? Nav.openAlbum(card.song.albumId) : single.restart()
-            onDoubleClicked: if (!card.song) { single.stop(); card.playAlbum(); }
+            onDoubleClicked: if (!card.song) { single.stop(); Player.playAlbum(card.item); }
         }
         Timer { id: single; interval: 220; onTriggered: Nav.openAlbum(card.album.id) }
         // ▶: sumi ink with a gold ring, as kintsugi; gold fills it under the mouse. It only
@@ -64,7 +57,7 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: card.song ? card.playSongs() : card.playAlbum()
+                onClicked: card.song ? card.playSongs() : Player.playAlbum(card.item)
             }
         }
     }

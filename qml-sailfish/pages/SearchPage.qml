@@ -47,7 +47,7 @@ Page {
         id: list
 
         anchors.fill: parent
-        bottomMargin: R.Player.current ? Theme.itemSizeLarge : 0 // the player docked over its end
+        bottomMargin: R.Nav.playerRoom // the player docked over its end
         currentIndex: -1
         model: page.result.songs
         // As Sailfish's search pages: a scroll, or a tap away from the results, closes the

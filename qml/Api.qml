@@ -260,6 +260,12 @@ QtObject {
         });
     }
 
+    // The library's counts, a part at a time as Navidrome answers: { artists, albums }, { playlists }.
+    function counts(add) {
+        artists(function (l) { add({ artists: l.length, albums: l.reduce(function (n, a) { return n + a.albumCount; }, 0) }); });
+        playlists(function (l) { add({ playlists: l.length }); });
+    }
+
     function playlists(cb) {
         get("getPlaylists", {}, function (e, r) {
             cb(((r && r.playlists && r.playlists.playlist) || []).map(function (p) {

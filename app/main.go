@@ -125,12 +125,15 @@ func fromQML(player *mpris, send func(map[string]any)) func(string) {
 				Angle  int32 `json:"angle"`
 				Active bool  `json:"active"`
 			} `json:"keyboard"`
+			playerState
 		}
-		if json.Unmarshal([]byte(msg), &req) == nil && req.Keyboard != nil {
-			keyboard.set(req.Keyboard.Angle, req.Keyboard.Active)
+		if json.Unmarshal([]byte(msg), &req) != nil {
 			return
 		}
-		if req.CoverURL != "" {
+		switch {
+		case req.Keyboard != nil:
+			keyboard.set(req.Keyboard.Angle, req.Keyboard.Active)
+		case req.CoverURL != "":
 			go func() {
 				c, w, f, err := coverLook(req.CoverURL, req.Side)
 				if err != nil {
@@ -139,11 +142,8 @@ func fromQML(player *mpris, send func(map[string]any)) func(string) {
 				}
 				send(map[string]any{"cmd": "coverColor", "color": c, "wash": w, "flow": f, "url": req.CoverURL})
 			}()
-			return
-		}
-		var state playerState
-		if json.Unmarshal([]byte(msg), &state) == nil && player != nil {
-			player.update(state)
+		case player != nil:
+			player.update(req.playerState)
 		}
 	}
 }

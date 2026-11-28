@@ -13,7 +13,6 @@ Page {
 
     readonly property var track: R.Player.current
 
-    objectName: "nowPlaying"
     allowedOrientations: Orientation.All
     // While the finger seeks on the bar, no page swipe either way, as Jolla's busy pages
     // hold theirs.
@@ -82,7 +81,7 @@ Page {
             spacing: Theme.paddingMedium
             visible: R.Player.lyricsSynced && R.Player.lyrics.length > 0
 
-            LyricClock {
+            R.LyricClock {
                 id: clock
 
                 running: page.status === PageStatus.Active
@@ -105,7 +104,7 @@ Page {
                     font.pixelSize: now ? Theme.fontSizeLarge : Theme.fontSizeMedium
                     textFormat: byWord ? Text.StyledText : Text.PlainText
                     color: now ? palette.highlightColor : palette.secondaryColor
-                    text: line === null ? "" : byWord ? clock.sung(line.words, palette) : line.text
+                    text: line === null ? "" : byWord ? clock.sung(line.words, palette.secondaryColor, palette.highlightColor) : line.text
                 }
             }
         }

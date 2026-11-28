@@ -81,6 +81,11 @@ func TestCoverColorErrors(t *testing.T) {
 	}
 }
 
+// A message that is no JSON: nothing done, nothing sent.
+func TestFromQMLNotJSON(t *testing.T) {
+	fromQML(nil, func(map[string]any) { t.Error("sent") })("not json")
+}
+
 // A cover Go cannot read: said in the log, and no colour sent to QML.
 func TestCoverColorFailureLogged(t *testing.T) {
 	var buf safeBuffer

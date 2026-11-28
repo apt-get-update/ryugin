@@ -47,7 +47,7 @@ Rectangle {
     function save(name) {
         if (name.trim() === "")
             return;
-        Api.createPlaylist(name.trim(), Player.queue.map(function (t) { return t.id; }));
+        Player.saveQueue(name);
         naming.visible = false;
     }
 

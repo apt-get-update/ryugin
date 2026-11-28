@@ -19,16 +19,11 @@ Page {
         R.Api.albumList("recent", 20, 0, function (l) { page.recent = l })
         R.Api.albumList("frequent", 20, 0, function (l) { page.frequent = l })
         R.Api.albumList("newest", 20, 0, function (l) { page.newest = l })
-        var add = function (more) { page.counts = Object.assign({}, page.counts, more) }
-        R.Api.artists(function (l) {
-            add({ ArtistsPage: l.length, AlbumsPage: l.reduce(function (n, a) { return n + a.albumCount }, 0) })
-        })
-        R.Api.playlists(function (l) { add({ PlaylistsPage: l.length }) })
-        R.Api.starredSongs(function (l) { add({ FavoritesPage: l.length }) })
+        R.Api.counts(add)
+        R.Api.starredSongs(function (l) { add({ favorites: l.length }) })
     }
-    // A row Settings › Home hides.
-    function shown(key) {
-        return R.Nav.layout.homeHidden.split(" ").indexOf(key) < 0
+    function add(more) {
+        if (page) page.counts = Object.assign({}, page.counts, more) // not gone meanwhile
     }
 
     Component.onCompleted: load()
@@ -47,7 +42,7 @@ Page {
         // the desktop's Home.
         function onIndexChanged() { refresh.restart() }
         // A song liked or unliked: the Favorites count.
-        function onLiked() { R.Api.starredSongs(function (l) { page.counts = Object.assign({}, page.counts, { FavoritesPage: l.length }) }) }
+        function onLiked() { R.Api.starredSongs(function (l) { page.add({ favorites: l.length }) }) }
     }
 
     Timer {
@@ -60,7 +55,7 @@ Page {
     SilicaFlickable {
         anchors.fill: parent
         // With room for the player docked over its end (the pull-down menu owns bottomMargin).
-        contentHeight: column.height + Theme.paddingLarge + (R.Player.current ? Theme.itemSizeLarge : 0)
+        contentHeight: column.height + Theme.paddingLarge + R.Nav.playerRoom
 
         Pulley {
             MenuItem {
@@ -170,13 +165,13 @@ Page {
             Repeater {
                 model: [
                     //% "Albums"
-                    { name: qsTrId("ryugin-la-albums"), icon: "image://theme/icon-m-media-albums", page: "AlbumsPage" },
+                    { name: qsTrId("ryugin-la-albums"), icon: "image://theme/icon-m-media-albums", page: "AlbumsPage", key: "albums" },
                     //% "Artists"
-                    { name: qsTrId("ryugin-la-artists"), icon: "image://theme/icon-m-media-artists", page: "ArtistsPage" },
+                    { name: qsTrId("ryugin-la-artists"), icon: "image://theme/icon-m-media-artists", page: "ArtistsPage", key: "artists" },
                     //% "Playlists"
-                    { name: qsTrId("ryugin-la-playlists"), icon: "image://theme/icon-m-media-playlists", page: "PlaylistsPage" },
+                    { name: qsTrId("ryugin-la-playlists"), icon: "image://theme/icon-m-media-playlists", page: "PlaylistsPage", key: "playlists" },
                     //% "Favorites"
-                    { name: qsTrId("ryugin-la-favorites"), icon: R.Icons.silica("heart", Theme.iconSizeMedium, Theme.primaryColor), page: "FavoritesPage" }
+                    { name: qsTrId("ryugin-la-favorites"), icon: R.Icons.silica("heart", Theme.iconSizeMedium, Theme.primaryColor), page: "FavoritesPage", key: "favorites" }
                 ]
 
                 delegate: BackgroundItem {
@@ -220,31 +215,31 @@ Page {
                         }
                         font.pixelSize: Theme.fontSizeSmall
                         color: section.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
-                        text: page.counts[modelData.page] || ""
+                        text: page.counts[modelData.key] || ""
                     }
                 }
             }
 
             Shelf {
-                shown: page.shown("recentSongs")
+                shown: R.Nav.homeShown("recentSongs")
                 //% "Recently played"
                 title: qsTrId("ryugin-he-recently_played")
                 songs: R.Player.history
             }
             Shelf {
-                shown: page.shown("newest")
+                shown: R.Nav.homeShown("newest")
                 //% "Recently added"
                 title: qsTrId("ryugin-he-recently_added")
                 albums: page.newest
             }
             Shelf {
-                shown: page.shown("recent")
+                shown: R.Nav.homeShown("recent")
                 //% "Recent albums"
                 title: qsTrId("ryugin-he-recent_albums")
                 albums: page.recent
             }
             Shelf {
-                shown: page.shown("frequent")
+                shown: R.Nav.homeShown("frequent")
                 //% "Most played"
                 title: qsTrId("ryugin-he-most_played")
                 albums: page.frequent

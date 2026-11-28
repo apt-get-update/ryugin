@@ -16,8 +16,7 @@ Rectangle {
         if (!Api.configured)
             return;
         const add = function (more) { if (side) side.counts = Object.assign({}, side.counts, more); }; // not closed meanwhile
-        Api.playlists(function (l) { add({ playlists: l.length }); });
-        Api.artists(function (l) { add({ artists: l.length, albums: l.reduce(function (n, a) { return n + a.albumCount; }, 0) }); });
+        Api.counts(add);
         Api.albumList("starred", 500, 0, function (l) { add({ favorites: l.length }); });
     }
     Component.onCompleted: load()

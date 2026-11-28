@@ -33,7 +33,7 @@ Page {
         id: grid
 
         anchors.fill: parent
-        bottomMargin: R.Player.current ? Theme.itemSizeLarge : 0 // the player docked over its end
+        bottomMargin: R.Nav.playerRoom // the player docked over its end
         cellWidth: width / Math.max(2, Math.round(width / (Theme.itemSizeHuge * 1.5)))
         cellHeight: cellWidth + Theme.itemSizeSmall
         model: page.albums

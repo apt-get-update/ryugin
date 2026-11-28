@@ -9,11 +9,6 @@ Item {
     id: page
     property string scanError: "" // a scan refused (not an admin)
     property string section: "navidrome" // the page shown (a phone: all, one column)
-    // Home's rows: shown or not, moved up or down (Nav.layout keeps them).
-    function showRow(key, on) {
-        const hidden = Nav.layout.homeHidden.split(" ").filter(function (k) { return k && k !== key; });
-        Nav.layout.homeHidden = (on ? hidden : hidden.concat([key])).join(" ");
-    }
     // Home's rows in order (a row no more known, as Favorites, left out).
     function homeOrder() {
         return Nav.layout.homeOrder.split(" ").filter(function (k) { return Nav.homeRows[k]; });
@@ -303,8 +298,8 @@ Item {
                                     objectName: "homeRow-" + homeRow.modelData
                                     width: page.fieldWidth - 20 - moveUp.width - moveDown.width - 3 * homeRow.spacing // the row's name: all the room there is
                                     text: Nav.homeRows[homeRow.modelData]
-                                    checked: Nav.layout.homeHidden.split(" ").indexOf(homeRow.modelData) < 0
-                                    onToggled: page.showRow(homeRow.modelData, checked)
+                                    checked: Nav.homeShown(homeRow.modelData)
+                                    onToggled: Nav.showHome(homeRow.modelData, checked)
                                     // Ticked in the song's colour (a widget style paints its own).
                                     indicator: Rectangle {
                                         x: tick.leftPadding

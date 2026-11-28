@@ -19,16 +19,6 @@ Column {
     property bool shown: true // Settings › Home can hide it
     visible: shown && albums.length + songs.length > 0
 
-    // The album's songs (of the album, or of the song's), then f(songs).
-    function _withAlbum(f) {
-        var held = _held
-        R.Api.getAlbum(songs.length > 0 ? held.albumId : held.id, function (a, tracks) {
-            if (tracks.length > 0) {
-                f(tracks, held)
-            }
-        })
-    }
-
     SectionHeader {
         id: header
     }
@@ -75,7 +65,7 @@ Column {
             var f = shelf._menu !== null && shelf._menu.active ? shelf._menu._flickable : null
             if (f) {
                 var end = menuSpace.mapToItem(f.contentItem, 0, height).y
-                var shown = f.contentY + f.height - (R.Player.current ? Theme.itemSizeLarge : 0)
+                var shown = f.contentY + f.height - R.Nav.playerRoom
                 if (end > shown) {
                     f.contentY += end - shown
                 }
@@ -90,7 +80,7 @@ Column {
             MenuItem {
                 //% "Play"
                 text: qsTrId("ryugin-me-play")
-                onClicked: shelf._withAlbum(function (tracks) { R.Player.play(tracks, 0) })
+                onClicked: R.Player.playAlbum(shelf._held)
             }
         }
     }
@@ -102,9 +92,7 @@ Column {
             MenuItem {
                 //% "Play album"
                 text: qsTrId("ryugin-me-play_album")
-                onClicked: shelf._withAlbum(function (tracks, song) {
-                    R.Player.play(tracks, Math.max(0, tracks.findIndex(function (t) { return t.id === song.id })))
-                })
+                onClicked: R.Player.playAlbum(shelf._held)
             }
         }
     }

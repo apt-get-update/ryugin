@@ -280,7 +280,8 @@ TestCase {
         Player.lyricsSynced = true;
         compare(Player.lyricIndex, 0);
         const lines = findChild(np, "lyricLines");
-        lines.ms = 500; // half way through the first word, before the second
+        const clock = findChild(np, "lyricClock");
+        clock.ms = 500; // half way through the first word, before the second
         const line = lines.itemAtIndex(0);
         compare(line.textFormat, Text.StyledText);
         const alpha = function (html) {
@@ -290,7 +291,7 @@ TestCase {
         compare(a.length, 2);
         verify(a[0] > a[1], "the word being sung is brighter than the next: " + a);
         verify(line.text.indexOf("&amp;") > 0, "text is escaped");
-        lines.ms = 2500;
+        clock.ms = 2500;
         const b = alpha(lines.itemAtIndex(0).text);
         compare(b[0], b[1]);
         compare(b[0], Math.round(np.ink.a * 255), "sung words are full ink");
@@ -434,13 +435,13 @@ TestCase {
         const home = create("HomePage.qml", { width: 1200, height: 800 });
         const page = create("SettingsPage.qml", { width: 800, height: 900, section: "home" });
         try {
-            page.showRow("frequent", false);
+            Nav.showHome("frequent", false);
             compare(findChildren(home, "shelf").length, 2, "most played hidden");
             page.moveRow("newest", -1);
             compare(Nav.layout.homeOrder, "recentSongs recent newest frequent");
             page.moveTo("recentSongs", 9); // dragged past the end: last
             compare(Nav.layout.homeOrder, "recent newest frequent recentSongs");
-            page.showRow("frequent", true);
+            Nav.showHome("frequent", true);
             compare(findChildren(home, "shelf").length, 3);
         } finally {
             Nav.layout.homeOrder = "recentSongs recent frequent newest";

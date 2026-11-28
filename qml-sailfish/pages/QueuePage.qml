@@ -9,7 +9,7 @@ import "../components"
 Page {
     id: page
 
-    objectName: "queue" // Now playing's (attached): no mini player over it
+    objectName: "QueuePage" // Now playing's (attached): no mini player over it
 
     RemorsePopup {
         id: remorse
@@ -21,7 +21,7 @@ Page {
 
         Dialog {
             canAccept: name.text.trim() !== ""
-            onAccepted: R.Api.createPlaylist(name.text.trim(), R.Player.queue.map(function (t) { return t.id }))
+            onAccepted: R.Player.saveQueue(name.text)
             // The field and the keyboard ready to type in (Keel's field alone opens no
             // keyboard), as on the Search page.
             onStatusChanged: {

@@ -7,8 +7,6 @@ import "../components"
 Page {
     id: page
 
-    objectName: "lyrics"
-
     LyricLines {
         id: list
 

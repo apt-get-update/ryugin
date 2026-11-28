@@ -17,7 +17,7 @@ Page {
 
     SilicaFlickable {
         anchors.fill: parent
-        bottomMargin: R.Player.current ? Theme.itemSizeLarge : 0 // the player docked over its end
+        bottomMargin: R.Nav.playerRoom // the player docked over its end
         contentHeight: column.height + Theme.paddingLarge
 
         Column {
@@ -80,11 +80,8 @@ Page {
 
                 delegate: TextSwitch {
                     text: R.Nav.homeRows[modelData]
-                    checked: R.Nav.layout.homeHidden.split(" ").indexOf(modelData) < 0
-                    onCheckedChanged: {
-                        var hidden = R.Nav.layout.homeHidden.split(" ").filter(function (k) { return k && k !== modelData })
-                        R.Nav.layout.homeHidden = (checked ? hidden : hidden.concat([modelData])).join(" ")
-                    }
+                    checked: R.Nav.homeShown(modelData)
+                    onCheckedChanged: R.Nav.showHome(modelData, checked)
                 }
             }
 

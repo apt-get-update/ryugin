@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as C
 import QtQuick.Effects
@@ -21,18 +22,6 @@ Rectangle {
     // Classic and Controls put the cover in the middle when there is nothing beside it.
     readonly property bool centered: (layout === "classic" || layout === "controls") && !lyricVisible && !showQueue
     readonly property color ink: inkA(0.95) // the cover's colour, very light, like SPlayer
-    // The line being sung, word by word: a word goes from dim to full ink over the time it is
-    // sung (StyledText, so the line still wraps and centres as one text).
-    function sung(words, ms) {
-        const hex = function (v) { return ("0" + Math.round(v * 255).toString(16)).slice(-2); };
-        const rgb = hex(view.ink.r) + hex(view.ink.g) + hex(view.ink.b);
-        return words.map(function (w) {
-            const end = w.end > w.time ? w.end : w.time + 500;
-            const lit = Math.max(0, Math.min(1, (ms - w.time) / (end - w.time)));
-            const text = w.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            return '<font color="#' + hex(view.ink.a * (0.35 + 0.65 * lit)) + rgb + '">' + text + "</font>";
-        }).join("");
-    }
     function inkA(a) { return Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, a); }
     readonly property real fs: Math.max(12, Math.min(16, height * 14 / 1080)) // SPlayer's base size
     // ms: on a phone, one panel fades out (a bit quicker, so they never meet), then the other in
@@ -200,19 +189,19 @@ Rectangle {
     // The song's data (SPlayer's PlayerData): title (scrolling when too long), tags,
     // artist, album; left aligned or centred.
     component Data: Column {
-        id: data
+        id: info
         property bool center: false
         spacing: view.fs * 0.5
         Item {
             id: marquee
-            width: data.width
+            width: info.width
             height: title.implicitHeight
             clip: true
             readonly property bool overflows: title.implicitWidth > width
             Row {
                 id: run
                 spacing: 48
-                x: marquee.overflows ? 0 : (data.center ? (marquee.width - title.implicitWidth) / 2 : 0)
+                x: marquee.overflows ? 0 : (info.center ? (marquee.width - title.implicitWidth) / 2 : 0)
                 Text { id: title; text: view.t ? view.t.title : ""; color: view.ink; font.pixelSize: view.fs * 2; font.weight: Font.DemiBold }
                 Text { visible: marquee.overflows; text: title.text; color: view.ink; font: title.font }
                 SequentialAnimation on x {
@@ -226,7 +215,7 @@ Rectangle {
         Row {
             objectName: "tags"
             visible: Player.settings.tags // an option in the settings
-            anchors.horizontalCenter: data.center ? parent.horizontalCenter : undefined
+            anchors.horizontalCenter: info.center ? parent.horizontalCenter : undefined
             spacing: 6
             topPadding: 4
             bottomPadding: 4
@@ -235,15 +224,15 @@ Rectangle {
             Tag { text: !view.hasLyrics ? "No-lrc" : Player.lyricsSynced ? "Lrc" : "Txt" }
         }
         Link {
-            anchors.horizontalCenter: data.center ? parent.horizontalCenter : undefined
-            width: data.width
+            anchors.horizontalCenter: info.center ? parent.horizontalCenter : undefined
+            width: info.width
             icon: "mic"
             text: view.t ? view.t.artist : ""
             onClicked: if (view.t) { Nav.lyrics = false; Nav.openArtist(view.t.artistId, view.t.artist); }
         }
         Link {
-            anchors.horizontalCenter: data.center ? parent.horizontalCenter : undefined
-            width: data.width
+            anchors.horizontalCenter: info.center ? parent.horizontalCenter : undefined
+            width: info.width
             visible: !!view.t && view.t.album !== ""
             icon: "disc-3"
             text: view.t ? view.t.album : ""
@@ -414,21 +403,22 @@ Rectangle {
                         }
                     }
                     Item { // controls
+                        id: controlRow
                         width: parent.width
                         height: view.height * 0.075
                         readonly property real big: Math.max(28, view.height * 0.05)
-                        Glyph { name: Player.settings.shuffle ? "shuffle" : "play-order"; size: parent.big * 0.5; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.toggleShuffle() }
+                        Glyph { name: Player.settings.shuffle ? "shuffle" : "play-order"; size: controlRow.big * 0.5; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.toggleShuffle() }
                         Row {
                             anchors.centerIn: parent
                             spacing: parent.width * 0.09
-                            Glyph { name: "skip-back-fill"; size: parent.parent.big * 0.8; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.previous() }
-                            Glyph { name: Player.playing ? "pause-fill" : "play-fill"; size: parent.parent.big; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.toggle() }
-                            Glyph { name: "skip-forward-fill"; size: parent.parent.big * 0.8; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.next() }
+                            Glyph { name: "skip-back-fill"; size: controlRow.big * 0.8; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.previous() }
+                            Glyph { name: Player.playing ? "pause-fill" : "play-fill"; size: controlRow.big; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.toggle() }
+                            Glyph { name: "skip-forward-fill"; size: controlRow.big * 0.8; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.next() }
                         }
                         Glyph {
                             readonly property bool once: Player.repeat === "one"
                             name: once ? "repeat-1" : "repeat"
-                            size: parent.big * 0.5
+                            size: controlRow.big * 0.5
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             dim: Player.repeat === "off"
@@ -500,20 +490,13 @@ Rectangle {
                 spacing: view.fs * 1.6
                 header: Item { width: 1; height: Player.lyricsSynced ? lines.height * 0.3 : 40 }
                 footer: Item { width: 1; height: Player.lyricsSynced ? lines.height * 0.6 : 40 }
-                // The song's time at each frame (the player reports it only now and then),
-                // so sung words light up smoothly.
-                property real ms: 0
-                property double stamp: 0
-                Connections {
-                    target: Player
-                    function onPositionChanged() { lines.stamp = Date.now(); lines.ms = Player.position; }
-                }
-                FrameAnimation {
-                    // Only for a line lit word by word: nothing else moves between positions.
-                    running: lines.visible && Player.playing && ((Player.lyrics[Player.lyricIndex] || {}).words || []).length > 0
-                    onTriggered: lines.ms = Player.position + Math.min(1000, Date.now() - lines.stamp)
+                LyricClock {
+                    id: clock
+                    objectName: "lyricClock"
+                    running: lines.visible
                 }
                 delegate: Text {
+                    id: lyric
                     required property var modelData
                     required property int index
                     readonly property bool now: index === Player.lyricIndex
@@ -521,7 +504,7 @@ Rectangle {
                     readonly property bool byWord: now && !!modelData.words && modelData.words.length > 0
                     width: lines.width
                     textFormat: byWord ? Text.StyledText : Text.PlainText
-                    text: modelData.text === "" ? "• • •" : byWord ? view.sung(modelData.words, lines.ms) : modelData.text
+                    text: modelData.text === "" ? "• • •" : byWord ? clock.sung(modelData.words, view.inkA(0.35 * view.ink.a), view.ink) : modelData.text
                     wrapMode: Text.WordWrap
                     horizontalAlignment: view.layout === "fullLyric" ? Text.AlignHCenter : Text.AlignLeft
                     color: view.ink
@@ -534,9 +517,9 @@ Rectangle {
                     Behavior on opacity { NumberAnimation { duration: 450 } }
                     MouseArea {
                         anchors.fill: parent
-                        enabled: modelData.time >= 0
+                        enabled: lyric.modelData.time >= 0
                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: Player.seek(modelData.time)
+                        onClicked: Player.seek(lyric.modelData.time)
                     }
                 }
             }
@@ -582,6 +565,7 @@ Rectangle {
             }
 
             Rectangle {
+                id: remorseBar
                 objectName: "remorse"
                 visible: queue.clearing
                 z: 1
@@ -598,7 +582,7 @@ Rectangle {
                     height: 3
                     radius: 1.5
                     color: view.ink
-                    NumberAnimation on width { running: queue.clearing; from: (parent.width - 24); to: 0; duration: remorse.interval }
+                    NumberAnimation on width { running: queue.clearing; from: remorseBar.width - 24; to: 0; duration: remorse.interval }
                 }
                 MouseArea { anchors.fill: parent; onClicked: { remorse.stop(); queue.clearing = false; } }
             }
@@ -947,6 +931,7 @@ Rectangle {
                 }
             }
             Item {
+                id: timeRow
                 width: parent.width
                 height: 20
                 property bool remaining: true
@@ -958,7 +943,7 @@ Rectangle {
                     text: parent.remaining ? "-" + Theme.time((Player.duration - progress.value) / 1000) : Theme.time(progress.value / 1000)
                     color: view.inkA(0.5)
                     font.pixelSize: 12
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.parent.remaining = !parent.parent.remaining }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: timeRow.remaining = !timeRow.remaining }
                 }
                 WhiteSlider {
                     id: progress

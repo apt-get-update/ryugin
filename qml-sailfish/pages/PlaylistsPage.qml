@@ -28,7 +28,7 @@ Page {
 
     SilicaListView {
         anchors.fill: parent
-        bottomMargin: R.Player.current ? Theme.itemSizeLarge : 0 // the player docked over its end
+        bottomMargin: R.Nav.playerRoom // the player docked over its end
         model: page.playlists
 
         header: PageHeader {

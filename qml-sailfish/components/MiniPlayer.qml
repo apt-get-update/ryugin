@@ -15,9 +15,7 @@ DockedPanel {
     // The song's colours, for its text and buttons (ryugin.qml sets them).
     readonly property var songPalette: content.palette
     readonly property bool _songPage: pageStack.currentPage !== null
-                                      && (pageStack.currentPage.objectName === "nowPlaying"
-                                          || pageStack.currentPage.objectName === "queue"
-                                          || pageStack.currentPage.objectName === "lyrics")
+                                      && ["NowPlayingPage", "QueuePage", "LyricsPage"].indexOf(pageStack.currentPage.objectName) >= 0
 
     width: parent.width
     height: Theme.itemSizeLarge

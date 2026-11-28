@@ -43,12 +43,13 @@ pkcon install-local ryugin-*.rpm
 
 === Other Linux
 
-Needs Go 1.27, a C++ compiler and Qt 6: base, declarative, multimedia (FFmpeg backend), imageformats.
+Needs Go 1.27, a C++ compiler and Qt 6: base, declarative, multimedia (FFmpeg backend), imageformats, tools (lrelease).
 
 [source,sh]
 ----
 git clone https://github.com/apt-get-update/ryugin && cd ryugin
-go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags)" -o ryugin .
+make qm    # the translations
+go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags)" -o ryugin ./app
 ./ryugin    # finds ./qml next to the binary
 ----
 
@@ -58,7 +59,7 @@ Then start Ryūgin: it asks for your Navidrome address, user and password. Only 
 
 * *Your library first*: the songs you played lately, then recent, most played, favorite and new albums. A new Navidrome scan shows up by itself.
 * *Fullscreen player*: the queue and synced lyrics, word by word when the lyrics carry word times (click the cover or kbd:[Ctrl+L]).
-* *Colours that follow the cover*, stars, a tray icon, a global menu, MPRIS for media keys and shell widgets, the mouse wheel on the volume.
+* *Colours that follow the cover*, likes, a tray icon, a global menu, MPRIS for media keys and shell widgets, the mouse wheel on the volume.
 * *On Sailfish OS*: a native Silica app. The playing cover becomes the app's ambience, and the home screen's card has play/pause and next.
 
 [cols="2*a",frame=none,grid=none]

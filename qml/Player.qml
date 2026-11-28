@@ -385,6 +385,16 @@ QtObject {
         queue = q;
         index = i;
     }
+    // An album in order: from the song (a song), else from its start (an album).
+    function playAlbum(item) {
+        Api.getAlbum(item.albumId || item.id, function (a, tracks) {
+            if (tracks.length > 0)
+                play(tracks, Math.max(0, tracks.findIndex(function (t) { return t.id === item.id; })));
+        });
+    }
+    function saveQueue(name) {
+        Api.createPlaylist(name.trim(), queue.map(function (t) { return t.id; }));
+    }
     function clear() {
         going = false;
         media.stop();

@@ -25,6 +25,8 @@ QtObject {
         }
         Qt.callLater(focusSearch);
     }
+    // Sailfish OS: room for the mini player docked over a page's end (ryugin.qml sets it).
+    property real playerRoom: 0
     property bool lyrics: false
     property bool queue: false
     // A phone (a narrow screen, e.g. Sailfish OS): tabs at the bottom, one column.
@@ -45,4 +47,10 @@ QtObject {
     }
     readonly property var homeRows: ({ recentSongs: /*% "Recently played" */ qsTrId("ryugin-he-recently_played"), recent: /*% "Recent albums" */ qsTrId("ryugin-he-recent_albums"), frequent: /*% "Most played" */ qsTrId("ryugin-he-most_played"), newest: /*% "Recently added" */ qsTrId("ryugin-he-recently_added") })
     readonly property Prefs layout: Prefs {}
+    // A Home row shown, or not (Settings › Home).
+    function homeShown(key) { return layout.homeHidden.split(" ").indexOf(key) < 0; }
+    function showHome(key, on) {
+        const hidden = layout.homeHidden.split(" ").filter(function (k) { return k && k !== key; });
+        layout.homeHidden = (on ? hidden : hidden.concat([key])).join(" ");
+    }
 }

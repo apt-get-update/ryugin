@@ -75,10 +75,11 @@ ApplicationWindow {
     // (pageStack.find, then pop). Pages ask through R.Nav, as the desktop's do.
     function openPage(name, props) {
         props = props || {}
-        var key = Object.keys(props)[0]
+        var key = Object.keys(props)[0] // its id (albumId...): another album is another page
         var found = pageStack.find(function (page) {
-            return String(page).indexOf(name + "_QML") === 0 && (!key || page[key] === props[key])
+            return page.objectName === name && (!key || page[key] === props[key])
         })
+        props.objectName = name
         if (found === null) pageStack.animatorPush(Qt.resolvedUrl("pages/" + name + ".qml"), props)
         else if (found !== pageStack.currentPage) pageStack.pop(found)
     }
@@ -110,6 +111,7 @@ ApplicationWindow {
             var parts = goStartPage.split("?") // qmllint disable unqualified
             var props = {}
             ;(parts[1] || "").split("&").forEach(function (kv) { if (kv) props[kv.split("=")[0]] = kv.split("=")[1] })
+            props.objectName = parts[0]
             pageStack.push(Qt.resolvedUrl("pages/" + parts[0] + ".qml"), props, PageStackAction.Immediate)
         }
         if (typeof goShot !== "undefined") {
@@ -198,6 +200,12 @@ ApplicationWindow {
     }
 
     // Over the pages' end (they leave room for it), not beside: its glass shows them.
+    Binding {
+        target: R.Nav
+        property: "playerRoom"
+        value: R.Player.current ? Theme.itemSizeLarge : 0
+    }
+
     MiniPlayer {
         id: player
 
