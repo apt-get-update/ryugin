@@ -17,7 +17,7 @@ Every file is in https://github.com/apt-get-update/ryugin/releases[the releases]
 
 [source,sh]
 ----
-sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.0.0-beta2/ryugin-2.0.0beta2-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.0.0-beta3/ryugin-2.0.0beta3-1-x86_64.pkg.tar.zst
 ----
 
 Or build it: `git clone https://github.com/apt-get-update/ryugin && cd ryugin && make arch-install`.
@@ -37,7 +37,7 @@ ssu ar chum https://repo.sailfishos.org/obs/sailfishos:/chum/$r/
 ssu ar chum-testing https://repo.sailfishos.org/obs/sailfishos:/chum:/testing/$r/
 pkcon refresh
 # Ryūgin (Keel comes with it, from Reef's repository)
-curl -LO https://github.com/apt-get-update/ryugin/releases/download/v2.0.0-beta2/ryugin-2.0.0-beta2.aarch64.rpm
+curl -LO https://github.com/apt-get-update/ryugin/releases/download/v2.0.0-beta3/ryugin-2.0.0-beta3.aarch64.rpm
 pkcon install-local ryugin-*.rpm
 ----
 
