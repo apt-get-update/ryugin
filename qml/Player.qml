@@ -135,10 +135,6 @@ QtObject {
             scout();
         });
     }
-    function toggleKaraoke() {
-        settings.karaoke = !settings.karaoke;
-        scout();
-    }
     // Karaoke on, list mixed: songs known to have synced lyrics first, those known without
     // left out (500 at most).
     function playKaraoke(list) {
@@ -147,18 +143,32 @@ QtObject {
         settings.karaoke = true; // after play, which ends it
     }
     // The library looked at once a run for songs with synced lyrics on Navidrome (only the
-    // songs not known yet: all of them the first time), so karaoke plays them from the start.
-    // Only on Wi-Fi (thousands of requests), unless the settings allow mobile data. On it,
-    // the sweep stops and is tried again every 10 minutes (sweepPaused).
+    // songs not known yet: all of them the first time), so karaoke plays them from the start;
+    // again after each scan, for the songs it added (sweepAgain: once the sweep running is
+    // done). Only on Wi-Fi (thousands of requests), unless the settings allow mobile data.
+    // On it, the sweep stops and is tried again every 10 minutes (sweepPaused).
     property bool swept: false
     property int sweepLeft: 0
     property bool sweepPaused: false
+    property bool sweepAgain: false
+    readonly property Connections scans: Connections {
+        target: Api
+        function onScanned() {
+            if (p.sweepLeft > 0)
+                p.sweepAgain = true;
+            else if (!p.sweepPaused) {
+                p.swept = false;
+                p.sweep();
+            }
+        }
+    }
     readonly property Timer sweepWait: Timer { interval: 600000; onTriggered: p.sweep() }
     function sweep() {
         if (swept || !Api.configured)
             return;
         swept = true;
         sweepPaused = false;
+        sweepAgain = false; // the list it asks for has the songs added
         cheap(function (ok) {
             if (!ok)
                 return later();
@@ -210,6 +220,10 @@ QtObject {
                     sweepLeft = Math.max(0, sweepLeft - 1); // 0 at once when put off
                     if (sweepLeft % 100 === 0)
                         save();
+                    if (sweepLeft === 0 && sweepAgain && !sweepPaused) {
+                        swept = false;
+                        sweep();
+                    }
                     step();
                 });
         };
@@ -371,6 +385,16 @@ QtObject {
         queue = q;
         index = i;
     }
+    // An album in order: from the song (a song), else from its start (an album).
+    function playAlbum(item) {
+        Api.getAlbum(item.albumId || item.id, function (a, tracks) {
+            if (tracks.length > 0)
+                play(tracks, Math.max(0, tracks.findIndex(function (t) { return t.id === item.id; })));
+        });
+    }
+    function saveQueue(name) {
+        Api.createPlaylist(name.trim(), queue.map(function (t) { return t.id; }));
+    }
     function clear() {
         going = false;
         media.stop();
@@ -421,11 +445,11 @@ QtObject {
         report(true, false);
         lookCover();
         const i = ahead(index + 1); // the next song, downloaded once this one is there
-        const after = i < queue.length ? queue[i] : (repeat === "all" && !settings.shuffle ? queue[0] : null);
-        if (after && after.id !== id)
+        const next = i < queue.length ? queue[i] : (repeat === "all" && !settings.shuffle ? queue[0] : null);
+        if (next && next.id !== id)
             cheap(function (ok) {
                 if (ok)
-                    Api.ahead(after.id);
+                    Api.ahead(next.id, id);
             });
     }
 
@@ -619,6 +643,13 @@ QtObject {
             else if (c.cmd === "playPause" || !playing)
                 toggle();
             break;
+        case "coverColor": // the song's colours (color.go): only for the song still playing
+            if (current && c.url === Api.cover(current.cover, 128)) {
+                Theme.seed = c.color;
+                Theme.wash = c.wash || "";
+                Theme.flow = c.flow || "";
+            }
+            break;
         case "pause": media.pause(); break;
         case "stop": going = false; media.stop(); break;
         case "next": next(); break;
@@ -633,7 +664,7 @@ QtObject {
         case "setShuffle": if (c.value !== settings.shuffle) toggleShuffle(); break;
         case "setLoop": repeat = ({ None: "off", Playlist: "all", Track: "one" })[c.value] || repeat; break;
         case "lucky": Api.randomSongs(50, function (l) { play(l, 0); }); break;
-        case "karaoke": toggleKaraoke(); break;
+        case "karaoke": Api.allSongs(playKaraoke); break;
         }
     }
 }

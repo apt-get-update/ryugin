@@ -16,7 +16,7 @@ SilicaListView {
     preferredHighlightEnd: height / 2
     highlightMoveDuration: 400
 
-    LyricClock {
+    R.LyricClock {
         id: clock
     }
 
@@ -40,7 +40,7 @@ SilicaListView {
             font.pixelSize: now ? Theme.fontSizeLarge : Theme.fontSizeMedium
             textFormat: byWord ? Text.StyledText : Text.PlainText
             color: now ? palette.highlightColor : palette.secondaryColor
-            text: modelData.text === "" ? "• • •" : byWord ? clock.sung(modelData.words, palette) : modelData.text
+            text: modelData.text === "" ? "• • •" : byWord ? clock.sung(modelData.words, palette.secondaryColor, palette.highlightColor) : modelData.text
         }
     }
 }

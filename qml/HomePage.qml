@@ -29,7 +29,7 @@ Page {
     readonly property var hints: ({ recentSongs: /*% "Tap a song to play it, the disc for its album" */ qsTrId("ryugin-de-recently_played"), recent: /*% "Albums you played lately" */ qsTrId("ryugin-de-recent_albums"),
                                     frequent: /*% "Your most played albums" */ qsTrId("ryugin-de-most_played"), newest: /*% "New in your library" */ qsTrId("ryugin-de-recently_added") })
     Repeater {
-        model: Nav.layout.homeOrder.split(" ").filter(function (k) { return Nav.homeRows[k] && Nav.layout.homeHidden.split(" ").indexOf(k) < 0; })
+        model: Nav.layout.homeOrder.split(" ").filter(function (k) { return Nav.homeRows[k] && Nav.homeShown(k); })
         delegate: Shelf {
             required property string modelData
             objectName: modelData === "recentSongs" ? "recentSongs" : "shelf"

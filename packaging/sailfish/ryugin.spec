@@ -2,7 +2,7 @@
 # repo), Qt 6 (6.8) from the Chum testing repo. Built by make phone: see README.adoc,
 # "Sailfish OS".
 Name:       ryugin
-Version:    2.0.0~beta2
+Version:    2.0.0~beta3
 Release:    1
 Summary:    Navidrome player with synced lyrics (Go + Qt 6 QML)
 License:    AGPL-3.0-or-later

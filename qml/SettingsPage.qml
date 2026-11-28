@@ -9,11 +9,6 @@ Item {
     id: page
     property string scanError: "" // a scan refused (not an admin)
     property string section: "navidrome" // the page shown (a phone: all, one column)
-    // Home's rows: shown or not, moved up or down (Nav.layout keeps them).
-    function showRow(key, on) {
-        const hidden = Nav.layout.homeHidden.split(" ").filter(function (k) { return k && k !== key; });
-        Nav.layout.homeHidden = (on ? hidden : hidden.concat([key])).join(" ");
-    }
     // Home's rows in order (a row no more known, as Favorites, left out).
     function homeOrder() {
         return Nav.layout.homeOrder.split(" ").filter(function (k) { return Nav.homeRows[k]; });
@@ -37,14 +32,10 @@ Item {
     readonly property int fieldWidth: form.width - (labelWidth ? labelWidth + 14 : 0)
     // Close (Main.qml closes the dialog or the popup): a phone has no Escape.
     signal closeRequested()
-    // The bytes the song cache holds, -1 until Go answers.
     // The bytes the cache holds: { songs, covers }; null until Go answers.
     property var used: null
     function showUsed(sizes) { page.used = sizes; }
-    function usedText(kind) { return page.used ? /*% "%1 used" */ qsTrId("ryugin-la-used").arg(page.size(page.used[kind])) : ""; }
-    function size(bytes) {
-        return bytes < 1 << 30 ? /*% "%1 MB" */ qsTrId("ryugin-la-mb").arg(Math.round(bytes / (1 << 20))) : /*% "%1 GB" */ qsTrId("ryugin-la-gb").arg((bytes / (1 << 30)).toFixed(1));
-    }
+    function usedText(kind) { return page.used ? /*% "%1 used" */ qsTrId("ryugin-la-used").arg(Theme.size(page.used[kind])) : ""; }
     onVisibleChanged: if (visible) Api.cache({}, showUsed)
     Component.onCompleted: Api.cache({}, showUsed)
 
@@ -307,8 +298,8 @@ Item {
                                     objectName: "homeRow-" + homeRow.modelData
                                     width: page.fieldWidth - 20 - moveUp.width - moveDown.width - 3 * homeRow.spacing // the row's name: all the room there is
                                     text: Nav.homeRows[homeRow.modelData]
-                                    checked: Nav.layout.homeHidden.split(" ").indexOf(homeRow.modelData) < 0
-                                    onToggled: page.showRow(homeRow.modelData, checked)
+                                    checked: Nav.homeShown(homeRow.modelData)
+                                    onToggled: Nav.showHome(homeRow.modelData, checked)
                                     // Ticked in the song's colour (a widget style paints its own).
                                     indicator: Rectangle {
                                         x: tick.leftPadding
@@ -340,14 +331,6 @@ Item {
                         checked: Player.settings.cache
                         onToggled: function (on) { Player.settings.cache = on; Api.cache({ on: on ? 1 : 0 }, page.showUsed); }
                     }
-                }
-                Option {
-                    objectName: "mobileData"
-                    title: /*% "Use mobile data" */ qsTrId("ryugin-la-mobile_data")
-                    desc: /*% "Also on mobile data: look for synced lyrics in the library, and download the next song" */ qsTrId("ryugin-de-mobile_data")
-                          + (Player.sweepLeft > 0 ? " · " + /*% "Lyrics: %n songs left to check" */ qsTrId("ryugin-la-n_lyrics_left", Player.sweepLeft)
-                             : Player.sweepPaused ? " · " + /*% "Lyrics: waiting for Wi-Fi" */ qsTrId("ryugin-la-waiting_wifi") : "")
-                    Toggle { objectName: "mobileToggle"; checked: Player.settings.mobileData; onToggled: function (on) { Player.settings.mobileData = on; } }
                 }
                 Option {
                     objectName: "cacheSize"

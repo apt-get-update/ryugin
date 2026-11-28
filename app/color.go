@@ -77,23 +77,38 @@ func dominant(img image.Image) string {
 // it by half. It is a 128x128 PNG data URL.
 func wash(img image.Image, side float64) string {
 	const n = 128
-	px := make([][3]float64, n*n)
-	b := img.Bounds()
-	for y := 0; y < n; y++ {
-		for x := 0; x < n; x++ {
-			r, g, bl, _ := img.At(b.Min.X+(2*x+1)*b.Dx()/(2*n), b.Min.Y+(2*y+1)*b.Dy()/(2*n)).RGBA()
-			px[y*n+x] = [3]float64{float64(r) / 65535, float64(g) / 65535, float64(bl) / 65535}
-		}
-	}
+	px := sample(img, n, 1)
 	blur(px, n, gauss(45/max(side, 100)*n))
 	const s = 1.2 // CSS saturate()
+	for i, c := range px {
+		px[i] = [3]float64{
+			(0.213+0.787*s)*c[0] + (0.715-0.715*s)*c[1] + (0.072-0.072*s)*c[2],
+			(0.213-0.213*s)*c[0] + (0.715+0.285*s)*c[1] + (0.072-0.072*s)*c[2],
+			(0.213-0.213*s)*c[0] + (0.715-0.715*s)*c[1] + (0.072+0.928*s)*c[2],
+		}
+	}
+	return pngURL(px, n, 255)
+}
+
+// sample is the image shrunk to n x n, a pixel per cell (its middle), from 0 to most.
+func sample(img image.Image, n int, most float64) [][3]float64 {
+	px := make([][3]float64, n*n)
+	b := img.Bounds()
+	for y := range n {
+		for x := range n {
+			r, g, bl, _ := img.At(b.Min.X+(2*x+1)*b.Dx()/(2*n), b.Min.Y+(2*y+1)*b.Dy()/(2*n)).RGBA()
+			px[y*n+x] = [3]float64{float64(r) * most / 65535, float64(g) * most / 65535, float64(bl) * most / 65535}
+		}
+	}
+	return px
+}
+
+// pngURL is an n x n image as a PNG data URL: a value times scale is its byte (0 to 255).
+func pngURL(px [][3]float64, n int, scale float64) string {
 	out := image.NewNRGBA(image.Rect(0, 0, n, n))
 	for i, c := range px {
-		r := (0.213+0.787*s)*c[0] + (0.715-0.715*s)*c[1] + (0.072-0.072*s)*c[2]
-		g := (0.213-0.213*s)*c[0] + (0.715+0.285*s)*c[1] + (0.072-0.072*s)*c[2]
-		bl := (0.213-0.213*s)*c[0] + (0.715-0.715*s)*c[1] + (0.072+0.928*s)*c[2]
-		for k, v := range []float64{r, g, bl} {
-			out.Pix[4*i+k] = uint8(math.Round(255 * math.Max(0, math.Min(1, v))))
+		for k, v := range c {
+			out.Pix[4*i+k] = uint8(math.Round(math.Max(0, math.Min(255, v*scale))))
 		}
 		out.Pix[4*i+3] = 255
 	}
@@ -174,14 +189,7 @@ func hsv(r, g, b float64) (h, s, v float64) {
 // shaders. It is a 32x32 PNG data URL.
 func flow(img image.Image) string {
 	const n = 32
-	px := make([][3]float64, n*n)
-	b := img.Bounds()
-	for y := 0; y < n; y++ {
-		for x := 0; x < n; x++ {
-			r, g, bl, _ := img.At(b.Min.X+(2*x+1)*b.Dx()/(2*n), b.Min.Y+(2*y+1)*b.Dy()/(2*n)).RGBA()
-			px[y*n+x] = [3]float64{float64(r) / 257, float64(g) / 257, float64(bl) / 257}
-		}
-	}
+	px := sample(img, n, 255)
 	for i, c := range px {
 		for k := range c {
 			c[k] = (c[k]-128)*0.4 + 128
@@ -196,11 +204,5 @@ func flow(img image.Image) string {
 	for range 4 { // four box passes: nearly a Gaussian, cheaper
 		blur(px, n, []float64{0.2, 0.2, 0.2, 0.2, 0.2})
 	}
-	out := image.NewNRGBA(image.Rect(0, 0, n, n))
-	for i, c := range px {
-		out.Pix[4*i], out.Pix[4*i+1], out.Pix[4*i+2], out.Pix[4*i+3] = uint8(math.Round(c[0])), uint8(math.Round(c[1])), uint8(math.Round(c[2])), 255
-	}
-	var buf bytes.Buffer
-	_ = png.Encode(&buf, out) // into memory: no error
-	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
+	return pngURL(px, n, 1)
 }
