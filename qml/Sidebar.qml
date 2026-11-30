@@ -129,15 +129,14 @@ Rectangle {
             width: parent.width
             spacing: 2
             Entry { visible: !side.wide; icon: "search"; label: /*% "Search (Ctrl+F)" */ qsTrId("ryugin-la-search_ctrl_f"); onClicked: Nav.openSearch() }
-            // What plays at once: tool buttons, apart from the places below (which open a page).
-            // A button group (a toolbar well), apart from the list of places.
-            // It ends with its last button (open), or spans the rail (folded).
-            Rectangle {
+            // What plays at once: tool buttons, apart from the places below (which open a page),
+            // a plain toolbar. It ends with its last button (open), or spans the rail (folded).
+            // Not on Home, which shows them large.
+            Item {
+                visible: side.current !== "home"
                 x: 6
                 width: side.wide ? actions.width : side.width - 12
                 height: actions.height + 6
-                radius: 6
-                color: Theme.alpha(Theme.text, 0.06)
                 Grid {
                     id: actions
                     // Its icons on the places' icons' line: 16 px, centred at 22 px (open) or
@@ -146,10 +145,10 @@ Rectangle {
                     y: 3
                     columns: side.wide ? 4 : 1
                     spacing: 2
-                    IconButton { objectName: "lucky"; icon: "dices"; iconSize: 16; tip: /*% "Roll the dice" */ qsTrId("ryugin-la-roll_the_dice"); onClicked: Api.randomSongs(50, function (l) { Player.play(l, 0); }) }
-                    IconButton { objectName: "radio"; icon: "radio"; iconSize: 16; tip: /*% "Library radio" */ qsTrId("ryugin-la-library_radio"); onClicked: Api.randomSongs(500, function (l) { Player.play(l, 0); }) }
-                    IconButton { objectName: "playFavorites"; icon: "heartbeat"; iconSize: 16; tip: /*% "Play favorites, mixed" */ qsTrId("ryugin-la-play_favorites_mixed"); onClicked: Api.starredSongs(function (l) { Player.playMixed(l); }) }
-                    IconButton { objectName: "karaoke"; icon: "mic-vocal"; iconSize: 16; tip: /*% "Karaoke: songs with synced lyrics" */ qsTrId("ryugin-la-karaoke_tip"); onClicked: Api.allSongs(function (l) { Player.playKaraoke(l); Nav.lyrics = true; }) }
+                    IconButton { objectName: "lucky"; icon: "dices"; iconSize: 16; tip: /*% "Roll the dice" */ qsTrId("ryugin-la-roll_the_dice"); onClicked: Player.lucky() }
+                    IconButton { objectName: "radio"; icon: "radio"; iconSize: 16; tip: /*% "Library radio" */ qsTrId("ryugin-la-library_radio"); onClicked: Player.radio() }
+                    IconButton { objectName: "playFavorites"; icon: "heartbeat"; iconSize: 16; tip: /*% "Play favorites, mixed" */ qsTrId("ryugin-la-play_favorites_mixed"); onClicked: Player.favorites() }
+                    IconButton { objectName: "karaoke"; icon: "mic-vocal"; iconSize: 16; tip: /*% "Karaoke: songs with synced lyrics" */ qsTrId("ryugin-la-karaoke_tip"); onClicked: Player.sing(true) }
                 }
             }
             // A line between what plays and the places (folded too, where no title says it).

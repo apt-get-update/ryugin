@@ -16,6 +16,14 @@ Page {
         return f ? albums.filter(function (a) { return (a.title + " " + a.artist).toLowerCase().indexOf(f) >= 0 }) : albums
     }
 
+    // A ListModel, filled anew as one types: a new JS array as the model made its first
+    // cell current, which took the field's focus (the keyboard closed at each letter).
+    onShownChanged: {
+        rows.clear()
+        grid.currentIndex = -1 // no cell current as it fills
+        rows.append(shown)
+    }
+
     function load() {
         R.Api.allAlbums(function (list) {
             if (!page)
@@ -39,9 +47,11 @@ Page {
         anchors.fill: parent
         cellWidth: width / Math.max(2, Math.round(width / (Theme.itemSizeHuge * 1.5)))
         cellHeight: cellWidth + Theme.itemSizeSmall
-        model: page.shown
+        model: ListModel {
+            id: rows
+        }
         quickScroll: true
-        onMovementStarted: headerItem.field.focus = false // a scroll closes the keyboard
+        // The keyboard stays while one types and scrolls; its Enter key closes it.
 
         Pulley {
             MenuItem {
@@ -88,7 +98,7 @@ Page {
 
         delegate: AlbumTile {
             width: grid.cellWidth
-            album: modelData
+            album: model
         }
 
         PageBusyIndicator {

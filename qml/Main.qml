@@ -295,9 +295,9 @@ ApplicationWindow {
             z: 3
         }
 
-        // Fullscreen player: slides up over everything, the player bar included. open (0 to
-        // 1) slides, not y: a window resized moves nothing (y followed the height, sliding).
-        // Closed by a pull, it slides on from where the finger left it.
+        // Fullscreen player: slides up over everything but the player bar (a phone: over it
+        // too). open (0 to 1) slides, not y: a window resized moves nothing (y followed the
+        // height, sliding). Closed by a pull, it slides on from where the finger left it.
         NowPlaying {
             id: nowPlaying
             objectName: "nowPlaying"
@@ -309,6 +309,7 @@ ApplicationWindow {
             visible: open > 0
             Behavior on open { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
             onOpenChanged: if (open === 0) pull = 0
+            barHovered: bar.hovered
             z: 6
         }
 
@@ -341,12 +342,18 @@ ApplicationWindow {
             }
         }
 
+        // Over Now Playing too (not a phone's: its own controls), see-through there, and
+        // hidden with its bars when the mouse rests.
         PlayerBar {
             id: bar
+            objectName: "playerBar"
+            over: Nav.lyrics && !Nav.phone
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            z: 5
+            opacity: over ? nowPlaying.chrome : 1
+            Behavior on opacity { NumberAnimation { duration: 400 } }
+            z: over ? 7 : 5
         }
     }
 

@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// Tracks as SPlayer's cards (number, cover, title over artist); click one to play the
-// list from there. The playing track is lit.
+// Tracks as a plain list (Dolphin's details view): number, cover (not on an album's own
+// page), title over artist; click one to play the list from there. The playing one is lit.
 ListView {
     id: list
     property var tracks: []
@@ -10,10 +10,11 @@ ListView {
     property bool showNumber: true
     // On an album's page: each disc of a multi-disc album opens with its name and cover.
     property var album: null
+    readonly property bool showCover: album === null
     model: tracks
     interactive: false
     height: contentHeight
-    spacing: 12
+    spacing: 2
     // In a page that scrolls (view: Page.qml, the list in its column), only the rows in
     // sight are made, with a page's height more on each side: all 500 rows of a long
     // playlist took 0.7 s to open. seen: the page's top in the list.
@@ -26,7 +27,6 @@ ListView {
         required property var modelData
         required property int index
         width: list.width
-        spacing: 8
         Item {
             visible: list.album !== null && Api.discStart(list.tracks, entry.index)
             width: parent.width
@@ -61,10 +61,9 @@ ListView {
             readonly property bool isCurrent: Player.current !== null && Player.current.id === modelData.id
             property bool starred: modelData.starred
             width: list.width
-            height: 76
-            radius: 8
-            color: area.containsMouse ? Theme.card : Theme.panel
-            border.color: Theme.border
+            height: list.showCover ? 56 : 44
+            radius: Theme.radius
+            color: Theme.lit(row.isCurrent, area.containsMouse)
             Behavior on color { ColorAnimation { duration: 120 } }
             MouseArea {
                 id: area
@@ -96,19 +95,20 @@ ListView {
                 anchors.left: num.right
                 anchors.leftMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                width: 48
-                height: 48
-                radius: 6
+                visible: list.showCover
+                width: visible ? 40 : 0
+                height: width
+                radius: Theme.radius
                 size: 96
-                coverId: row.modelData.cover
+                coverId: visible ? row.modelData.cover : ""
             }
             Column {
                 anchors.left: thumb.right
-                anchors.leftMargin: 14
+                anchors.leftMargin: list.showCover ? 14 : 6
                 anchors.right: dur.left
                 anchors.rightMargin: 16
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                spacing: 3
                 Text { width: parent.width; text: row.modelData.title; color: row.isCurrent ? Theme.gold : Theme.text; font.pixelSize: 14; elide: Text.ElideRight }
                 Text { width: parent.width; visible: list.showArtist; text: row.modelData.artist; color: Theme.dim; font.pixelSize: 12; elide: Text.ElideRight }
             }

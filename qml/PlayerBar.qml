@@ -3,13 +3,18 @@ import QtQuick.Controls
 
 // Bottom bar: the song left (its cover the way to Now Playing, by click or wheel),
 // the controls in the middle, time and volume right; the progress runs under them all.
+// Over Now Playing (over), the same bar, see-through: the song fades out, and where its
+// cover was, the way back (click or wheel down), so the hand stays where it was.
 Rectangle {
     id: bar
+    property bool over: false
+    readonly property bool hovered: barHover.hovered
     height: Nav.phone ? 64 : 80
-    color: Theme.panel
+    color: over ? "transparent" : Theme.panel
     readonly property var t: Player.current
+    HoverHandler { id: barHover }
 
-    Rectangle { width: parent.width; height: 1; color: Theme.border }
+    Rectangle { width: parent.width; height: 1; color: Theme.border; visible: !bar.over }
 
     // The row above the progress.
     Item { id: line; width: parent.width; height: parent.height - 14 }
@@ -24,16 +29,7 @@ Rectangle {
         spacing: 6
         IconButton { objectName: "shuffle"; icon: Player.settings.shuffle ? "shuffle" : "play-order"; active: Player.settings.shuffle; iconSize: 17; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.toggleShuffle() }
         IconButton { icon: "skip-back"; iconSize: 19; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.previous() }
-        Rectangle {
-            width: 44
-            height: 44
-            radius: 22
-            anchors.verticalCenter: parent.verticalCenter
-            color: playArea.containsMouse ? Theme.bright : Theme.field
-            border.color: Theme.border
-            Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: Player.playing ? 0 : 1; name: Player.playing ? "pause" : "play"; size: 20; color: Theme.text }
-            MouseArea { id: playArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Player.toggle() }
-        }
+        IconButton { objectName: "play"; icon: Player.playing ? "pause" : "play"; iconSize: 20; filled: true; iconColor: Theme.text; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.toggle() }
         IconButton { icon: "skip-forward"; iconSize: 19; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.next() }
         IconButton {
             objectName: "repeat"
@@ -68,12 +64,14 @@ Rectangle {
             radius: 8
             anchors.verticalCenter: parent.verticalCenter
             coverId: bar.t ? bar.t.cover : ""
+            opacity: bar.over ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: 300 } }
             // An invitation to Now Playing: the way up, over the cover.
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
                 color: Qt.rgba(0, 0, 0, 0.45)
-                opacity: artArea.containsMouse && bar.t ? 1 : 0
+                opacity: artArea.containsMouse && bar.t && !bar.over ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 140 } }
                 Icon { anchors.centerIn: parent; name: "chevron-up"; size: 22; color: "#ffffff" }
             }
@@ -83,12 +81,24 @@ Rectangle {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: Nav.lyrics = !Nav.lyrics
-                ToolTip.visible: containsMouse && !!bar.t
+                ToolTip.visible: containsMouse && !!bar.t && !bar.over
                 ToolTip.text: /*% "Now playing (Ctrl+L)" */ qsTrId("ryugin-la-now_playing_ctrl_l")
                 ToolTip.delay: 500
             }
         }
+        Icon { // the way back, where the cover was
+            anchors.centerIn: art
+            name: "chevron-down"
+            size: 24
+            color: artArea.containsMouse ? Theme.text : Theme.dim
+            opacity: bar.over ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 300 } }
+        }
         Column {
+            opacity: bar.over ? 0 : 1 // Now Playing shows the song
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 300 } }
             anchors.left: art.right
             anchors.leftMargin: 12
             anchors.right: parent.right

@@ -392,6 +392,18 @@ QtObject {
                 play(tracks, Math.max(0, tracks.findIndex(function (t) { return t.id === item.id; })));
         });
     }
+    // An artist's albums: every song of each, in the albums' order.
+    function playArtist(albums) {
+        const songs = new Array(albums.length);
+        let left = albums.length;
+        albums.forEach(function (a, i) {
+            Api.getAlbum(a.id, function (x, tracks) {
+                songs[i] = tracks;
+                if (--left === 0)
+                    play([].concat.apply([], songs), 0);
+            });
+        });
+    }
     function saveQueue(name) {
         Api.createPlaylist(name.trim(), queue.map(function (t) { return t.id; }));
     }
@@ -633,13 +645,33 @@ QtObject {
         }
     }
 
+    // Roll the dice: 50 random songs.
+    function lucky() {
+        Api.randomSongs(50, function (l) { p.play(l, 0); });
+    }
+    // Library radio: 500 random songs.
+    function radio() {
+        Api.randomSongs(500, function (l) { p.play(l, 0); });
+    }
+    // Coup de foudre: the favorites, mixed.
+    function favorites() {
+        Api.starredSongs(function (l) { p.playMixed(l); });
+    }
+    // Karaoke: the songs with synced lyrics; full screen (lyrics) asks for the lyrics shown.
+    function sing(fullScreen) {
+        Api.allSongs(function (l) {
+            p.playKaraoke(l);
+            if (fullScreen)
+                Nav.lyrics = true;
+        });
+    }
     // Commands from MPRIS.
     function command(c) {
         switch (c.cmd) {
         case "play": // nothing queued nor restored (a headset, the lock screen): 50 random songs
         case "playPause":
             if (!current)
-                Api.randomSongs(50, function (l) { p.play(l, 0); });
+                lucky();
             else if (c.cmd === "playPause" || !playing)
                 toggle();
             break;
@@ -663,7 +695,7 @@ QtObject {
         // From MPRIS: shell widgets, playerctl.
         case "setShuffle": if (c.value !== settings.shuffle) toggleShuffle(); break;
         case "setLoop": repeat = ({ None: "off", Playlist: "all", Track: "one" })[c.value] || repeat; break;
-        case "lucky": Api.randomSongs(50, function (l) { play(l, 0); }); break;
+        case "lucky": lucky(); break;
         case "karaoke": Api.allSongs(playKaraoke); break;
         }
     }

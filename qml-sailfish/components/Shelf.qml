@@ -16,8 +16,7 @@ Column {
     property ContextMenu _menu: null
 
     width: parent.width
-    property bool shown: true // Settings › Home can hide it
-    visible: shown && albums.length + songs.length > 0
+    visible: albums.length + songs.length > 0
 
     SectionHeader {
         id: header

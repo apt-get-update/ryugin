@@ -3,8 +3,8 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 
 // One song in a list: its album's cover (or its number, on its album), title over artist,
-// its length; the playing one lit. A tap plays the
-// list from it, a long press offers the rest.
+// its length; the playing one lit. A tap plays the list from it (a song of the queue: goes
+// there), a long press offers the rest.
 ListItem {
     id: item
 
@@ -12,6 +12,7 @@ ListItem {
     property int index
     property bool showArtist: true
     property bool showNumber
+    property bool queued // tracks is the queue
     readonly property var track: tracks[index]
     readonly property bool current: R.Player.current !== null && R.Player.current.id === track.id
     // Liked: the list holds its own copy of the song, so a like is followed here (as the
@@ -21,11 +22,12 @@ ListItem {
     readonly property color heartColor: palette.highlightColor
 
     contentHeight: Theme.itemSizeMedium
-    onClicked: R.Player.play(tracks, index)
+    onClicked: queued ? R.Player.jump(index) : R.Player.play(tracks, index)
 
     menu: Component {
         ContextMenu {
             MenuItem {
+                visible: !item.queued
                 //% "Add to queue"
                 text: qsTrId("ryugin-me-add_to_queue")
                 onClicked: R.Player.enqueue([item.track])

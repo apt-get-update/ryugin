@@ -3,7 +3,7 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// One artist's albums, as a grid of covers.
+// One artist's albums, as a grid of covers; pull down to play them all.
 Page {
     id: page
 
@@ -37,6 +37,16 @@ Page {
         cellWidth: width / Math.max(2, Math.round(width / (Theme.itemSizeHuge * 1.5)))
         cellHeight: cellWidth + Theme.itemSizeSmall
         model: page.albums
+
+        Pulley {
+            enabled: page.albums.length > 0
+
+            MenuItem {
+                //% "Play all"
+                text: qsTrId("ryugin-la-play_all")
+                onClicked: R.Player.playArtist(page.albums)
+            }
+        }
 
         header: PageHeader {
             title: page.name

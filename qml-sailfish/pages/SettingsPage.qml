@@ -71,21 +71,6 @@ Page {
             }
 
             SectionHeader {
-                //% "Home"
-                text: qsTrId("ryugin-he-home")
-            }
-            Repeater {
-                // Sailfish OS's Home order.
-                model: ["recentSongs", "newest", "recent", "frequent"]
-
-                delegate: TextSwitch {
-                    text: R.Nav.homeRows[modelData]
-                    checked: R.Nav.homeShown(modelData)
-                    onCheckedChanged: R.Nav.showHome(modelData, checked)
-                }
-            }
-
-            SectionHeader {
                 visible: hiddenAlbums.count > 0
                 //% "Hidden albums"
                 text: qsTrId("ryugin-he-hidden_albums")

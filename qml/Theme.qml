@@ -83,14 +83,14 @@ QtObject {
     readonly property color gold: pick(sys.highlight, c(0.6, 0.8))
     readonly property color goldSoft: alpha(pick(sys.highlight, c(0.6, 0.8, 0.13)), 0.13)
     readonly property color goldInk: pick(sys.highlightedText, c(0.4, 0.12))
-    readonly property int radius: 10
-    readonly property int radiusXl: 14
+    readonly property int radius: 4 // as the desktop's (Breeze, Kvantum)
+    readonly property int radiusXl: 6
 
-    // 245 -> "4:05"
     // A size in bytes: "640 MB", "1.2 GB".
     function size(bytes) {
         return bytes < 1 << 30 ? /*% "%1 MB" */ qsTrId("ryugin-la-mb").arg(Math.round(bytes / (1 << 20))) : /*% "%1 GB" */ qsTrId("ryugin-la-gb").arg((bytes / (1 << 30)).toFixed(1));
     }
+    // 245 -> "4:05"
     function time(seconds) {
         const t = Math.max(0, Math.floor(seconds));
         const hh = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), r = t % 60;

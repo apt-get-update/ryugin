@@ -50,17 +50,11 @@ Page {
         bottomMargin: R.Nav.playerRoom // the player docked over its end
         currentIndex: -1
         model: page.result.songs
-        // As Sailfish's search pages: a scroll, or a tap away from the results, closes the
-        // keyboard.
-        onMovementStarted: headerItem.field.focus = false
-
-        MouseArea {
-            parent: list.contentItem
-            z: -1
-            y: list.originY
-            width: list.width
-            height: Math.max(list.contentHeight, list.height)
-            onClicked: list.headerItem.field.focus = false
+        // A new model makes its first row current, which takes the field's focus: the
+        // keyboard closed as results came. The field keeps it; Enter closes it.
+        onModelChanged: {
+            currentIndex = -1
+            if (Qt.inputMethod.visible) headerItem.field.forceActiveFocus()
         }
 
         header: Column {

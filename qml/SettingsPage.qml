@@ -9,22 +9,6 @@ Item {
     id: page
     property string scanError: "" // a scan refused (not an admin)
     property string section: "navidrome" // the page shown (a phone: all, one column)
-    // Home's rows in order (a row no more known, as Favorites, left out).
-    function homeOrder() {
-        return Nav.layout.homeOrder.split(" ").filter(function (k) { return Nav.homeRows[k]; });
-    }
-    function moveRow(key, by) {
-        moveTo(key, homeOrder().indexOf(key) + by);
-    }
-    function moveTo(key, to) {
-        const order = homeOrder();
-        const i = order.indexOf(key);
-        if (i < 0)
-            return;
-        order.splice(i, 1);
-        order.splice(Math.max(0, Math.min(order.length, to)), 0, key);
-        Nav.layout.homeOrder = order.join(" ");
-    }
     implicitWidth: Nav.phone ? Math.min(480, (Window.width || 504) - 24) : 760
     implicitHeight: Nav.phone ? Math.min(form.implicitHeight + 2 * pad + buttons.height, (Window.height || 900) - 24) : 560
     readonly property int pad: Nav.phone ? 18 : 26
@@ -122,7 +106,6 @@ Item {
                 model: [
                     { label: "Navidrome", icon: "server", key: "navidrome" },
                     { label: /*% "Look" */ qsTrId("ryugin-he-look"), icon: "sparkles", key: "look" },
-                    { label: /*% "Home" */ qsTrId("ryugin-he-home"), icon: "house", key: "home" },
                     { label: /*% "Cache" */ qsTrId("ryugin-he-cache"), icon: "history", key: "cache" },
                     { label: /*% "About" */ qsTrId("ryugin-he-about"), icon: "info", key: "about" }
                 ]
@@ -254,70 +237,6 @@ Item {
                     title: /*% "Show song tags" */ qsTrId("ryugin-he-show_song_tags")
                     desc: /*% "Streaming, quality and lyrics, in the fullscreen player" */ qsTrId("ryugin-de-song_tags")
                     Toggle { objectName: "tagsToggle"; checked: Player.settings.tags; onToggled: function (on) { Player.settings.tags = on; } }
-                }
-            }
-            Group {
-                key: "home"
-                Heading { text: /*% "Home" */ qsTrId("ryugin-he-home") }
-                Option {
-                    objectName: "homeRows"
-                    title: /*% "Rows" */ qsTrId("ryugin-he-rows")
-                    desc: /*% "The rows Home shows, top to bottom: drag to reorder" */ qsTrId("ryugin-de-rows")
-                    Column {
-                        Repeater {
-                            model: page.homeOrder()
-                            delegate: Row {
-                                id: homeRow
-                                required property string modelData
-                                required property int index
-                                spacing: 2
-                                z: grab.pressed ? 2 : 0
-                                transform: Translate { id: shift }
-                                // Its grip: drag the row up or down.
-                                Item {
-                                    width: 20
-                                    height: tick.height
-                                    Icon { anchors.centerIn: parent; name: "grip-vertical"; size: 14; color: grab.containsMouse || grab.pressed ? Theme.text : Theme.faint }
-                                    MouseArea {
-                                        id: grab
-                                        property real from: 0
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                        onPressed: function (mouse) { from = mapToItem(null, 0, mouse.y).y; }
-                                        onPositionChanged: function (mouse) { if (pressed) shift.y = mapToItem(null, 0, mouse.y).y - from; }
-                                        onReleased: {
-                                            const by = Math.round(shift.y / homeRow.height);
-                                            shift.y = 0;
-                                            page.moveTo(homeRow.modelData, homeRow.index + by);
-                                        }
-                                    }
-                                }
-                                C.CheckBox {
-                                    id: tick
-                                    objectName: "homeRow-" + homeRow.modelData
-                                    width: page.fieldWidth - 20 - moveUp.width - moveDown.width - 3 * homeRow.spacing // the row's name: all the room there is
-                                    text: Nav.homeRows[homeRow.modelData]
-                                    checked: Nav.homeShown(homeRow.modelData)
-                                    onToggled: Nav.showHome(homeRow.modelData, checked)
-                                    // Ticked in the song's colour (a widget style paints its own).
-                                    indicator: Rectangle {
-                                        x: tick.leftPadding
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 16
-                                        height: 16
-                                        radius: 3
-                                        color: tick.checked ? Theme.gold : "transparent"
-                                        border.color: tick.checked ? Theme.gold : Theme.faint
-                                        Behavior on color { ColorAnimation { duration: 150 } }
-                                        Icon { anchors.centerIn: parent; name: "check"; size: 12; color: Theme.goldInk; visible: tick.checked }
-                                    }
-                                }
-                                IconButton { id: moveUp; icon: "chevron-up"; iconSize: 14; tip: /*% "Up" */ qsTrId("ryugin-la-up"); enabled: homeRow.index > 0; opacity: enabled ? 1 : 0.3; anchors.verticalCenter: parent.verticalCenter; onClicked: page.moveRow(homeRow.modelData, -1) }
-                                IconButton { id: moveDown; icon: "chevron-down"; iconSize: 14; tip: /*% "Down" */ qsTrId("ryugin-la-down"); enabled: homeRow.index < Object.keys(Nav.homeRows).length - 1; opacity: enabled ? 1 : 0.3; anchors.verticalCenter: parent.verticalCenter; onClicked: page.moveRow(homeRow.modelData, 1) }
-                            }
-                        }
-                    }
                 }
             }
             Group {

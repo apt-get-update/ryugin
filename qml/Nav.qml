@@ -40,17 +40,8 @@ QtObject {
         category: "layout"
         property int sideWidth: 208
         property bool folded: false
-        // Home's rows, in order, and the ones hidden (Settings › Home).
-        property string homeOrder: "recentSongs recent frequent newest"
-        property string homeHidden: ""
         property int queueWidth: 360
+        property bool upNext: false // Sailfish OS: Now playing shows the next songs, not the lyrics
     }
-    readonly property var homeRows: ({ recentSongs: /*% "Recently played" */ qsTrId("ryugin-he-recently_played"), recent: /*% "Recent albums" */ qsTrId("ryugin-he-recent_albums"), frequent: /*% "Most played" */ qsTrId("ryugin-he-most_played"), newest: /*% "Recently added" */ qsTrId("ryugin-he-recently_added") })
     readonly property Prefs layout: Prefs {}
-    // A Home row shown, or not (Settings › Home).
-    function homeShown(key) { return layout.homeHidden.split(" ").indexOf(key) < 0; }
-    function showHome(key, on) {
-        const hidden = layout.homeHidden.split(" ").filter(function (k) { return k && k !== key; });
-        layout.homeHidden = (on ? hidden : hidden.concat([key])).join(" ");
-    }
 }

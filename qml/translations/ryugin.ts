@@ -50,22 +50,6 @@
         <source>Search</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="ryugin-de-recently_played">
-        <source>Tap a song to play it, the disc for its album</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-de-recent_albums">
-        <source>Albums you played lately</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-de-most_played">
-        <source>Your most played albums</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-de-recently_added">
-        <source>New in your library</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="ryugin-he-home">
         <source>Home</source>
         <translation type="unfinished"></translation>
@@ -80,22 +64,6 @@
     </message>
     <message id="ryugin-he-settings_window">
         <source>Ryūgin settings</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-he-recently_played">
-        <source>Recently played</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-he-recent_albums">
-        <source>Recent albums</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-he-most_played">
-        <source>Most played</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-he-recently_added">
-        <source>Recently added</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-no_lyrics">
@@ -124,10 +92,6 @@
     </message>
     <message id="ryugin-la-full_lyric">
         <source>Full lyric</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-la-controls">
-        <source>Controls</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-background">
@@ -276,22 +240,6 @@
     </message>
     <message id="ryugin-de-song_tags">
         <source>Streaming, quality and lyrics, in the fullscreen player</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-he-rows">
-        <source>Rows</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-de-rows">
-        <source>The rows Home shows, top to bottom: drag to reorder</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-la-up">
-        <source>Up</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-la-down">
-        <source>Down</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-keep_songs">
@@ -694,6 +642,37 @@
     <message id="ryugin-de-favorites_at_random">
         <source>Your favorites, at random</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-he-up_next">
+        <source>Up next</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-end_of_the_queue">
+        <source>End of the queue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-he-rediscover">
+        <source>Rediscover</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-another_album">
+        <source>Another album</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-he-resume">
+        <source>Resume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-he-new">
+        <source>New</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-and_n_more" numerus="yes">
+        <source>and %n more</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 </TS>

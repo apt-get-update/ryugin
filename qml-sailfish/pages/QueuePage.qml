@@ -4,7 +4,7 @@ import "../../qml" as R
 import "../components"
 
 // The queue, attached to Now playing: a tap plays a song and goes back there; a long press
-// moves it (next, to the top) or takes it out; a heart marks a liked song. Pull down to
+// moves it (next, to the top) or takes it out. Pull down to
 // save it as a playlist or clear it.
 Page {
     id: page
@@ -87,82 +87,35 @@ Page {
             description: qsTrId("ryugin-la-n_songs", R.Player.queue.length)
         }
 
-        delegate: ListItem {
+        // As a playlist's rows (TrackItem: cover, title over artist, heart, length); played,
+        // then back to Now playing, the page the queue is attached to (as a picker returns
+        // to its page).
+        delegate: TrackItem {
             id: item
 
-            readonly property bool current: model.index === R.Player.index
-            // The heart's colour, Silica's (inside the Loader, "item" is the Loader's own item).
-            readonly property color heartColor: palette.highlightColor
-
-            contentHeight: Theme.itemSizeMedium
-            // Played, then back to Now playing, the page the queue is attached to (as a
-            // picker returns to its page).
-            onClicked: {
-                R.Player.jump(model.index)
-                pageStack.navigateBack()
-            }
+            tracks: R.Player.queue
+            index: model.index
+            queued: true
+            onClicked: pageStack.navigateBack()
 
             menu: Component {
                 ContextMenu {
                     MenuItem {
-                        visible: !item.current
+                        visible: item.index !== R.Player.index
                         //% "Play next"
                         text: qsTrId("ryugin-me-play_next")
-                        onClicked: R.Player.move(model.index, model.index < R.Player.index ? R.Player.index : R.Player.index + 1)
+                        onClicked: R.Player.move(item.index, item.index < R.Player.index ? R.Player.index : R.Player.index + 1)
                     }
                     MenuItem {
-                        visible: model.index > 0
+                        visible: item.index > 0
                         //% "Move to top"
                         text: qsTrId("ryugin-me-move_to_top")
-                        onClicked: R.Player.move(model.index, 0)
+                        onClicked: R.Player.move(item.index, 0)
                     }
                     MenuItem {
                         //% "Remove"
                         text: qsTrId("ryugin-me-remove")
-                        onClicked: R.Player.removeAt(model.index)
-                    }
-                }
-            }
-
-            Column {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x - (heart.active ? heart.width + Theme.paddingMedium : 0)
-                anchors.verticalCenter: parent.verticalCenter
-
-                Label {
-                    width: parent.width
-                    truncationMode: TruncationMode.Fade
-                    color: item.current || item.highlighted ? palette.highlightColor : palette.primaryColor
-                    text: modelData.title
-                }
-                Label {
-                    width: parent.width
-                    truncationMode: TruncationMode.Fade
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: item.current || item.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
-                    text: modelData.artist
-                }
-            }
-            Loader { // a liked song's heart, made for it only
-                id: heart
-
-                anchors {
-                    right: parent.right
-                    rightMargin: Theme.horizontalPageMargin
-                    verticalCenter: parent.verticalCenter
-                }
-                active: !!modelData.starred
-                sourceComponent: Item { // as TrackItem's
-                    width: Theme.iconSizeExtraSmall
-                    height: width
-
-                    // Drawn once in white, tinted on the GPU (icon.frag): the song's colour fading
-                    // in redraws no SVG. Silica's inset: the shape in 24/29 of the box.
-                    R.Icon {
-                        anchors.centerIn: parent
-                        name: "heart-fill"
-                        size: Math.round(parent.width * 24 / 29)
-                        color: heartColor
+                        onClicked: R.Player.removeAt(item.index)
                     }
                 }
             }

@@ -49,22 +49,6 @@
         <source>Search</source>
         <translation>検索</translation>
     </message>
-    <message id="ryugin-de-recently_played">
-        <source>Tap a song to play it, the disc for its album</source>
-        <translation>曲をクリックで再生、ディスクでアルバムを再生</translation>
-    </message>
-    <message id="ryugin-de-recent_albums">
-        <source>Albums you played lately</source>
-        <translation>最近聴いたアルバム</translation>
-    </message>
-    <message id="ryugin-de-most_played">
-        <source>Your most played albums</source>
-        <translation>よく聴くアルバム</translation>
-    </message>
-    <message id="ryugin-de-recently_added">
-        <source>New in your library</source>
-        <translation>ライブラリの新着</translation>
-    </message>
     <message id="ryugin-he-home">
         <source>Home</source>
         <translation>ホーム</translation>
@@ -80,22 +64,6 @@
     <message id="ryugin-he-settings_window">
         <source>Ryūgin settings</source>
         <translation>Ryūgin の設定</translation>
-    </message>
-    <message id="ryugin-he-recently_played">
-        <source>Recently played</source>
-        <translation>最近再生した曲</translation>
-    </message>
-    <message id="ryugin-he-recent_albums">
-        <source>Recent albums</source>
-        <translation>最近聴いたアルバム</translation>
-    </message>
-    <message id="ryugin-he-most_played">
-        <source>Most played</source>
-        <translation>よく聴くアルバム</translation>
-    </message>
-    <message id="ryugin-he-recently_added">
-        <source>Recently added</source>
-        <translation>最近追加されたアルバム</translation>
     </message>
     <message id="ryugin-la-no_lyrics">
         <source>No lyrics</source>
@@ -124,10 +92,6 @@
     <message id="ryugin-la-full_lyric">
         <source>Full lyric</source>
         <translation>歌詞全面</translation>
-    </message>
-    <message id="ryugin-la-controls">
-        <source>Controls</source>
-        <translation>コントロール</translation>
     </message>
     <message id="ryugin-la-background">
         <source>Background</source>
@@ -276,22 +240,6 @@
     <message id="ryugin-de-song_tags">
         <source>Streaming, quality and lyrics, in the fullscreen player</source>
         <translation>全画面プレーヤーにストリーミング、音質、歌詞を表示</translation>
-    </message>
-    <message id="ryugin-he-rows">
-        <source>Rows</source>
-        <translation>行</translation>
-    </message>
-    <message id="ryugin-de-rows">
-        <source>The rows Home shows, top to bottom: drag to reorder</source>
-        <translation>ホームに表示する行（上から順）：ドラッグで並べ替え</translation>
-    </message>
-    <message id="ryugin-la-up">
-        <source>Up</source>
-        <translation>上へ</translation>
-    </message>
-    <message id="ryugin-la-down">
-        <source>Down</source>
-        <translation>下へ</translation>
     </message>
     <message id="ryugin-la-keep_songs">
         <source>Keep songs</source>
@@ -686,6 +634,36 @@
     <message id="ryugin-la-clearing">
         <source>Clearing</source>
         <translation>消去中</translation>
+    </message>
+    <message id="ryugin-he-up_next">
+        <source>Up next</source>
+        <translation>次の曲</translation>
+    </message>
+    <message id="ryugin-la-end_of_the_queue">
+        <source>End of the queue</source>
+        <translation>再生キューの終わり</translation>
+    </message>
+    <message id="ryugin-he-rediscover">
+        <source>Rediscover</source>
+        <translation>再発見</translation>
+    </message>
+    <message id="ryugin-la-another_album">
+        <source>Another album</source>
+        <translation>別のアルバム</translation>
+    </message>
+    <message id="ryugin-he-resume">
+        <source>Resume</source>
+        <translation>続きを聴く</translation>
+    </message>
+    <message id="ryugin-he-new">
+        <source>New</source>
+        <translation>新着</translation>
+    </message>
+    <message id="ryugin-la-and_n_more" numerus="yes">
+        <source>and %n more</source>
+        <translation>
+            <numerusform>ほか %n 枚</numerusform>
+        </translation>
     </message>
 </context>
 </TS>

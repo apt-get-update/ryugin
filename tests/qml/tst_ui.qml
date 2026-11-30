@@ -62,7 +62,7 @@ TestCase {
                 "PlaylistsPage.qml", "PlaylistPage.qml", "SearchPage.qml", "SettingsPage.qml", "PlayerBar.qml",
                 "NowPlaying.qml", "QueuePanel.qml", "Sidebar.qml", "Header.qml", "TrackList.qml", "AlbumCard.qml",
                 "Shelf.qml", "Scroller.qml", "AlbumGrid.qml", "Cover.qml", "Card.qml", "Field.qml", "Toggle.qml", "TextButton.qml",
-                "IconButton.qml", "Glyph.qml", "GoldSlider.qml", "WhiteSlider.qml", "SectionTitle.qml", "Icon.qml"]
+                "IconButton.qml", "Glyph.qml", "GoldSlider.qml", "SectionTitle.qml", "Icon.qml"]
             .map(function (f) { return { tag: f, file: f }; });
     }
     function test_component_loads(d) {
@@ -165,9 +165,12 @@ TestCase {
     function test_home_recent_songs() {
         Player.play(albumTracks(), 1);
         const home = create("HomePage.qml", { width: 1200, height: 800 });
-        const shelf = findChild(home, "recentSongs");
-        verify(shelf.visible);
-        compare(shelf.songs[0].id, Player.current.id);
+        tryVerify(function () { return home.recent.length > 0; }, 5000);
+        const ids = home.rows.resume.map(function (a) { return a.id; });
+        verify(ids.indexOf(Player.current.albumId) < 0, "never the album playing");
+        verify(ids.length <= 5, "5 at most");
+        const all = ids.concat(home.rows.news.map(function (a) { return a.id; }), home.pick ? [home.pick.id] : []);
+        verify(all.every(function (id, i) { return all.indexOf(id) === i; }), "nothing twice: " + all);
     }
 
     // ---- Covers: one the server cannot resize comes at its original size; none, the ♪.
@@ -205,7 +208,7 @@ TestCase {
     function test_track_click_plays_from_there() {
         const list = create("TrackList.qml", { width: 800, tracks: albumTracks() });
         waitForRendering(list);
-        mouseClick(list, 300, 76 + 12 + 38); // second card
+        mouseClick(list, 300, 56 + 2 + 28); // second row
         compare(Player.index, 1);
         compare(Player.current.title, "Creek");
         compare(Player.queue.length, 3);
@@ -322,7 +325,7 @@ TestCase {
     // ---- Fullscreen: real previous/next icons, not rewind/forward.
     function test_now_playing_skip_icons() {
         const xhr = new XMLHttpRequest();
-        xhr.open("GET", Qt.resolvedUrl("../../qml/NowPlaying.qml"), false);
+        xhr.open("GET", Qt.resolvedUrl("../../qml/PlayerBar.qml"), false); // its controls, over it too
         xhr.send();
         verify(xhr.responseText.indexOf('"skip-back"') > 0);
         verify(xhr.responseText.indexOf('"skip-forward"') > 0);
@@ -342,7 +345,7 @@ TestCase {
         tryCompare(np, "chrome", 1, 1000);
     }
 
-    // ---- Fullscreen: the four layouts, picked from the switcher and remembered.
+    // ---- Fullscreen: the three layouts, picked from the switcher and remembered.
     function test_now_playing_layouts() {
         Player.play(albumTracks(), 0);
         const np = create("NowPlaying.qml", { width: 1280, height: 820 });
@@ -354,7 +357,8 @@ TestCase {
         wait(450);
         mouseClick(findChild(np, "layoutButton"));
         verify(switcher.open);
-        for (const id of ["fullCover", "fullLyric", "controls", "classic"]) {
+        verify(!findChild(np, "layout-controls"), "Controls: a phone's only");
+        for (const id of ["fullCover", "fullLyric", "classic"]) {
             switcher.open = true;
             wait(200);
             mouseClick(findChild(np, "layout-" + id));
@@ -384,14 +388,11 @@ TestCase {
     // ---- Home: the three shelves come from Navidrome.
     function test_home_loads_library() {
         const home = create("HomePage.qml", { width: 1200, height: 800 });
-        // Before Navidrome answers, the rows already hold their place: no jump as they come.
-        const shelves = findChildren(home, "shelf");
-        compare(home.recent, null);
-        verify(shelves.length === 3 && shelves.every(function (s) { return s.visible && s.loading; }), "the rows wait in place");
-        tryVerify(function () { return home.recent && home.recent.length === 4; }, 5000);
-        tryVerify(function () { return home.frequent && home.frequent.length === 4; }, 5000);
-        tryVerify(function () { return home.newest && home.newest.length === 4; }, 5000);
-        verify(shelves.every(function (s) { return !s.loading; }));
+        tryVerify(function () { return home.recent.length === 4 && home.newest.length === 4; }, 5000);
+        tryVerify(function () { return home.pick !== null; }, 5000, "an album to rediscover");
+        verify(findChild(home, "resume").visible);
+        mouseClick(findChild(home, "reroll"));
+        tryVerify(function () { return home.pick !== null; }, 5000);
     }
 
     // ---- Library › Favorites: the liked albums; the sidebar's heart plays the liked songs.
@@ -431,24 +432,6 @@ TestCase {
     }
 
     // ---- Settings › Home: rows hidden and moved, Home follows.
-    function test_home_rows() {
-        const home = create("HomePage.qml", { width: 1200, height: 800 });
-        const page = create("SettingsPage.qml", { width: 800, height: 900, section: "home" });
-        try {
-            Nav.showHome("frequent", false);
-            compare(findChildren(home, "shelf").length, 2, "most played hidden");
-            page.moveRow("newest", -1);
-            compare(Nav.layout.homeOrder, "recentSongs recent newest frequent");
-            page.moveTo("recentSongs", 9); // dragged past the end: last
-            compare(Nav.layout.homeOrder, "recent newest frequent recentSongs");
-            Nav.showHome("frequent", true);
-            compare(findChildren(home, "shelf").length, 3);
-        } finally {
-            Nav.layout.homeOrder = "recentSongs recent frequent newest";
-            Nav.layout.homeHidden = "";
-        }
-    }
-
     // ---- The sidebar's search: typing searches.
     function test_header_search() {
         const side = create("Sidebar.qml", { height: 800 });
