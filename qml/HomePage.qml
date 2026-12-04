@@ -251,6 +251,7 @@ Page {
         property string icon
         property string label
         property string hint
+        property bool busy: false // its songs asked for: the glyph moves until they play
         signal clicked()
         width: 300
         height: 52
@@ -262,7 +263,7 @@ Page {
             color: actArea.containsMouse ? Theme.gold : "transparent"
             border.width: 1.5
             border.color: Theme.alpha(Theme.gold, actArea.containsMouse ? 1 : 0.6)
-            Glyph { anchors.centerIn: parent; kind: act.icon; on: actArea.containsMouse; color: actArea.containsMouse ? Theme.goldInk : Theme.gold }
+            Glyph { anchors.centerIn: parent; kind: act.icon; on: actArea.containsMouse || act.busy; color: actArea.containsMouse ? Theme.goldInk : Theme.gold }
         }
         Column {
             x: 52
@@ -317,10 +318,27 @@ Page {
             x: stage.side ? pickRow.x + pickRow.width + 56 : pickRow.x
             y: stage.side ? pickRow.y : pickRow.y + pickRow.height + 40
             spacing: 6
-            Action { objectName: "lucky"; icon: "dices"; label: qsTrId("ryugin-la-roll_the_dice"); hint: qsTrId("ryugin-de-n_random_songs", 50); onClicked: Player.lucky() }
-            Action { objectName: "radio"; icon: "radio"; label: qsTrId("ryugin-la-library_radio"); hint: qsTrId("ryugin-de-n_random_songs", 500); onClicked: Player.radio() }
-            Action { objectName: "playFavorites"; icon: "heartbeat"; label: qsTrId("ryugin-la-heartbeat"); hint: qsTrId("ryugin-de-favorites_at_random"); onClicked: Player.favorites() }
-            Action { objectName: "karaoke"; icon: "karaoke"; label: qsTrId("ryugin-la-karaoke"); hint: qsTrId("ryugin-de-songs_to_sing"); onClicked: Player.sing(true) }
+            Action { objectName: "lucky"; busy: Player.starting === "lucky"; icon: "dices"; label: qsTrId("ryugin-la-roll_the_dice"); hint: qsTrId("ryugin-de-n_random_songs", 50); onClicked: Player.lucky() }
+            Action { objectName: "radio"; busy: Player.starting === "radio"; icon: "radio"; label: qsTrId("ryugin-la-library_radio"); hint: qsTrId("ryugin-de-n_random_songs", 500); onClicked: Player.radio() }
+            Action { objectName: "playFavorites"; busy: Player.starting === "favorites"; icon: "heartbeat"; label: qsTrId("ryugin-la-heartbeat"); hint: qsTrId("ryugin-de-favorites_at_random"); onClicked: Player.favorites() }
+            Action { objectName: "karaoke"; busy: Player.starting === "karaoke"; icon: "karaoke"; label: qsTrId("ryugin-la-karaoke"); hint: qsTrId("ryugin-de-songs_to_sing"); onClicked: Player.sing(function () { Nav.lyrics = true; }) }
+            // A play that found nothing says so, for a while.
+            Text {
+                id: nothingNote
+                objectName: "nothingNote"
+                x: 52
+                visible: text !== ""
+                color: Theme.gold
+                font.pixelSize: 12
+                Timer { id: nothingFor; interval: 4000; onTriggered: nothingNote.text = "" }
+                Connections {
+                    target: Player
+                    function onNothing(what) {
+                        nothingNote.text = what === "favorites" ? /*% "No favorites yet" */ qsTrId("ryugin-la-no_favorites_yet") : /*% "Nothing to play" */ qsTrId("ryugin-la-nothing_to_play");
+                        nothingFor.restart();
+                    }
+                }
+            }
         }
 
         Column {

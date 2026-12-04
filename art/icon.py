@@ -3,11 +3,16 @@
 # The dragon: "Chinese black dragon.svg", Wikimedia Commons, CC BY-SA 3.0 (chinese-dragon.svg).
 # Run from this folder (needs rsvg-convert): python3 icon.py ->
 #   icon.png (1024 px), icon-sailfish.png (the sleeve alone, filling a Sailfish OS launcher
-#   shape) and icon-tray.png (龍 in white, for the tray; needs Noto Sans CJK).
+#   shape), icon-tray.png (龍 in white, for the tray; needs Noto Sans CJK) and
+#   icon-tray-symbolic.svg (the same 龍 as a symbolic icon: the panel paints it in its own
+#   text colour, as its other icons; needs fontTools).
 import io
 import subprocess
 
 import numpy as np
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.ttLib import TTCollection
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 S, A = 1024, 3  # size, supersampling
@@ -116,3 +121,22 @@ font = ImageFont.truetype("/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc", int(
 b = d.textbbox((0, 0), "龍", font=font)
 d.text(((S - b[2] - b[0]) / 2, (S - b[3] - b[1]) / 2), "龍", font=font, fill=(255, 255, 255, 255))
 tray.save("icon-tray.png")
+
+# The same 龍, its outline from the font, as a symbolic icon (22 px, the panel's size):
+# ColorScheme-Text, so Plasma and the other trays draw it in the panel's text colour.
+cjk = TTCollection("/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc").fonts[0]  # JP, as PIL's
+glyphs = cjk.getGlyphSet()
+name = cjk.getBestCmap()[ord("龍")]
+pen = SVGPathPen(glyphs)
+glyphs[name].draw(pen)
+bp = BoundsPen(glyphs)
+glyphs[name].draw(bp)
+x0, y0, x1, y1 = bp.bounds
+k = 22 * 0.92 / cjk["head"].unitsPerEm
+tx, ty = (22 - (x1 - x0) * k) / 2 - x0 * k, (22 + (y1 - y0) * k) / 2 + y0 * k
+with open("icon-tray-symbolic.svg", "w") as f:
+    f.write(f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+  <style type="text/css" id="current-color-scheme">.ColorScheme-Text {{ color:#232629; }}</style>
+  <path class="ColorScheme-Text" style="fill:currentColor" transform="translate({tx:.3f},{ty:.3f}) scale({k:.6f},{-k:.6f})" d="{pen.getCommands()}"/>
+</svg>
+""")

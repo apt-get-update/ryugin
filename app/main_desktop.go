@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -51,6 +51,9 @@ func main() {
 // The sizes Icon.qml asks for.
 const iconMin, iconMax = 10, 64
 
+// The fullscreen player's backdrops are made from each cover (color.go).
+const backdrops = true
+
 // A PNG per size, drawn once: sharp at their size (one resized was a blur), and nothing to
 // draw while the app runs (a theme lookup per Icon took a page ~0.7 s more).
 func themeIcons(qmlDir string) (string, string) {
@@ -60,12 +63,13 @@ func themeIcons(qmlDir string) (string, string) {
 		return "", ""
 	}
 	cache, _ := os.UserCacheDir()
-	dir := filepath.Join(cache, appID, "icons", theme)
+	_ = os.RemoveAll(filepath.Join(cache, appID, "icons")) // 2.0's, drawn from one size
+	dir := filepath.Join(cache, appID, "theme-icons", theme)
 	_ = os.MkdirAll(dir, 0o755) // none: no PNG saved, so QML draws Lucide's
 	var names []string
-	for name, svg := range themeSVGs(theme, themeNames(string(src))) {
+	for name, svgs := range themeSVGs(theme, themeNames(string(src))) {
 		names = append(names, name)
-		drawIcon(svg, filepath.Join(dir, name))
+		drawIcon(svgs, filepath.Join(dir, name))
 	}
 	lucideIcons(string(src), dir)
 	return dir, strings.Join(names, " ")
@@ -85,48 +89,94 @@ func lucideIcons(src, dir string) {
 	}
 }
 
-func themeNames(src string) map[string]string {
+func themeNames(src string) map[string][]string {
 	if i := strings.Index(src, "property var theme:"); i >= 0 {
 		src = src[i:]
 	}
 	if i := strings.Index(src, "})"); i >= 0 {
 		src = src[:i]
 	}
-	names := map[string]string{}
+	names := map[string][]string{}
 	for _, m := range regexp.MustCompile(`": "([a-z0-9-]+)"`).FindAllStringSubmatch(src, -1) {
-		names[m[1]] = ""
+		names[m[1]] = nil
 	}
 	return names
 }
 
-// A symbolic one first.
-func themeSVGs(theme string, found map[string]string) map[string]string {
+// Every SVG of each name, from the first theme that has it: a design per size (Breeze draws
+// a 16, a 22 and a 24 px one).
+func themeSVGs(theme string, found map[string][]string) map[string][]string {
+	missing := func() map[string]bool {
+		m := map[string]bool{}
+		for name, l := range found {
+			if len(l) == 0 {
+				m[name] = true
+			}
+		}
+		return m
+	}
 	themes := []string{theme}
 	// Up the inherited themes only while names are missing (the next one can be big).
-	for i := 0; i < len(themes) && slices.Contains(slices.Collect(maps.Values(found)), ""); i++ {
+	for i := 0; i < len(themes) && len(missing()) > 0; i++ {
+		want := missing()
 		for _, base := range qt.QIcon_ThemeSearchPaths() {
 			dir := filepath.Join(base, themes[i])
 			themes = inherit(themes, dir)
-			_ = filepath.WalkDir(dir, pickSVG(found))
+			_ = filepath.WalkDir(dir, pickSVG(found, want))
 		}
 	}
-	for name, path := range found {
-		if path == "" {
-			delete(found, name)
-		}
+	for name := range missing() {
+		delete(found, name)
 	}
 	return found
 }
 
-func pickSVG(found map[string]string) fs.WalkDirFunc {
+func pickSVG(found map[string][]string, want map[string]bool) fs.WalkDirFunc {
 	return func(path string, _ fs.DirEntry, err error) error {
 		name := strings.TrimSuffix(filepath.Base(path), ".svg")
-		if was, ok := found[name]; err == nil && ok && strings.HasSuffix(path, ".svg") &&
-			(was == "" || strings.Contains(path, "/symbolic/") && !strings.Contains(was, "/symbolic/")) {
-			found[name] = path
+		if err == nil && want[name] && strings.HasSuffix(path, ".svg") {
+			found[name] = append(found[name], path)
 		}
 		return nil
 	}
+}
+
+// A directory named for its size: "22" (Breeze), "22x22" (Papirus).
+var sizeDir = regexp.MustCompile(`^(\d+)(?:x\d+)?$`)
+
+// The design to draw at px: a symbolic one first; the smallest of at least px (a 16 px design
+// scaled up blurs), else the largest; one with no size (scalable) only when none has one.
+func nearest(paths []string, px int) string {
+	if sym := slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return !strings.Contains(p, "/symbolic/") }); len(sym) > 0 {
+		paths = sym
+	}
+	best, bestSize := paths[0], 0
+	for _, p := range paths {
+		if size := dirSize(p); size > 0 && (bestSize == 0 || closer(size, bestSize, px)) {
+			best, bestSize = p, size
+		}
+	}
+	return best
+}
+
+// The size a theme's directory names (0: none, scalable).
+func dirSize(path string) int {
+	size := 0
+	for _, part := range strings.Split(filepath.Dir(path), string(filepath.Separator)) {
+		if m := sizeDir.FindStringSubmatch(part); m != nil {
+			size, _ = strconv.Atoi(m[1])
+		}
+	}
+	return size
+}
+
+// A design of size better than one of best for px: at least px and smaller, or both below
+// px and larger.
+func closer(size, best, px int) bool {
+	if size >= px {
+		return size < best || best < px
+	}
+	return best < px && size > best
 }
 
 func inherit(themes []string, dir string) []string {
@@ -138,18 +188,22 @@ func inherit(themes []string, dir string) []string {
 	return themes
 }
 
-func drawIcon(svg, base string) {
-	changed, err := os.Stat(svg)
-	if err != nil {
-		return // a broken link: nothing to draw
-	}
-	icon := qt.NewQIcon4(svg)
+func drawIcon(svgs []string, base string) {
+	icons := map[string]*qt.QIcon{}
 	for px := iconMin; px <= iconMax; px++ {
+		svg := nearest(svgs, px)
+		changed, err := os.Stat(svg)
+		if err != nil {
+			continue // a broken link: nothing to draw
+		}
 		png := fmt.Sprintf("%s@%d.png", base, px)
 		if done, err := os.Stat(png); err == nil && done.ModTime().After(changed.ModTime()) {
 			continue
 		}
-		icon.Pixmap(qt.NewQSize2(px, px)).Save(png)
+		if icons[svg] == nil {
+			icons[svg] = qt.NewQIcon4(svg)
+		}
+		icons[svg].Pixmap(qt.NewQSize2(px, px)).Save(png)
 	}
 }
 

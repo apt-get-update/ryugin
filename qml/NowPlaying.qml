@@ -128,15 +128,12 @@ Rectangle {
         }
     }
 
-    // Share the song: its link copied, a check for 2 s.
+    // Share the song: its link copied, a check for 2 s (an × when there is none).
     component ShareBtn: Btn {
-        id: sb
-        property bool copied: false
         objectName: "shareSong"
-        icon: copied ? "check" : "share-2"
+        icon: view.t ? Nav.shareIcon(view.t.id) : "share-2"
         visible: Api.canShare && !!view.t
-        onClicked: Nav.share(view.t.id, function (ok) { sb.copied = ok; copiedFor.restart(); })
-        Timer { id: copiedFor; interval: 2000; onTriggered: sb.copied = false }
+        onClicked: Nav.share({ id: view.t.id, name: view.t.title + " — " + view.t.artist, ids: [view.t.id] })
     }
     component Btn: Item {
         id: b
@@ -160,16 +157,6 @@ Rectangle {
         scale: area.pressed ? 0.92 : 1
         Behavior on scale { NumberAnimation { duration: 100 } }
         MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: b.clicked() }
-    }
-
-    component Tag: Rectangle {
-        property alias text: label.text
-        width: label.implicitWidth + 12
-        height: label.implicitHeight + 10
-        radius: 6
-        color: "transparent"
-        border.color: view.inkA(0.3)
-        Text { id: label; anchors.centerIn: parent; color: view.inkA(0.6); font.pixelSize: view.fs }
     }
 
     component Link: Row {
@@ -228,17 +215,6 @@ Rectangle {
                 icon: view.t && view.t.starred ? "heart-fill" : "heart"
                 onClicked: Player.toggleStar()
             }
-        }
-        Row {
-            objectName: "tags"
-            visible: Player.settings.tags
-            x: info.center ? (info.width - width) / 2 : 0 // an anchor, once undefined, would keep its old x
-            spacing: 6
-            topPadding: 4
-            bottomPadding: 4
-            Tag { text: "Streaming" }
-            Tag { text: view.t ? Api.quality(view.t) : ""; visible: text !== "" }
-            Tag { text: !view.hasLyrics ? "No-lrc" : Player.lyricsSynced ? "Lrc" : "Txt" }
         }
         Link {
             x: info.center ? (info.width - width) / 2 : 0

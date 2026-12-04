@@ -4,8 +4,9 @@ import QtQuick
 // Lucide icons (ISC license, https://lucide.dev), as SVG bodies; COLOR is filled in by Icon.qml.
 QtObject {
     // The theme's symbolic icons are used first. Lucide stays for: the dice and the radio (a
-    // theme draws a gamepad and a radio button), shuffle and the repeats (their states must
-    // read as one set), the server and the plug (themes draw them in colour, or badly).
+    // theme draws a gamepad and a radio button), shuffle, the repeats and the volume (their
+    // states must read as one set: a theme's muted speaker keeps faint waves, which a tint
+    // shows in full), the server and the plug (themes draw them in colour, or badly).
     property string dir: "" // the theme's icons as PNGs, drawn by Go (Main.qml sets it)
     property var have: ({})
     readonly property var theme: ({
@@ -18,11 +19,10 @@ QtObject {
         "skip-forward": "media-skip-forward-symbolic", "skip-forward-fill": "media-skip-forward-symbolic",
         "plus": "list-add-symbolic", "search": "edit-find-symbolic", "settings": "emblem-system-symbolic",
         "star": "non-starred-symbolic",
-        "volume-2": "audio-volume-high", "volume-1": "audio-volume-medium-symbolic", "volume-x": "audio-volume-muted-symbolic",
         "x": "window-close-symbolic",
         "trash-2": "edit-delete-symbolic", "check": "object-select-symbolic", "refresh-cw": "view-refresh-symbolic",
         "favorite": "emblem-favorite-symbolic", "sparkles": "color-select-symbolic",
-        "info": "help-about-symbolic", "list-ordered": "view-list-ordered-symbolic", "list-plus": "list-add-symbolic",
+        "info": "help-about-symbolic", "list-ordered": "view-list-ordered-symbolic", "list-plus": "list-add-symbolic", "pencil": "document-edit-symbolic",
         "panel-left": "view-left-pane-symbolic", "locate": "find-location-symbolic",
         "history": "document-open-recent-symbolic",
         "keyboard": "input-keyboard-symbolic"
@@ -88,10 +88,12 @@ QtObject {
         "locate": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M2 12h3m14 0h3M12 2v3m0 14v3\"/><circle cx=\"12\" cy=\"12\" r=\"7\"/></g>",
         "trash-2": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M10 11v6m4-6v6m5-11v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>",
         "volume-1": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6\"/>",
+        "volume": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/>",
         "check": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M20 6L9 17l-5-5\"/>",
         "info": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4m0-4h.01\"/></g>",
         "list-ordered": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M10 12h11M10 18h11M10 6h11M4 10h2M4 6h1v4m1 8H4c0-1 2-2 2-3s-1-1.5-2-1\"/>",
         "list-plus": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M11 12H3m13-6H3m13 12H3m15-9v6m3-3h-6\"/>",
+        "pencil": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4\"/>",
         // Lucide's zap with two small hearts, clear of the bolt (a coup de foudre, not a broken
         // heart); scaled parts have wider strokes, to draw as thick as the others.
         // Parts of dices, radio and heartbeat, and the singer's note, moved apart on Home (HomePage's Glyph).

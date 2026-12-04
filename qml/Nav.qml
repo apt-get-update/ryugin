@@ -4,6 +4,8 @@ import QtCore
 
 // Navigation requests from any page; Main.qml acts on them (Sailfish OS: ryugin.qml).
 QtObject {
+    id: nav
+
     // Sailfish OS: a page of qml-sailfish/pages by name (a signal takes all its arguments,
     // so props is optional here).
     signal openPage(string page, var props)
@@ -20,9 +22,32 @@ QtObject {
     // QML has no clipboard of its own: a hidden TextEdit's copy.
     readonly property TextEdit clip: TextEdit { visible: false }
     function copy(text) { clip.text = text; clip.selectAll(); clip.copy(); }
-    // A song's or an album's share link, copied; done(true) once it is in the clipboard. An
-    // album gives its number of songs (Api.share).
-    function share(id, done, songs) { Api.share(id, function (u) { if (u) copy(u); done(u !== ""); }, songs); }
+    // A song's, an album's or a playlist's share link (Api.share), copied. shared, for 2 s, on
+    // the item's button (sharedId): "copied", "home" (copied; it opens on a home network
+    // only), "failed" (Api.error says why).
+    property string shared: ""
+    property string sharedId: ""
+    readonly property Timer sharedFor: Timer { interval: 2000; onTriggered: nav.shared = "" }
+    property var sharer: null // KDE's share menu (ShareMenu.qml), when Purpose is installed
+    function share(item) {
+        Api.share(item, function (u, home) {
+            if (u && nav.sharer)
+                return nav.sharer.show(u, item.name, home);
+            if (u)
+                copy(u);
+            nav.sharedId = item.id;
+            nav.shared = !u ? "failed" : home ? "home" : "copied";
+            sharedFor.restart();
+        });
+    }
+    function shareIcon(id) { return sharedId !== id || shared === "" ? "share-2" : shared === "failed" ? "x" : "check"; }
+    function shareText(id) {
+        if (sharedId !== id || shared === "")
+            return /*% "Share" */ qsTrId("ryugin-me-share");
+        if (shared === "failed")
+            return /*% "No link" */ qsTrId("ryugin-la-no_link");
+        return shared === "home" ? /*% "Link copied, for your home network only" */ qsTrId("ryugin-la-link_copied_home") : /*% "Link copied" */ qsTrId("ryugin-la-link_copied");
+    }
     property bool lyrics: false
     property var homePick: null // kept between Home's visits
     property bool queue: false

@@ -14,7 +14,8 @@ import (
 	"time"
 )
 
-// The colour, wash (for a window whose longer side is side) and flow.
+// The colour, wash (for a window whose longer side is side) and flow; the colour only
+// without backdrops (Sailfish OS draws its own).
 func coverLook(url string, side float64) (string, string, string, error) {
 	client := http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Get(url)
@@ -25,6 +26,9 @@ func coverLook(url string, side float64) (string, string, string, error) {
 	img, _, err := image.Decode(resp.Body)
 	if err != nil {
 		return "", "", "", err
+	}
+	if !backdrops {
+		return dominant(img), "", "", nil
 	}
 	return dominant(img), wash(img, side), flow(img), nil
 }

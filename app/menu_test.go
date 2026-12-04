@@ -141,8 +141,26 @@ func TestTray(t *testing.T) {
 // A theme icon whose SVG is gone (a broken link): nothing drawn, no crash.
 func TestDrawIconGone(t *testing.T) {
 	dir := t.TempDir()
-	drawIcon(filepath.Join(dir, "gone.svg"), filepath.Join(dir, "gone"))
+	drawIcon([]string{filepath.Join(dir, "gone.svg")}, filepath.Join(dir, "gone"))
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Error("drawn:", entries)
+	}
+}
+
+// Each size from the design nearest above it: Breeze's 16, 22 and 24 px ones, a symbolic one
+// first, a scalable one only alone.
+func TestNearestIconSize(t *testing.T) {
+	breeze := []string{"/b/actions/16/x.svg", "/b/actions/22/x.svg", "/b/actions/24/x.svg"}
+	for px, want := range map[int]string{10: "16", 16: "16", 17: "22", 20: "22", 22: "22", 23: "24", 64: "24"} {
+		if got := nearest(breeze, px); !strings.Contains(got, "/"+want+"/") {
+			t.Errorf("%d px: %s", px, got)
+		}
+	}
+	papirus := []string{"/p/22x22/actions/x.svg", "/p/symbolic/actions/x.svg"}
+	if got := nearest(papirus, 20); got != papirus[1] {
+		t.Error("symbolic first:", got)
+	}
+	if got := nearest([]string{"/a/scalable/x.svg", "/a/32/x.svg"}, 20); got != "/a/32/x.svg" {
+		t.Error("a sized one before a scalable one:", got)
 	}
 }

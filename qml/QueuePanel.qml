@@ -37,11 +37,44 @@ Rectangle {
         const r = rows[list.indexAt(20, y)];
         return r ? r.index : Player.queue.length - 1;
     }
+    // The queue into a playlist: a new one (named in the head's field), or at the end of one
+    // of the user's own. The field stays open until Navidrome said yes; else it says why.
+    property string saveError: ""
+    function openPicker() {
+        Api.playlists(function (l) { queuePicker.playlists = l.filter(function (p) { return Api.mine(p.owner); }); });
+        queuePicker.popup(addTo);
+    }
+    property alias picker: queuePicker // for the tests: a menu is no child item
+    C.Menu {
+        id: queuePicker
+        property var playlists: []
+        C.MenuItem { objectName: "queueNewPlaylist"; text: qsTrId("ryugin-me-new_playlist"); onTriggered: naming.visible = true }
+        C.MenuSeparator {}
+        Instantiator {
+            model: queuePicker.playlists
+            delegate: C.MenuItem {
+                required property var modelData
+                text: modelData.name
+                onTriggered: Api.addToPlaylist(modelData.id, Player.queue.map(function (t) { return t.id; }), function (e) {
+                    if (e) {
+                        note.text = e;
+                        note.open();
+                    }
+                })
+            }
+            onObjectAdded: function (i, o) { queuePicker.insertItem(i + 2, o); }
+            onObjectRemoved: function (i, o) { queuePicker.removeItem(o); }
+        }
+    }
+    C.ToolTip { id: note; parent: addTo; timeout: 4000 }
     function save(name) {
         if (name.trim() === "")
             return;
-        Player.saveQueue(name);
-        naming.visible = false;
+        Player.saveQueue(name, function (e) {
+            panel.saveError = e;
+            if (!e)
+                naming.visible = false;
+        });
     }
 
     Rectangle { width: 1; height: parent.height; color: Theme.border }
@@ -70,14 +103,26 @@ Rectangle {
             // Escape cancels (before the window's Escape, which closes the queue).
             Keys.onShortcutOverride: function (e) { e.accepted = e.key === Qt.Key_Escape; }
             Keys.onEscapePressed: visible = false
-            onVisibleChanged: if (visible) { text = ""; forceActiveFocus(); }
+            onVisibleChanged: if (visible) { text = ""; panel.saveError = ""; forceActiveFocus(); }
+        }
+        Text {
+            objectName: "saveError"
+            visible: naming.visible && panel.saveError !== ""
+            x: 14
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 1
+            width: naming.width
+            text: panel.saveError
+            color: Theme.gold
+            font.pixelSize: 10
+            elide: Text.ElideRight
         }
         Row {
             id: tools
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            IconButton { objectName: "savePlaylist"; icon: naming.visible ? "check" : "list-plus"; iconSize: 16; tip: naming.visible ? /*% "Save" */ qsTrId("ryugin-bt-save") : /*% "Save as playlist" */ qsTrId("ryugin-me-save_as_playlist"); enabled: Player.queue.length > 0; onClicked: naming.visible ? panel.save(naming.text) : naming.visible = true }
+            IconButton { id: addTo; objectName: "savePlaylist"; icon: naming.visible ? "check" : "list-plus"; iconSize: 16; tip: naming.visible ? /*% "Save" */ qsTrId("ryugin-bt-save") : qsTrId("ryugin-me-add_to_playlist"); enabled: Player.queue.length > 0; onClicked: naming.visible ? panel.save(naming.text) : panel.openPicker() }
             IconButton { objectName: "cancelPlaylist"; visible: naming.visible; icon: "x"; iconSize: 16; tip: /*% "Cancel (Esc)" */ qsTrId("ryugin-la-cancel_esc"); onClicked: naming.visible = false }
             IconButton { visible: !naming.visible; icon: "locate"; iconSize: 16; tip: /*% "Show the playing song" */ qsTrId("ryugin-la-show_the_playing_song"); onClicked: list.positionViewAtIndex(Math.max(0, panel.rowOf(Player.index)), ListView.Center) }
         }
@@ -97,6 +142,19 @@ Rectangle {
         cacheBuffer: 1000 + (panel.dragFrom >= 0 ? Math.abs(contentY - panel.dragStart) : 0)
         model: panel.rows
         C.ScrollBar.vertical: Scroller {}
+        // The queue's end (nothing after the song, no repeat): one click rolls the dice, as
+        // on Home and on the phone.
+        footer: Column {
+            readonly property bool atEnd: Player.queue.length > 0 && Player.index >= Player.queue.length - 1 && Player.repeat === "off"
+            width: list.width
+            height: atEnd ? implicitHeight : 0
+            visible: atEnd
+            topPadding: 18
+            bottomPadding: 18
+            spacing: 10
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: qsTrId("ryugin-la-end_of_the_queue"); color: Theme.faint; font.pixelSize: 12 }
+            TextButton { objectName: "queueDice"; anchors.horizontalCenter: parent.horizontalCenter; icon: "dices"; text: qsTrId("ryugin-la-roll_the_dice"); onClicked: Player.lucky() }
+        }
         Component.onCompleted: positionViewAtIndex(Math.max(0, panel.rowOf(Player.index)), ListView.Center)
         // Two kinds of rows, each made with only its own parts: an album's head under its
         // cover, a song as text, its heart only when liked, its grip and × only on hover.
@@ -186,7 +244,7 @@ Rectangle {
                     }
                     Text {
                         x: 40
-                        width: parent.width - x - 64
+                        width: parent.width - x - (queueMark.active && queueHeart.active ? 82 : 64)
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.t.title
                         color: row.playing ? Theme.gold : Theme.text
@@ -194,11 +252,21 @@ Rectangle {
                         elide: Text.ElideRight
                     }
                     Loader {
+                        id: queueHeart
                         anchors.right: time.left
                         anchors.rightMargin: 6
                         anchors.verticalCenter: parent.verticalCenter
                         active: !!row.modelData.t.starred
                         sourceComponent: Icon { name: "heart-fill"; size: 12; color: Theme.gold }
+                    }
+                    Loader { // the song's lyrics, as TrackList's
+                        id: queueMark
+                        readonly property string kind: Player.lyricsMark(row.modelData.t.id)
+                        active: kind !== ""
+                        anchors.right: time.left
+                        anchors.rightMargin: queueHeart.active ? 24 : 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        sourceComponent: Icon { name: queueMark.kind; size: 12; color: Theme.faint }
                     }
                     Text {
                         id: time

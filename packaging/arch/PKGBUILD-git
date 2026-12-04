@@ -3,13 +3,14 @@
 # Build: make arch-git-install (or cd packaging/arch && makepkg -sip PKGBUILD-git)
 
 pkgname=ryugin-git
-pkgver=2.0.0beta3
+pkgver=2.0.0.r28.d279bcd
 pkgrel=1
 pkgdesc="Navidrome player with synced lyrics (Go + QML)"
 arch=('x86_64')
 license=('AGPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'qt6-imageformats')
-optdepends=('qqc2-desktop-style: controls in the desktop style (Kvantum, Breeze)')
+optdepends=('qqc2-desktop-style: controls in the desktop style (Kvantum, Breeze)'
+            'purpose: the KDE share menu (KDE Connect, email...) for share links')
 makedepends=('go' 'git' 'qt6-tools')
 options=('!lto') # cgo with LTO: a slow link of the Qt bindings at each build, for nothing in a Go binary
 provides=('ryugin')
@@ -44,4 +45,5 @@ package() {
   rm "$pkgdir"/usr/share/ryugin/qml/translations/*.ts # the .qm only
   install -Dm644 packaging/arch/ryugin.desktop "$pkgdir/usr/share/applications/ryugin.desktop"
   install -Dm644 qml/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/ryugin.png"
+  install -Dm644 art/icon-tray-symbolic.svg "$pkgdir/usr/share/icons/hicolor/scalable/status/$pkgname-tray-symbolic.svg"
 }

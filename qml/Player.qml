@@ -63,7 +63,6 @@ QtObject {
         property real volume: 0.8
         property string layout: "classic" // fullscreen: classic, fullCover, fullLyric, controls
         property string backdrop: "blur" // blur (static) or flow (moving)
-        property bool tags: false // Streaming, Lossless, Lrc
         property string history: "[]"
         property bool shuffle: false
         property bool cache: true
@@ -77,7 +76,7 @@ QtObject {
         property string server: ""
         property string repeat: "off"
         property bool karaoke: false
-        property string sung: "{}" // song id -> has synced lyrics
+        property string sung: "{}" // song id -> its lyrics: "synced", "plain" (no times) or "none"
         property bool mobileData: false // the lyrics sweep and the next song's download on mobile data too
     }
     readonly property Prefs settings: Prefs {}
@@ -95,17 +94,38 @@ QtObject {
     // a song without is passed over at once.
     readonly property bool karaoke: settings.karaoke
     property var sung: {
-        try { return JSON.parse(settings.sung); } catch (e) { return {}; }
+        try {
+            const m = JSON.parse(settings.sung);
+            // Saved by 2.0: true was synced; false not synced, plain or none not known: asked again.
+            for (const k in m)
+                if (m[k] === true)
+                    m[k] = "synced";
+                else if (m[k] === false)
+                    delete m[k];
+            return m;
+        } catch (e) { return {}; }
     }
     property string scouting: "" // the song being looked up
     property var early: null // its synced lyrics { id, lines }, for when it plays
-    function learn(id, synced) {
-        if (sung[id] === synced)
+    function learn(id, kind) {
+        if (sung[id] === kind)
             return;
         const m = Object.assign({}, sung);
-        m[id] = synced;
+        m[id] = kind;
         settings.sung = JSON.stringify(m);
         sung = m;
+    }
+    function kindOf(lines, synced) {
+        return synced ? "synced" : lines.length ? "plain" : "none";
+    }
+    // Known to have no synced lyrics: karaoke passes it over.
+    function unsung(id) {
+        return sung[id] === "plain" || sung[id] === "none";
+    }
+    // A song row's lyrics icon: the mic synced (karaoke: by line or by word), the quote the
+    // text only; "": none, or not known yet.
+    function lyricsMark(id) {
+        return sung[id] === "synced" ? "karaoke-mic" : sung[id] === "plain" ? "text-quote" : "";
     }
     function findLyrics(t, cb) {
         Api.lyrics(t, function (lines, synced) {
@@ -115,19 +135,19 @@ QtObject {
         });
     }
     function ahead(i) {
-        while (karaoke && i < queue.length && sung[queue[i].id] === false)
+        while (karaoke && i < queue.length && unsung(queue[i].id))
             i++;
         return i;
     }
     function scout() {
         const i = ahead(index + 1);
-        if (!karaoke || i >= queue.length || sung[queue[i].id] === true || scouting === queue[i].id)
+        if (!karaoke || i >= queue.length || sung[queue[i].id] === "synced" || scouting === queue[i].id)
             return;
         const t = queue[i];
         scouting = t.id;
         findLyrics(t, function (lines, synced) {
             scouting = "";
-            learn(t.id, synced);
+            learn(t.id, kindOf(lines, synced));
             if (synced)
                 early = { id: t.id, lines: lines };
             scout();
@@ -135,8 +155,8 @@ QtObject {
     }
     // Songs known to have synced lyrics first; those known without left out.
     function playKaraoke(list) {
-        const l = mixed(list.filter(function (t) { return sung[t.id] !== false; }));
-        play(l.filter(function (t) { return sung[t.id]; }).concat(l.filter(function (t) { return !sung[t.id]; })).slice(0, 500), 0);
+        const l = mixed(list.filter(function (t) { return !unsung(t.id); }));
+        play(l.filter(function (t) { return sung[t.id] === "synced"; }).concat(l.filter(function (t) { return sung[t.id] !== "synced"; })).slice(0, 500), 0);
         settings.karaoke = true; // after play, which ends it
     }
     // The library looked at once a run for songs with synced lyrics on Navidrome (only the
@@ -207,9 +227,9 @@ QtObject {
         const step = function () {
             const t = todo.shift();
             if (t)
-                Api.syncedOnServer(t.id, function (synced) {
-                    if (synced !== null)
-                        found[t.id] = synced;
+                Api.lyricsOnServer(t.id, function (kind) {
+                    if (kind !== null)
+                        found[t.id] = kind;
                     sweepLeft = Math.max(0, sweepLeft - 1); // 0 at once when put off
                     if (sweepLeft % 100 === 0)
                         save();
@@ -224,9 +244,9 @@ QtObject {
         for (let k = 0; k < 4; k++) // 4 at a time
             step();
     }
-    function settle(id, synced) {
-        learn(id, synced);
-        if (karaoke && !synced)
+    function settle(id, kind) {
+        learn(id, kind);
+        if (karaoke && kind !== "synced")
             next();
         else
             scout();
@@ -386,8 +406,8 @@ QtObject {
             });
         });
     }
-    function saveQueue(name) {
-        Api.createPlaylist(name.trim(), queue.map(function (t) { return t.id; }));
+    function saveQueue(name, cb) {
+        Api.createPlaylist(name.trim(), queue.map(function (t) { return t.id; }), cb);
     }
     function clear() {
         going = false;
@@ -424,7 +444,7 @@ QtObject {
             lyricsSynced = true;
             lyrics = early.lines;
             early = null;
-            settle(id, true);
+            settle(id, "synced");
         } else
             Api.lyrics(current, function (lines, synced) {
                 if (current && current.id === id) {
@@ -432,7 +452,7 @@ QtObject {
                     lyrics = lines;
                     albumLookup = lines.length === 0;
                     if (!albumLookup)
-                        settle(id, synced);
+                        settle(id, kindOf(lines, synced));
                     albumLyrics();
                 }
             });
@@ -469,7 +489,7 @@ QtObject {
                 lyricsSynced = synced;
                 lyrics = lines;
             }
-            settle(id, synced);
+            settle(id, kindOf(lines, synced));
         });
     }
 
@@ -626,20 +646,36 @@ QtObject {
         }
     }
 
+    // Home's plays, a tap each: starting names the one asked for until its songs come (a big
+    // library takes seconds for karaoke), so Home shows it at work; nothing(what): none came.
+    property string starting: ""
+    signal nothing(string what)
+    function begin(what, ask, go) {
+        starting = what;
+        ask(function (l) {
+            if (p.starting === what)
+                p.starting = "";
+            if (l.length)
+                go(l);
+            else
+                p.nothing(what);
+        });
+    }
     function lucky() {
-        Api.randomSongs(50, function (l) { p.play(l, 0); });
+        begin("lucky", function (cb) { Api.randomSongs(50, cb); }, function (l) { p.play(l, 0); });
     }
     function radio() {
-        Api.randomSongs(500, function (l) { p.play(l, 0); });
+        begin("radio", function (cb) { Api.randomSongs(500, cb); }, function (l) { p.play(l, 0); });
     }
     function favorites() {
-        Api.starredSongs(function (l) { p.playMixed(l); });
+        begin("favorites", Api.starredSongs, playMixed);
     }
-    function sing(fullScreen) {
-        Api.allSongs(function (l) {
+    // then: once it plays (the lyrics shown, on each UI its way).
+    function sing(then) {
+        begin("karaoke", Api.allSongs, function (l) {
             p.playKaraoke(l);
-            if (fullScreen)
-                Nav.lyrics = true;
+            if (then)
+                then();
         });
     }
     function command(c) {
@@ -672,7 +708,7 @@ QtObject {
         case "setShuffle": if (c.value !== settings.shuffle) toggleShuffle(); break;
         case "setLoop": repeat = ({ None: "off", Playlist: "all", Track: "one" })[c.value] || repeat; break;
         case "lucky": lucky(); break;
-        case "karaoke": Api.allSongs(playKaraoke); break;
+        case "karaoke": sing(); break;
         }
     }
 }

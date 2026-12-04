@@ -137,10 +137,6 @@
         <source>Save</source>
         <translation>保存</translation>
     </message>
-    <message id="ryugin-me-save_as_playlist">
-        <source>Save as playlist</source>
-        <translation>プレイリストとして保存</translation>
-    </message>
     <message id="ryugin-la-cancel_esc">
         <source>Cancel (Esc)</source>
         <translation>キャンセル (Esc)</translation>
@@ -232,14 +228,6 @@
     <message id="ryugin-de-song_colours_desktop">
         <source>The pages and the player take the colours of the song&apos;s cover; off: your desktop&apos;s</source>
         <translation>ページとプレーヤーが曲のジャケットの色になります。オフ：デスクトップの色</translation>
-    </message>
-    <message id="ryugin-he-show_song_tags">
-        <source>Show song tags</source>
-        <translation>曲のタグを表示</translation>
-    </message>
-    <message id="ryugin-de-song_tags">
-        <source>Streaming, quality and lyrics, in the fullscreen player</source>
-        <translation>全画面プレーヤーにストリーミング、音質、歌詞を表示</translation>
     </message>
     <message id="ryugin-la-keep_songs">
         <source>Keep songs</source>
@@ -708,6 +696,54 @@
     <message id="ryugin-de-share_links_phone">
         <source>Share in the pull-down menu of the song playing and of albums: a direct link for your friends</source>
         <translation>再生中の曲とアルバムのプルダウンメニューに「共有」：友達に送る直接リンク</translation>
+    </message>
+    <message id="ryugin-la-playlist_changed">
+        <source>The playlist changed meanwhile: try again</source>
+        <translation>プレイリストが変更されました。もう一度お試しください</translation>
+    </message>
+    <message id="ryugin-la-no_link">
+        <source>No link</source>
+        <translation>リンクなし</translation>
+    </message>
+    <message id="ryugin-la-link_copied_home">
+        <source>Link copied, for your home network only</source>
+        <translation>リンクをコピーしました（ホームネットワーク内のみ）</translation>
+    </message>
+    <message id="ryugin-me-rename">
+        <source>Rename</source>
+        <translation>名前の変更</translation>
+    </message>
+    <message id="ryugin-me-add_to_playlist">
+        <source>Add to playlist</source>
+        <translation>プレイリストに追加</translation>
+    </message>
+    <message id="ryugin-me-new_playlist">
+        <source>New playlist</source>
+        <translation>新規プレイリスト</translation>
+    </message>
+    <message id="ryugin-me-remove_from_playlist">
+        <source>Remove from playlist</source>
+        <translation>プレイリストから削除</translation>
+    </message>
+    <message id="ryugin-la-home_network_only">
+        <source>This link opens on your home network only</source>
+        <translation>このリンクはホームネットワーク内でのみ開けます</translation>
+    </message>
+    <message id="ryugin-he-add_to">
+        <source>Add to</source>
+        <translation>追加</translation>
+    </message>
+    <message id="ryugin-la-create_playlist">
+        <source>Create playlist</source>
+        <translation>プレイリストを作成</translation>
+    </message>
+    <message id="ryugin-la-no_favorites_yet">
+        <source>No favorites yet</source>
+        <translation>お気に入りはまだありません</translation>
+    </message>
+    <message id="ryugin-la-nothing_to_play">
+        <source>Nothing to play</source>
+        <translation>再生する曲がありません</translation>
     </message>
 </context>
 </TS>

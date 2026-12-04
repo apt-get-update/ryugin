@@ -120,22 +120,12 @@ TestCase {
         compare(create("Icon.qml", { name: "no-such-icon" }).image.source.toString(), "");
     }
 
-    // ---- Album cards: click opens, double-click and ▶ play the whole album.
+    // ---- Album cards: a click opens at once (no wait for a double-click), ▶ plays the album.
     function test_album_card_click_opens_album() {
         const card = create("AlbumCard.qml", { album: album() });
         mouseClick(card, 60, 60);
-        openSpy.wait(1000);
+        compare(openSpy.count, 1, "at once");
         compare(openSpy.signalArguments[0][0], "a");
-    }
-    function test_album_card_double_click_plays_album() {
-        Player.play([], 0);
-        const card = create("AlbumCard.qml", { album: album() });
-        mouseDoubleClickSequence(card, 60, 60);
-        tryVerify(function () { return Player.queue.length === 3; }, 5000);
-        compare(Player.index, 0);
-        compare(Player.current.title, "Blink");
-        wait(400);
-        compare(openSpy.count, 0, "a double-click must not also open the album");
     }
     function test_album_card_play_button() {
         Player.play([], 0);
@@ -207,6 +197,23 @@ TestCase {
             verify(JSON.parse(Api.known.nextPick).id !== got.id, "none saved: one shown, another saved");
         } finally {
             Api.known.nextPick = was;
+        }
+    }
+    // ---- A song row's lyrics icon: the mic synced, the quote the text only, none unknown.
+    function test_lyrics_mark() {
+        const saved = Player.settings.sung, known = Player.sung;
+        try {
+            Player.learn("m1", "synced");
+            Player.learn("m2", "plain");
+            compare(Player.lyricsMark("m1"), "karaoke-mic");
+            compare(Player.lyricsMark("m2"), "text-quote");
+            compare(Player.lyricsMark("m3"), "", "not known yet: nothing");
+            const list = create("TrackList.qml", { width: 900, tracks: [{ id: "m1", title: "Sung", artist: "A", album: "B", cover: "", starred: false, duration: 60 }, { id: "m3", title: "Unknown", artist: "A", album: "B", cover: "", starred: false, duration: 60 }] });
+            const marks = findChildren(list, "").filter(function (c) { return c.kind !== undefined && c.sourceComponent !== undefined; });
+            compare(marks.map(function (m) { return m.active; }).join(), "true,false");
+        } finally {
+            Player.settings.sung = saved;
+            Player.sung = known;
         }
     }
     function test_home_more_new() {
@@ -490,9 +497,78 @@ TestCase {
         Nav.lyrics = false;
     }
 
+    // ---- Home's plays: at work until the songs come; none found, it says so. The queue's
+    // end rolls the dice; the volume icon follows the volume.
+    function test_home_play_answers() {
+        const spy = Qt.createQmlObject("import QtTest; SignalSpy { signalName: 'nothing' }", root);
+        spy.target = Player;
+        try {
+            let give = null;
+            Player.begin("lucky", function (cb) { give = cb; }, function (l) { Player.play(l, 0); });
+            compare(Player.starting, "lucky");
+            const home = create("HomePage.qml", { width: 1200, height: 700 });
+            verify(findChild(home, "lucky").busy);
+            give([]);
+            compare(Player.starting, "");
+            compare(spy.count, 1);
+            compare(spy.signalArguments[0][0], "lucky");
+            tryVerify(function () { return findChild(home, "nothingNote").text === qsTrId("ryugin-la-nothing_to_play"); });
+            Player.play([{ id: "s0", title: "a", artist: "b", album: "c", albumId: "a", cover: "" }], 0);
+            Player.repeat = "off";
+            const panel = create("QueuePanel.qml", { width: 360, height: 600 });
+            tryVerify(function () { return findChild(panel, "queueDice") !== null && findChild(panel, "queueDice").visible; }, 2000, "the last song: the dice");
+            const bar = create("PlayerBar.qml", { width: 1200 });
+            const was = Player.settings.volume;
+            const mute = findChildren(bar, "").filter(function (c) { return c.level !== undefined; })[0];
+            Player.setVolume(0);
+            compare(mute.icon, "volume-x");
+            Player.setVolume(0.2);
+            compare(mute.icon, "volume");
+            Player.setVolume(0.5);
+            compare(mute.icon, "volume-1");
+            Player.setVolume(0.9);
+            compare(mute.icon, "volume-2");
+            Player.setVolume(was);
+        } finally {
+            spy.destroy();
+            Player.starting = "";
+        }
+    }
+
+    // ---- A playlist: its owner renames it and takes a song out (by its place in the whole
+    // playlist, a search on); another user's is shared and played only.
+    function test_playlist_edits() {
+        const page = create("PlaylistPage.qml", { width: 1000, height: 700, playlistId: "p1", name: "Ambient" });
+        tryVerify(function () { return page.tracks.length === 3 && page.editable; }, 5000);
+        verify(findChild(page, "renamePlaylist").visible);
+        mock.calls(true);
+        findChild(page, "renamePlaylist").clicked();
+        const field = findChild(page, "playlistNewName");
+        tryVerify(function () { return field.visible; });
+        compare(field.text, "Ambient");
+        field.text = "Night";
+        field.accepted();
+        tryCompare(page, "name", "Night", 5000);
+        verify(mock.called("updatePlaylist", "playlistId=p1&name=Night"));
+        verify(!page.renaming);
+        page.startSearch();
+        findChild(page, "titleSearch").text = "Feel";
+        const list = findChildren(page, "").filter(function (c) { return c.playlistId === "p1" && c.all !== undefined; })[0];
+        tryVerify(function () { return list.tracks.length === 1; });
+        mock.calls(true);
+        list.removeSong(list.tracks[0]);
+        tryVerify(function () { return mock.called("updatePlaylist", "songIndexToRemove=2"); }, 5000, "its place in the whole playlist");
+        const theirs = create("PlaylistPage.qml", { width: 1000, height: 700, playlistId: "p2", name: "Theirs" });
+        tryVerify(function () { return theirs.tracks.length === 3; }, 5000);
+        verify(!theirs.editable);
+        verify(!findChild(theirs, "renamePlaylist").visible && !findChild(theirs, "deletePlaylist").visible);
+        verify(Api.mine("u") && !Api.mine("someone"));
+    }
+
     // ---- A playlist: Delete asks again in place, then deletes it and goes back.
     function test_delete_playlist() {
         const page = create("PlaylistPage.qml", { width: 1000, height: 700, playlistId: "p1", name: "Ambient" });
+        tryVerify(function () { return page.editable; }, 5000);
         const back = Qt.createQmlObject("import QtTest; SignalSpy { signalName: 'back' }", root);
         back.target = Nav;
         try {
@@ -590,13 +666,20 @@ TestCase {
             const panel = create("QueuePanel.qml", { width: 360, height: 600 });
             tryVerify(function () { return findChildren(panel, "").some(function (c) { return c.name === "heart-fill" && c.visible; }); }, 2000);
             compare(findChildren(panel, "queueRemove").length, 0, "no × until a hover");
-            // Save as playlist: a name field; × or Escape cancels.
-            findChild(panel, "savePlaylist").clicked();
+            // Add to playlist › New playlist: a name field; × or Escape cancels.
+            const newPlaylist = function () {
+                findChild(panel, "savePlaylist").clicked();
+                tryVerify(function () { return panel.picker.opened; });
+                compare(panel.picker.itemAt(0).objectName, "queueNewPlaylist");
+                panel.picker.itemAt(0).triggered();
+                panel.picker.close();
+            };
+            newPlaylist();
             const name = findChild(panel, "playlistName");
             verify(name.visible);
             keyClick(Qt.Key_Escape);
             verify(!name.visible, "Escape cancels");
-            findChild(panel, "savePlaylist").clicked();
+            newPlaylist();
             findChild(panel, "cancelPlaylist").clicked();
             verify(!name.visible, "× cancels");
             // Its grip moves a song.
@@ -642,24 +725,41 @@ TestCase {
             verify(button.visible);
             mock.calls(true);
             button.clicked();
-            tryCompare(button, "copied", true, 5000);
-            verify(mock.called("createShare", "id=a"));
+            // The mock's links are on 127.0.0.1: copied, and said to open at home only.
+            tryCompare(Nav, "shared", "home", 5000);
+            compare(button.text, qsTrId("ryugin-la-link_copied_home"));
+            verify(mock.called("createShare", "id=a&description=Green"));
             compare(Nav.clip.text, "http://127.0.0.1:4533/share/s1");
-            let link = "";
+            tryCompare(Nav, "shared", "", 3000);
+            const share = function (item) {
+                let got = null;
+                Api.share(item, function (u, home) { got = { url: u, home: home }; });
+                tryVerify(function () { return got !== null; }, 5000);
+                return got;
+            };
             mock.calls(true);
-            Api.share("b", function (u) { link = u; }, 2);
-            tryCompare(Api, "error", "", 5000);
-            tryVerify(function () { return link !== ""; }, 5000);
-            compare(link, "http://127.0.0.1:4533/share/s2", "shared already: the same link");
+            compare(share({ id: "b", name: "B", ids: ["t6", "t5"] }).url, "http://127.0.0.1:4533/share/s2", "the same songs: the same link");
             verify(!mock.called("createShare"), "not a new one");
-            link = "";
-            Api.share("c", function (u) { link = u; }, 3);
-            tryVerify(function () { return link !== ""; }, 5000);
+            share({ id: "c", name: "C", ids: ["t7", "t8", "t9"] });
             verify(mock.called("createShare", "id=c"), "one song of it shared: not the album's link");
-            link = "";
-            Api.share("t7", function (u) { link = u; });
-            tryVerify(function () { return link !== ""; }, 5000);
-            compare(link, "http://127.0.0.1:4533/share/s3", "the song's own link");
+            compare(share({ id: "t7", name: "T", ids: ["t7"] }).url, "http://127.0.0.1:4533/share/s3", "the song's own link");
+            mock.calls(true);
+            share({ id: "t1", name: "T", ids: ["t1"] });
+            verify(mock.called("createShare", "id=t1"), "its link ended: a new one");
+            // Two taps before Navidrome answers: one link.
+            mock.calls(true);
+            let n = 0;
+            Api.share({ id: "x", name: "X", ids: ["x"] }, function (u) { n++; });
+            Api.share({ id: "x", name: "X", ids: ["x"] }, function (u) { n++; });
+            tryVerify(function () { return n === 2; }, 5000);
+            compare(mock.calls(false).filter(function (c) { return c.startsWith("createShare?"); }).length, 1);
+            // Refused: no link, the button says so.
+            const refused = share({ id: "refused", name: "R", ids: ["r"] });
+            compare(refused.url, "");
+            verify(Api.error !== "");
+            Nav.share({ id: "refused", name: "R", ids: ["r"] });
+            tryCompare(Nav, "shared", "failed", 5000);
+            compare(Nav.shareText("refused"), qsTrId("ryugin-la-no_link"));
         } finally {
             Api.settings.share = was;
         }

@@ -227,6 +227,38 @@ TestCase {
         Api.deletePlaylist("p1");
         tryVerify(function () { return mock.called("deletePlaylist", "id=p1"); }, 5000);
         tryCompare(spy, "count", 2);
+        // Added at the end, renamed: by updatePlaylist, the signal once Navidrome said yes.
+        Api.addToPlaylist("p1", ["s2"]);
+        tryVerify(function () { return mock.called("updatePlaylist", "playlistId=p1&songIdToAdd=s2"); }, 5000);
+        tryCompare(spy, "count", 3);
+        Api.renamePlaylist("p1", " Night ");
+        tryVerify(function () { return mock.called("updatePlaylist", "playlistId=p1&name=Night"); }, 5000);
+        tryCompare(spy, "count", 4);
+        // Taken out by its place, only when the playlist is still the one shown.
+        let err = null;
+        Api.removeFromPlaylist("p1", 1, ["s0", "s1", "s2"], function (e) { err = e; });
+        tryVerify(function () { return err !== null; }, 5000);
+        compare(err, "");
+        verify(mock.called("updatePlaylist", "playlistId=p1&songIndexToRemove=1"));
+        mock.calls(true);
+        err = null;
+        Api.removeFromPlaylist("p1", 0, ["s1", "s0", "s2"], function (e) { err = e; });
+        tryVerify(function () { return err !== null; }, 5000);
+        verify(err !== "", "changed elsewhere: not taken out");
+        verify(!mock.called("updatePlaylist"));
+        // A failed load is an error, not an empty playlist; no signal for a failure.
+        const signals = spy.count;
+        let got = null;
+        Api.getPlaylist("gone", function (l, e) { got = { songs: l.length, e: e }; });
+        tryVerify(function () { return got !== null; }, 5000);
+        verify(got.e !== null && got.e !== "", "an error");
+        err = null;
+        Api.removeFromPlaylist("gone", 0, [], function (e) { err = e; });
+        tryVerify(function () { return err !== null; }, 5000);
+        verify(err !== "");
+        verify(!mock.called("updatePlaylist", "playlistId=gone"));
+        wait(100);
+        compare(spy.count, signals, "no signal for a failure");
         spy.destroy();
     }
 
@@ -264,8 +296,8 @@ TestCase {
         Player.play(tracks(3), 0);
         Player.settings.karaoke = true;
         Player.scout();
-        tryVerify(function () { return Player.sung.s0 === true && Player.sung.s1 === false && Player.sung.s2 === false; }, 5000);
-        compare(JSON.parse(Player.settings.sung).s1, false);
+        tryVerify(function () { return Player.sung.s0 === "synced" && Player.sung.s1 === "none" && Player.sung.s2 === "none"; }, 5000);
+        compare(JSON.parse(Player.settings.sung).s1, "none");
         Player.next(); // nothing after s0 with lyrics
         compare(Player.index, 0);
         Player.playKaraoke(tracks(3));
@@ -280,21 +312,21 @@ TestCase {
         Player.swept = false;
         Player.sweep();
         Player.sweep(); // once a run
-        tryVerify(function () { return Player.sweepLeft === 0 && Player.sung.s0 === true && Player.sung.s1 === false && Player.sung.s2 === false; }, 5000);
-        compare(JSON.parse(Player.settings.sung).s0, true);
+        tryVerify(function () { return Player.sweepLeft === 0 && Player.sung.s0 === "synced" && Player.sung.s1 === "none" && Player.sung.s2 === "none"; }, 5000);
+        compare(JSON.parse(Player.settings.sung).s0, "synced");
     }
     // A scan done: the songs it added are looked at, only them; during a sweep, after it.
     function test_sweep_after_a_scan() {
         forget();
         Player.swept = false;
         Player.sweep();
-        tryVerify(function () { return Player.sweepLeft === 0 && Player.sung.s2 === false; }, 5000);
+        tryVerify(function () { return Player.sweepLeft === 0 && Player.sung.s2 === "none"; }, 5000);
         const known = Object.assign({}, Player.sung);
         delete known.s2; // added by the scan
         Player.sung = known;
         mock.calls(true);
         Api.scanned();
-        tryVerify(function () { return Player.sung.s2 === false; }, 5000, "the song added is looked at");
+        tryVerify(function () { return Player.sung.s2 === "none"; }, 5000, "the song added is looked at");
         compare(mock.calls(true).filter(function (c) { return c.startsWith("getLyricsBySongId?"); }).length, 1, "only it");
         Player.sweepLeft = 3; // a sweep running: the scan waits for its end
         Api.scanned();
@@ -316,7 +348,7 @@ TestCase {
             verify(Player.sweepPaused);
             verify(!mock.called("getLyricsBySongId"), "nothing asked on mobile data");
             Player.settings.mobileData = true; // allowed: on at once
-            tryVerify(function () { return Player.sung.s0 === true; }, 5000);
+            tryVerify(function () { return Player.sung.s0 === "synced"; }, 5000);
             verify(!Player.sweepPaused);
         } finally {
             Player.sweepWait.stop();
@@ -349,7 +381,7 @@ TestCase {
         Player.play(l, 0);
         Player.settings.karaoke = true;
         Player.jump(1);
-        tryVerify(function () { return Player.index === 2 && Player.sung.s1 === false; }, 5000);
+        tryVerify(function () { return Player.index === 2 && Player.sung.s1 === "plain"; }, 5000);
     }
     // A song chosen (an album's, a search's) plays, lyrics or not: karaoke ends.
     function test_play_ends_karaoke() {
@@ -363,7 +395,7 @@ TestCase {
         const l = tracks(2);
         l[1].title = "Creek";
         Player.play([l[1], l[0]], 0);
-        tryVerify(function () { return Player.sung.s1 === false; }, 5000);
+        tryVerify(function () { return Player.sung.s1 === "plain"; }, 5000);
         Player.settings.karaoke = true;
         Player.scout();
         tryVerify(function () { return Player.early !== null && Player.early.id === "s0"; }, 5000);

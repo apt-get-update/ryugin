@@ -63,6 +63,14 @@ Page {
         // the desktop's Home.
         function onIndexChanged() { refresh.restart() }
         function onLiked() { R.Api.starredSongs(function (l) { page.add({ favorites: l.length }) }) }
+        // A play that found nothing says so.
+        function onNothing(what) {
+            Notices.show(what === "favorites"
+                         //% "No favorites yet"
+                         ? qsTrId("ryugin-la-no_favorites_yet")
+                         //% "Nothing to play"
+                         : qsTrId("ryugin-la-nothing_to_play"))
+        }
     }
 
     Timer {
@@ -182,25 +190,35 @@ Page {
                       //% "%n random songs"
                       hint: qsTrId("ryugin-de-n_random_songs", 50),
                       icon: R.Icons.silica("dices", Theme.iconSizeMedium, Theme.primaryColor),
+                      what: "lucky",
                       run: function () { R.Player.lucky() } },
                     //% "Library radio"
                     { name: qsTrId("ryugin-la-library_radio"),
                       //% "%n random songs"
                       hint: qsTrId("ryugin-de-n_random_songs", 500),
                       icon: "image://theme/icon-m-media-radio",
+                      what: "radio",
                       run: function () { R.Player.radio() } },
                     //% "Heartbeat"
                     { name: qsTrId("ryugin-la-heartbeat"),
                       //% "Your favorites, at random"
                       hint: qsTrId("ryugin-de-favorites_at_random"),
                       icon: R.Icons.silica("heartbeat", Theme.iconSizeMedium, Theme.primaryColor),
+                      what: "favorites",
                       run: function () { R.Player.favorites() } },
                     //% "Karaoke"
                     { name: qsTrId("ryugin-la-karaoke"),
                       //% "Songs to sing"
                       hint: qsTrId("ryugin-de-songs_to_sing"),
                       icon: "image://theme/icon-m-mic",
-                      run: function () { R.Player.sing(false) } }
+                      what: "karaoke",
+                      // Now playing on the lyrics, as the desktop's
+                      run: function () {
+                          R.Player.sing(function () {
+                              R.Nav.layout.upNext = false
+                              R.Nav.open("NowPlayingPage")
+                          })
+                      } }
                 ]
 
                 delegate: BackgroundItem {
@@ -211,6 +229,17 @@ Page {
                     enabled: R.Api.configured
                     onClicked: modelData.run()
 
+                    // Its songs asked for: busy until they play (karaoke takes seconds on a
+                    // big library).
+                    BusyIndicator {
+                        anchors {
+                            right: parent.right
+                            rightMargin: Theme.horizontalPageMargin
+                            verticalCenter: parent.verticalCenter
+                        }
+                        size: BusyIndicatorSize.ExtraSmall
+                        running: R.Player.starting === modelData.what
+                    }
                     Icon {
                         id: actionIcon
 

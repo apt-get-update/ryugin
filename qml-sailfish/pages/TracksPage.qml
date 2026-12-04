@@ -10,6 +10,9 @@ Page {
     property string empty
     property var tracks: []
     property bool loaded
+    // A playlist's page: it is shared, and its songs taken out by its owner (editable).
+    property string playlistId
+    property bool editable
 
     SilicaListView {
         anchors.fill: parent
@@ -20,9 +23,17 @@ Page {
         }
         model: page.tracks
 
+        ShareLink { id: shareLink }
+
         Pulley {
             enabled: page.tracks.length > 0
 
+            MenuItem {
+                visible: page.playlistId !== "" && R.Api.canShare
+                //% "Share"
+                text: qsTrId("ryugin-me-share")
+                onClicked: shareLink.share({ id: page.playlistId, name: page.title, ids: page.tracks.map(function (t) { return t.id }) })
+            }
             MenuItem {
                 //% "Add to queue"
                 text: qsTrId("ryugin-me-add_to_queue")
@@ -44,6 +55,8 @@ Page {
         delegate: TrackItem {
             tracks: page.tracks
             index: model.index
+            playlistId: page.playlistId
+            editable: page.editable
         }
 
         ViewPlaceholder {

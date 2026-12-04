@@ -138,10 +138,6 @@
         <source>Save</source>
         <translation>Enregistrer</translation>
     </message>
-    <message id="ryugin-me-save_as_playlist">
-        <source>Save as playlist</source>
-        <translation>Enregistrer comme liste de lecture</translation>
-    </message>
     <message id="ryugin-la-cancel_esc">
         <source>Cancel (Esc)</source>
         <translation>Annuler (Échap)</translation>
@@ -233,14 +229,6 @@
     <message id="ryugin-de-song_colours_desktop">
         <source>The pages and the player take the colours of the song&apos;s cover; off: your desktop&apos;s</source>
         <translation>Les pages et le lecteur prennent les couleurs de la pochette ; sinon, celles de votre bureau</translation>
-    </message>
-    <message id="ryugin-he-show_song_tags">
-        <source>Show song tags</source>
-        <translation>Afficher les étiquettes du morceau</translation>
-    </message>
-    <message id="ryugin-de-song_tags">
-        <source>Streaming, quality and lyrics, in the fullscreen player</source>
-        <translation>Streaming, qualité et paroles, dans le lecteur plein écran</translation>
     </message>
     <message id="ryugin-la-keep_songs">
         <source>Keep songs</source>
@@ -398,7 +386,7 @@
     </message>
     <message id="ryugin-la-playlist_s_name">
         <source>Playlist&apos;s name</source>
-        <translation>Nom de la liste de lecture</translation>
+        <translation>Nom de liste de lecture</translation>
     </message>
     <message id="ryugin-me-clear_queue">
         <source>Clear queue</source>
@@ -713,6 +701,54 @@
     <message id="ryugin-de-share_links_phone">
         <source>Share in the pull-down menu of the song playing and of albums: a direct link for your friends</source>
         <translation>Partager dans le menu déroulant du morceau en cours et des albums : un lien direct pour vos amis</translation>
+    </message>
+    <message id="ryugin-la-playlist_changed">
+        <source>The playlist changed meanwhile: try again</source>
+        <translation>La liste de lecture a changé entre-temps : réessayez</translation>
+    </message>
+    <message id="ryugin-la-no_link">
+        <source>No link</source>
+        <translation>Pas de lien</translation>
+    </message>
+    <message id="ryugin-la-link_copied_home">
+        <source>Link copied, for your home network only</source>
+        <translation>Lien copié, pour votre réseau domestique seulement</translation>
+    </message>
+    <message id="ryugin-me-rename">
+        <source>Rename</source>
+        <translation>Renommer</translation>
+    </message>
+    <message id="ryugin-me-add_to_playlist">
+        <source>Add to playlist</source>
+        <translation>Ajouter à la liste de lecture</translation>
+    </message>
+    <message id="ryugin-me-new_playlist">
+        <source>New playlist</source>
+        <translation>Nouvelle liste de lecture</translation>
+    </message>
+    <message id="ryugin-me-remove_from_playlist">
+        <source>Remove from playlist</source>
+        <translation>Enlever de la liste de lecture</translation>
+    </message>
+    <message id="ryugin-la-home_network_only">
+        <source>This link opens on your home network only</source>
+        <translation>Ce lien ne s&apos;ouvre que sur votre réseau domestique</translation>
+    </message>
+    <message id="ryugin-he-add_to">
+        <source>Add to</source>
+        <translation>Ajouter à</translation>
+    </message>
+    <message id="ryugin-la-create_playlist">
+        <source>Create playlist</source>
+        <translation>Créer liste de lecture</translation>
+    </message>
+    <message id="ryugin-la-no_favorites_yet">
+        <source>No favorites yet</source>
+        <translation>Pas encore de favoris</translation>
+    </message>
+    <message id="ryugin-la-nothing_to_play">
+        <source>Nothing to play</source>
+        <translation>Rien à lire</translation>
     </message>
 </context>
 </TS>

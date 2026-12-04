@@ -12,43 +12,6 @@ Page {
         id: remorse
     }
 
-    Component {
-        id: nameDialog
-
-        Dialog {
-            canAccept: name.text.trim() !== ""
-            onAccepted: R.Player.saveQueue(name.text)
-            // The field and the keyboard ready to type in (Keel's field alone opens no
-            // keyboard), as on the Search page.
-            onStatusChanged: {
-                if (status === PageStatus.Active) {
-                    name.forceActiveFocus()
-                    Qt.inputMethod.show()
-                }
-            }
-
-            Column {
-                width: parent.width
-
-                DialogHeader {
-                    //% "Save"
-                    acceptText: qsTrId("ryugin-bt-save")
-                }
-                TextField {
-                    id: name
-
-                    width: parent.width
-                    //% "Playlist's name"
-                    label: qsTrId("ryugin-la-playlist_s_name")
-                    placeholderText: label
-                    EnterKey.enabled: text.trim() !== ""
-                    EnterKey.iconSource: "image://theme/icon-m-enter-accept"
-                    EnterKey.onClicked: accept()
-                }
-            }
-        }
-    }
-
     SilicaListView {
         id: list
 
@@ -58,10 +21,10 @@ Page {
         Pulley {
             enabled: R.Player.queue.length > 0
 
-            MenuItem {
-                //% "Save as playlist"
-                text: qsTrId("ryugin-me-save_as_playlist")
-                onClicked: pageStack.animatorPush(nameDialog)
+            MenuItem { // a new playlist, or the end of one of the user's own
+                //% "Add to playlist"
+                text: qsTrId("ryugin-me-add_to_playlist")
+                onClicked: R.Nav.open("AddToPlaylistPage", { ids: R.Player.queue.map(function (t) { return t.id }) })
             }
             MenuItem {
                 //% "Clear queue"
@@ -111,7 +74,7 @@ Page {
                     MenuItem {
                         //% "Remove"
                         text: qsTrId("ryugin-me-remove")
-                        onClicked: R.Player.removeAt(item.index)
+                        onClicked: item.remorseDelete(function () { R.Player.removeAt(item.index) })
                     }
                 }
             }

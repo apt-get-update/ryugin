@@ -138,10 +138,6 @@
         <source>Save</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="ryugin-me-save_as_playlist">
-        <source>Save as playlist</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="ryugin-la-cancel_esc">
         <source>Cancel (Esc)</source>
         <translation type="unfinished"></translation>
@@ -232,14 +228,6 @@
     </message>
     <message id="ryugin-de-song_colours_desktop">
         <source>The pages and the player take the colours of the song&apos;s cover; off: your desktop&apos;s</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-he-show_song_tags">
-        <source>Show song tags</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="ryugin-de-song_tags">
-        <source>Streaming, quality and lyrics, in the fullscreen player</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-keep_songs">
@@ -717,6 +705,54 @@
     </message>
     <message id="ryugin-de-share_links_phone">
         <source>Share in the pull-down menu of the song playing and of albums: a direct link for your friends</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-playlist_changed">
+        <source>The playlist changed meanwhile: try again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-no_link">
+        <source>No link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-link_copied_home">
+        <source>Link copied, for your home network only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-me-rename">
+        <source>Rename</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-me-add_to_playlist">
+        <source>Add to playlist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-me-new_playlist">
+        <source>New playlist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-me-remove_from_playlist">
+        <source>Remove from playlist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-home_network_only">
+        <source>This link opens on your home network only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-he-add_to">
+        <source>Add to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-create_playlist">
+        <source>Create playlist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-no_favorites_yet">
+        <source>No favorites yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-nothing_to_play">
+        <source>Nothing to play</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

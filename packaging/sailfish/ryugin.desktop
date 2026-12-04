@@ -10,4 +10,4 @@ X-Nemo-Single-Instance=no
 [X-Sailjail]
 OrganizationName=dragon
 ApplicationName=ryugin
-Permissions=Internet;Audio;KeelPolicy
+Permissions=Internet;Audio;Sharing

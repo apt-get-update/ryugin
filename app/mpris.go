@@ -17,18 +17,19 @@ const (
 	objPath     = "/org/mpris/MediaPlayer2"
 	rootIface   = "org.mpris.MediaPlayer2"
 	playerIface = "org.mpris.MediaPlayer2.Player"
+	appIface    = "org.freedesktop.Application"
 )
 
 // Times in microseconds.
 type playerState struct {
-	Status   string  `json:"status"`
-	Position int64   `json:"position"`
-	Volume   float64 `json:"volume"`
-	Seeked   bool    `json:"seeked"`
-	Track    *track  `json:"track"`
-	CanPlay  *bool   `json:"canPlay"` // false until connected to Navidrome
-	Shuffle  *bool   `json:"shuffle"`
-	Loop     string  `json:"loop"` // None, Playlist, Track
+	Status   string   `json:"status"`
+	Position int64    `json:"position"`
+	Volume   *float64 `json:"volume"` // 0 too: muted (nil: not sent)
+	Seeked   bool     `json:"seeked"`
+	Track    *track   `json:"track"`
+	CanPlay  *bool    `json:"canPlay"` // false until connected to Navidrome
+	Shuffle  *bool    `json:"shuffle"`
+	Loop     string   `json:"loop"` // None, Playlist, Track
 }
 
 type track = struct {
@@ -72,6 +73,19 @@ func (r rootObj) Raise() *dbus.Error {
 	return nil
 }
 func (r rootObj) Quit() *dbus.Error { r.m.send(map[string]any{"cmd": "quit"}); return nil }
+
+// A second launch: org.freedesktop.Application's Activate, with the launcher's activation
+// token, which a Wayland compositor (KWin, niri) asks for before it raises a window on
+// another workspace. Qt's requestActivate reads it from XDG_ACTIVATION_TOKEN.
+type appObj struct{ m *mpris }
+
+func (a appObj) Activate(platform map[string]dbus.Variant) *dbus.Error {
+	if t, ok := platform["activation-token"].Value().(string); ok && t != "" {
+		_ = os.Setenv("XDG_ACTIVATION_TOKEN", t)
+	}
+	a.m.send(map[string]any{"cmd": "raise"})
+	return nil
+}
 
 func (p playerObj) cmd(name string) *dbus.Error {
 	p.m.send(map[string]any{"cmd": name})
@@ -149,11 +163,13 @@ func newMpris(conn *dbus.Conn, send func(map[string]any)) (*mpris, error) {
 	// Exports fail only on a bad object path: objPath is a good one.
 	m.props, _ = prop.Export(conn, objPath, props)
 	_ = conn.Export(rootObj{m}, objPath, rootIface)
+	_ = conn.Export(appObj{m}, objPath, appIface)
 	_ = conn.ExportWithMap(playerObj{m}, map[string]string{"SeekBy": "Seek"}, objPath, playerIface)
 	node := &introspect.Node{Name: objPath, Interfaces: []introspect.Interface{
 		introspect.IntrospectData,
 		prop.IntrospectData,
 		{Name: rootIface, Methods: introspect.Methods(rootObj{m}), Properties: m.props.Introspection(rootIface)},
+		{Name: appIface, Methods: introspect.Methods(appObj{m})},
 		{Name: playerIface, Methods: playerMethods(m), Properties: m.props.Introspection(playerIface),
 			Signals: []introspect.Signal{{Name: "Seeked", Args: []introspect.Arg{{Name: "Position", Type: "x"}}}}},
 	}}
@@ -204,7 +220,7 @@ func (m *mpris) fetchArt(t track, p, u string) {
 	}
 }
 
-// Volume 0: left as it is.
+// The volume only when sent: 0 too, muted (shell widgets show it so).
 func (m *mpris) modes(s playerState) {
 	if s.CanPlay != nil {
 		m.set("CanPlay", *s.CanPlay)
@@ -215,8 +231,8 @@ func (m *mpris) modes(s playerState) {
 	if s.Loop != "" {
 		m.set("LoopStatus", s.Loop)
 	}
-	if s.Volume > 0 {
-		m.set("Volume", s.Volume)
+	if s.Volume != nil {
+		m.set("Volume", *s.Volume)
 	}
 }
 
@@ -250,6 +266,10 @@ func running() bool {
 	if conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, busName).Store(&owned) != nil || !owned {
 		return false
 	}
-	conn.Object(busName, objPath).Call(rootIface+".Raise", 0)
+	obj := conn.Object(busName, objPath)
+	token := map[string]dbus.Variant{"activation-token": dbus.MakeVariant(os.Getenv("XDG_ACTIVATION_TOKEN"))}
+	if obj.Call(appIface+".Activate", 0, token).Err != nil {
+		obj.Call(rootIface+".Raise", 0) // an older copy
+	}
 	return true
 }

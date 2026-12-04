@@ -240,11 +240,6 @@ Item {
                     desc: /*% "The pages and the player take the colours of the song's cover; off: your desktop's" */ qsTrId("ryugin-de-song_colours_desktop")
                     Toggle { checked: Theme.settings.followCover; onToggled: function (on) { Theme.settings.followCover = on; } }
                 }
-                Option {
-                    title: /*% "Show song tags" */ qsTrId("ryugin-he-show_song_tags")
-                    desc: /*% "Streaming, quality and lyrics, in the fullscreen player" */ qsTrId("ryugin-de-song_tags")
-                    Toggle { objectName: "tagsToggle"; checked: Player.settings.tags; onToggled: function (on) { Player.settings.tags = on; } }
-                }
             }
             Group {
                 key: "cache"

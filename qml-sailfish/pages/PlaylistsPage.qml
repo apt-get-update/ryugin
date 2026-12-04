@@ -1,6 +1,7 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
+import "../components"
 
 Page {
     id: page
@@ -18,6 +19,16 @@ Page {
     }
 
     Component.onCompleted: load()
+
+    Component {
+        id: renameDialog
+
+        NameDialog {
+            property string playlistId
+
+            onNamed: function (name) { R.Api.renamePlaylist(playlistId, name, function (e) { if (e) Notices.show(e) }) }
+        }
+    }
 
     Connections {
         target: R.Api
@@ -48,11 +59,18 @@ Page {
                         onClicked: R.Api.getPlaylist(modelData.id, function (list) { R.Player.play(list, 0) })
                     }
                     MenuItem {
+                        visible: R.Api.mine(modelData.owner)
+                        //% "Rename"
+                        text: qsTrId("ryugin-me-rename")
+                        onClicked: pageStack.animatorPush(renameDialog, { playlistId: modelData.id, text: modelData.name })
+                    }
+                    MenuItem {
+                        visible: R.Api.mine(modelData.owner)
                         //% "Delete"
                         text: qsTrId("ryugin-me-delete")
                         onClicked: {
                             var id = modelData.id
-                            item.remorseDelete(function () { R.Api.deletePlaylist(id) })
+                            item.remorseDelete(function () { R.Api.deletePlaylist(id, function (e) { if (e) Notices.show(e) }) })
                         }
                     }
                 }

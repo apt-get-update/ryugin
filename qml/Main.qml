@@ -371,6 +371,13 @@ ApplicationWindow {
     // Navidrome (SettingsPage) as a popup: the gear, a click outside or Escape closes it;
     // it stays until a server is set. Its page is made while it shows (34 MB with the
     // window's, made at the start for nothing).
+    // KDE's share menu, when Purpose is installed; without it, Nav copies the link.
+    Loader {
+        asynchronous: true
+        source: "ShareMenu.qml"
+        onLoaded: Nav.sharer = item
+    }
+
     Popup {
         id: settingsPopup
         objectName: "settingsPopup"

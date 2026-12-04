@@ -94,7 +94,7 @@ func TestMPRISOnTheBus(t *testing.T) {
 		t.Error("shuffle, loop", sh, l)
 	}
 
-	// Paused, the volume at 0 (left as it was), a seek: the Seeked signal.
+	// Paused, the volume not sent (left as it was), a seek: the Seeked signal.
 	if err := client.AddMatchSignal(dbus.WithMatchInterface(playerIface)); err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +107,11 @@ func TestMPRISOnTheBus(t *testing.T) {
 	}
 	if v := get("Volume").Value(); v != 0.8 {
 		t.Error("volume", v)
+	}
+	zero := 0.0
+	m.update(playerState{Status: "Paused", Volume: &zero}) // the slider at 0: muted, said so
+	if v := get("Volume").Value(); v != 0.0 {
+		t.Error("volume 0", v)
 	}
 	select {
 	case s := <-seeked:
@@ -139,6 +144,14 @@ func TestMPRISOnTheBus(t *testing.T) {
 		}
 		expect(method, map[string]any{"cmd": cmd})
 	}
+	// A second launch hands over its activation token (Wayland), then the window shows.
+	// (syscall's env: os's goes to go test's log, which TestSongNoRoom's file size limit cuts.)
+	must(0, player.Call(appIface+".Activate", 0, map[string]dbus.Variant{"activation-token": dbus.MakeVariant("tok")}).Err)
+	expect("Activate", map[string]any{"cmd": "raise"})
+	if v, _ := syscall.Getenv("XDG_ACTIVATION_TOKEN"); v != "tok" {
+		t.Error("token not kept for Qt")
+	}
+	_ = syscall.Unsetenv("XDG_ACTIVATION_TOKEN")
 	must(0, player.Call(playerIface+".Seek", 0, int64(-5000000)).Err)
 	expect("Seek", map[string]any{"cmd": "seek", "offset": int64(-5000000)})
 	must(0, player.Call(playerIface+".SetPosition", 0, dbus.ObjectPath("/org/ryugin/track/s0"), int64(7)).Err)

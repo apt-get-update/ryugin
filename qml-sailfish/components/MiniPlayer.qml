@@ -133,7 +133,7 @@ DockedPanel {
             rightMargin: orientation === Orientation.LandscapeInverted ? Screen.topCutout.height : 0
         }
 
-        MouseArea {
+        BackgroundItem { // lit while pressed, as Jolla's
             anchors.fill: parent
             onClicked: R.Nav.open("NowPlayingPage")
         }

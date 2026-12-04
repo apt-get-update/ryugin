@@ -34,7 +34,7 @@ Page {
                 visible: R.Api.canShare && page.track !== null
                 //% "Share"
                 text: qsTrId("ryugin-me-share")
-                onClicked: shareLink.share(page.track.id, page.track.title)
+                onClicked: shareLink.share({ id: page.track.id, name: page.track.title + " — " + page.track.artist, ids: [page.track.id] })
             }
             MenuItem {
                 visible: page.track !== null && page.track.albumId !== ""
@@ -47,6 +47,12 @@ Page {
                 //% "Lyrics"
                 text: qsTrId("ryugin-me-lyrics")
                 onClicked: R.Nav.open("LyricsPage")
+            }
+            MenuItem {
+                visible: page.track !== null
+                //% "Add to playlist"
+                text: qsTrId("ryugin-me-add_to_playlist")
+                onClicked: R.Nav.open("AddToPlaylistPage", { ids: [page.track.id] })
             }
         }
 

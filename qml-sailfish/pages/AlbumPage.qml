@@ -52,7 +52,7 @@ Page {
                 visible: R.Api.canShare && page.album !== null
                 //% "Share"
                 text: qsTrId("ryugin-me-share")
-                onClicked: shareLink.share(page.album.id, page.album.title, page.tracks.length)
+                onClicked: shareLink.share({ id: page.album.id, name: page.album.title, ids: page.tracks.map(function (t) { return t.id }) })
             }
             MenuItem {
                 visible: page.album !== null

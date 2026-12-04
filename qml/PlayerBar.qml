@@ -152,7 +152,9 @@ Rectangle {
             visible: !Nav.phone
             property real before: 0.8
             anchors.verticalCenter: parent.verticalCenter
-            icon: Player.settings.volume > 0 ? "volume-2" : "volume-x"
+            // As the desktop's: a cross muted, then more waves as it goes up.
+            readonly property real level: Player.settings.volume
+            icon: level <= 0 ? "volume-x" : level < 1 / 3 ? "volume" : level < 2 / 3 ? "volume-1" : "volume-2"
             iconSize: 18
             onClicked: {
                 if (Player.settings.volume > 0) { before = Player.settings.volume; Player.setVolume(0); }

@@ -10,6 +10,9 @@ ListItem {
     property bool showArtist: true
     property bool showNumber
     property bool queued
+    // A playlist's page: its id, and whether the user may change it (its owner only).
+    property string playlistId
+    property bool editable
     readonly property var track: tracks[index]
     readonly property bool current: R.Player.current !== null && R.Player.current.id === track.id
     // Liked: the list holds its own copy of the song, so a like is followed here (as the
@@ -17,6 +20,8 @@ ListItem {
     property bool starred: !!track.starred
     // The heart's colour, Silica's (inside the Loader, "item" is the Loader's own item).
     readonly property color heartColor: palette.highlightColor
+    readonly property color markColor: current || highlighted ? palette.secondaryHighlightColor : palette.secondaryColor // in an icon, palette is its own
+    readonly property string lyricsKind: R.Player.lyricsMark(track.id)
 
     contentHeight: Theme.itemSizeMedium
     onClicked: queued ? R.Player.jump(index) : R.Player.play(tracks, index)
@@ -28,6 +33,11 @@ ListItem {
                 //% "Add to queue"
                 text: qsTrId("ryugin-me-add_to_queue")
                 onClicked: R.Player.enqueue([item.track])
+            }
+            MenuItem {
+                //% "Add to playlist"
+                text: qsTrId("ryugin-me-add_to_playlist")
+                onClicked: R.Nav.open("AddToPlaylistPage", { ids: [item.track.id] })
             }
             MenuItem {
                 text: item.starred
@@ -43,7 +53,27 @@ ListItem {
                 text: qsTrId("ryugin-me-go_to_album")
                 onClicked: R.Nav.openAlbum(item.track.albumId)
             }
+            MenuItem {
+                visible: item.editable
+                //% "Remove from playlist"
+                text: qsTrId("ryugin-me-remove_from_playlist")
+                onClicked: item.removeFromPlaylist()
+            }
         }
+    }
+    // Out by its place, once the remorse is over; Api checks the playlist is still the one
+    // shown. Not taken out: a notice says why, and the page loads it again.
+    function removeFromPlaylist() {
+        var id = playlistId, at = index
+        var ids = tracks.map(function (t) { return t.id })
+        remorseDelete(function () {
+            R.Api.removeFromPlaylist(id, at, ids, function (e) {
+                if (e) {
+                    Notices.show(e)
+                    R.Api.playlistsChanged()
+                }
+            })
+        })
     }
 
     Label {
@@ -78,6 +108,8 @@ ListItem {
     }
 
     Column {
+        id: lines
+
         anchors {
             left: item.showNumber ? number.right : art.right
             leftMargin: item.showNumber ? Theme.paddingMedium : Theme.paddingLarge
@@ -87,12 +119,16 @@ ListItem {
         }
 
         Label {
+            id: title
+
             width: parent.width
             truncationMode: TruncationMode.Fade
             color: item.current || item.highlighted ? palette.highlightColor : palette.primaryColor
             text: item.track.title
         }
         Label {
+            id: artist
+
             visible: item.showArtist
             width: parent.width
             truncationMode: TruncationMode.Fade
@@ -102,16 +138,37 @@ ListItem {
         }
     }
 
+    // The song's lyrics: the mic synced (by line or by word), the quote the text only.
+    Component {
+        id: lyricsIcon
+
+        R.Icon {
+            name: lyricsKind
+            thin: true
+            size: Theme.iconSizeExtraSmall
+            color: markColor
+        }
+    }
+
+    // The length (and a liked song's heart) on the title's line; the lyrics on the artist's,
+    // or before the heart when there is no artist line. Placed by y: the lines' own Column
+    // keeps an anchor to them from loading.
     Row {
         id: length
 
         anchors {
             right: parent.right
             rightMargin: Theme.horizontalPageMargin
-            verticalCenter: parent.verticalCenter
         }
+        y: lines.y + title.y + (title.height - height) / 2
         spacing: Theme.paddingSmall
 
+        Loader {
+            visible: active
+            active: lyricsKind !== "" && !item.showArtist
+            anchors.verticalCenter: parent.verticalCenter
+            sourceComponent: lyricsIcon
+        }
         Loader { // a liked song's heart, made for it only
             visible: active
             active: item.starred
@@ -132,9 +189,18 @@ ListItem {
         }
         Label {
             font.pixelSize: Theme.fontSizeExtraSmall
-            color: palette.secondaryColor
+            color: markColor
             text: R.Theme.time(item.track.duration)
         }
+    }
+    Loader {
+        active: lyricsKind !== "" && item.showArtist
+        anchors {
+            right: parent.right
+            rightMargin: Theme.horizontalPageMargin
+        }
+        y: lines.y + artist.y + (artist.height - height) / 2
+        sourceComponent: lyricsIcon
     }
 
     Connections {

@@ -114,6 +114,9 @@ func sailfishEnv() {
 
 const jailDir = "dragon/ryugin"
 
+// The backdrop is the cover itself, blurred by Silica (Backdrop.qml): none made in Go.
+const backdrops = false
+
 // Sailfish OS's journal keeps only a few minutes. The last run's: ryugin.log.old.
 func logFile() {
 	cache, _ := os.UserCacheDir()

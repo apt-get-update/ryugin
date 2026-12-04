@@ -62,15 +62,12 @@ Page {
                         onClicked: Api.hide(page.album, !page.hidden)
                     }
                     TextButton {
-                        id: shareAlbum
-                        property bool copied: false
                         objectName: "shareAlbum"
                         visible: Api.canShare && !!page.album
-                        icon: copied ? "check" : "share-2"
-                        text: copied ? /*% "Link copied" */ qsTrId("ryugin-la-link_copied") : /*% "Share" */ qsTrId("ryugin-me-share")
+                        icon: Nav.shareIcon(page.albumId)
+                        text: Nav.shareText(page.albumId)
                         height: 42
-                        onClicked: Nav.share(page.album.id, function (ok) { shareAlbum.copied = ok; copiedFor.restart(); }, page.tracks.length)
-                        Timer { id: copiedFor; interval: 2000; onTriggered: shareAlbum.copied = false }
+                        onClicked: Nav.share({ id: page.album.id, name: page.album.title, ids: page.tracks.map(function (t) { return t.id; }) })
                     }
                 }
             }

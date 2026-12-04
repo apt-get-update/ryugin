@@ -65,24 +65,43 @@ QtObject {
     function askShares() {
         get("getUser", { username: settings.user }, function (e, r) { api.serverShares = !!(r && r.user && r.user.shareRole); });
     }
-    // A public link to a song or an album, for friends without an account; it ends as Navidrome
-    // says (DefaultShareExpiration, a year). The same item keeps its link while it lasts: one
-    // link to revoke, not one per tap. An album gives its number of songs: Navidrome does not
-    // say what a link is for, and a link to one of its songs is not the album's. "" when refused.
-    function share(id, cb, songs) {
+    // A public link to a song, an album or a playlist (item: { id, name, ids: its songs' ids }),
+    // for friends without an account; it ends as Navidrome says (DefaultShareExpiration, a
+    // year). The same songs keep their link while it has a week left: one link to revoke, not
+    // one per tap (Navidrome does not say what a link is for: its songs tell). A tap while the
+    // link is asked for waits for it. The name is the link's description, shown to the friend.
+    // cb(url, home): "" when refused (Api.error says why); home: it opens on a home network
+    // only (Navidrome's ShareURL is not set).
+    property var sharing: ({}) // item id -> the callbacks waiting for its link (set whole: a var gives a copy)
+    function share(item, cb) {
+        const m = Object.assign({}, sharing);
+        const asked = !!m[item.id];
+        m[item.id] = (m[item.id] || []).concat([cb]);
+        sharing = m;
+        if (asked)
+            return;
+        const done = function (u) {
+            const l = sharing[item.id] || [];
+            const rest = Object.assign({}, sharing);
+            delete rest[item.id];
+            sharing = rest;
+            const home = /^[a-z]+:\/\/((127|10|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d|(localhost|\[::1\]|[^\/:]*\.local)([:\/]|$))/i.test(u);
+            l.forEach(function (f) { f(u, home); });
+        };
         get("getShares", {}, function (e, r) {
-            const now = Date.now();
-            const same = ((r && r.shares && r.shares.share) || []).find(function (s) {
-                const l = s.entry || [];
-                return (!s.expires || Date.parse(s.expires) > now) && l.length > 0
-                    && (songs ? l.length === songs && l.every(function (t) { return t.albumId === id; })
-                              : l.length === 1 && l[0].id === id);
+            if (e) // the links not known: no new one, made on top of one that may exist
+                return done("");
+            const ids = item.ids.slice().sort().join();
+            const week = Date.now() + 7 * 86400000;
+            const same = ((r.shares && r.shares.share) || []).find(function (s) {
+                return (!s.expires || Date.parse(s.expires) > week)
+                    && (s.entry || []).map(function (t) { return t.id; }).sort().join() === ids;
             });
             if (same)
-                return cb(same.url);
-            get("createShare", { id: id }, function (e, r) {
+                return done(same.url);
+            get("createShare", { id: item.id, description: item.name }, function (e, r) {
                 const l = r && r.shares && r.shares.share;
-                cb(l && l.length ? l[0].url : "");
+                done(l && l.length ? l[0].url : "");
             });
         });
     }
@@ -215,15 +234,8 @@ QtObject {
         return {
             id: s.id, title: s.title || "", artist: s.artist || "", album: s.album || "",
             albumId: s.albumId || "", artistId: s.artistId || "", cover: s.coverArt || "",
-            duration: s.duration || 0, starred: !!s.starred, number: s.track || 0, disc: s.discNumber || 1,
-            suffix: s.suffix || "", bitRate: s.bitRate || 0, bitDepth: s.bitDepth || 0, samplingRate: s.samplingRate || 0
+            duration: s.duration || 0, starred: !!s.starred, number: s.track || 0, disc: s.discNumber || 1
         };
-    }
-    // "Hi-Res", "Lossless" or the bitrate ("320K"), like SPlayer's quality tag.
-    function quality(t) {
-        if (["flac", "alac", "wav", "ape", "wv", "aiff", "dsf"].indexOf((t.suffix || "").toLowerCase()) >= 0)
-            return t.bitDepth > 16 || t.samplingRate > 48000 ? "Hi-Res" : "Lossless";
-        return t.bitRate ? t.bitRate + "K" : (t.suffix || "").toUpperCase();
     }
     function album(a) {
         return {
@@ -310,15 +322,20 @@ QtObject {
     function playlists(cb) {
         get("getPlaylists", {}, function (e, r) {
             cb(((r && r.playlists && r.playlists.playlist) || []).map(function (p) {
-                return { id: p.id, name: p.name, songCount: p.songCount || 0, cover: p.coverArt || "" };
+                return { id: p.id, name: p.name, songCount: p.songCount || 0, cover: p.coverArt || "", owner: p.owner || "" };
             }));
         });
     }
 
+    // cb(songs, error, owner): on an error, no songs (not an empty playlist: never written back).
     function getPlaylist(id, cb) {
         get("getPlaylist", { id: id }, function (e, r) {
-            cb(((r && r.playlist && r.playlist.entry) || []).map(track));
+            cb(((r && r.playlist && r.playlist.entry) || []).map(track), e, (r && r.playlist && r.playlist.owner) || "");
         });
+    }
+    // Navidrome lets its owner change a playlist (not a smart one, not another user's).
+    function mine(owner) {
+        return owner === "" || owner === settings.user;
     }
 
     function search(query, cb) {
@@ -586,9 +603,13 @@ QtObject {
                 cb(heard(all));
         });
     }
-    function syncedOnServer(id, cb) {
+    // cb(kind): the song's lyrics on Navidrome, "synced", "plain" (no times) or "none"; null: no answer.
+    function lyricsOnServer(id, cb) {
         get("getLyricsBySongId", { id: id }, function (e, r) {
-            cb(e ? null : ((r.lyricsList && r.lyricsList.structuredLyrics) || []).some(function (l) { return l.synced && l.line && l.line.length > 0; }));
+            if (e)
+                return cb(null);
+            const l = ((r.lyricsList && r.lyricsList.structuredLyrics) || []).filter(function (l) { return l.line && l.line.length > 0; });
+            cb(l.some(function (x) { return x.synced; }) ? "synced" : l.length ? "plain" : "none");
         });
     }
 
@@ -649,20 +670,41 @@ QtObject {
         get("scrobble", { id: id, submission: submission, time: Date.now() });
     }
 
-    // A new playlist of these songs (ids); the sidebar and Playlists list it.
+    // Playlists made and changed: the sidebar and the playlist pages load them again, only
+    // once Navidrome said yes. cb(error): "" done.
     signal playlistsChanged()
-    function createPlaylist(name, ids, cb) {
-        get("createPlaylist", { name: name, songId: ids }, function (e) {
-            api.playlistsChanged();
+    function changePlaylists(method, params, cb) {
+        get(method, params, function (e) {
+            if (!e)
+                api.playlistsChanged();
             if (cb)
-                cb(e);
+                cb(e || "");
         });
     }
+    function createPlaylist(name, ids, cb) {
+        changePlaylists("createPlaylist", { name: name, songId: ids }, cb);
+    }
     function deletePlaylist(id, cb) {
-        get("deletePlaylist", { id: id }, function (e) {
-            api.playlistsChanged();
-            if (cb)
-                cb(e);
+        changePlaylists("deletePlaylist", { id: id }, cb);
+    }
+    function addToPlaylist(id, ids, cb) {
+        changePlaylists("updatePlaylist", { playlistId: id, songIdToAdd: ids }, cb);
+    }
+    function renamePlaylist(id, name, cb) {
+        changePlaylists("updatePlaylist", { playlistId: id, name: name.trim() }, cb);
+    }
+    // The song at index of a playlist shown as songs (ids): Navidrome takes it out by its place,
+    // so the playlist is asked again first and must be the same, else nothing is taken out (it
+    // changed elsewhere: the pages load it again).
+    function removeFromPlaylist(id, index, ids, cb) {
+        getPlaylist(id, function (l, e) {
+            if (e)
+                return cb(e);
+            if (l.map(function (t) { return t.id; }).join() !== ids.join()) {
+                api.playlistsChanged();
+                return cb(/*% "The playlist changed meanwhile: try again" */ qsTrId("ryugin-la-playlist_changed"));
+            }
+            changePlaylists("updatePlaylist", { playlistId: id, songIndexToRemove: index }, cb);
         });
     }
     function star(id, on) {
