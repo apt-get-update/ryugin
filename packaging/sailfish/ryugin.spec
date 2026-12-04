@@ -1,12 +1,13 @@
 # Ryūgin for Sailfish OS (aarch64): a native Silica UI on Keel (Silica on Qt 6, from Reef's
 # repo), Qt 6 (6.8) from the Chum testing repo. Built by make phone: see README.adoc,
-# "Sailfish OS".
+# "Sailfish OS". For Reef (build.sh reef): --define "reef 1" leaves out what its review
+# refuses: the Settings › Apps entry (a file outside the app's paths) and the %post move.
 Name:       ryugin
-Version:    2.0.0~beta3
+Version:    2.0.0
 Release:    1
 Summary:    Navidrome player with synced lyrics (Go + Qt 6 QML)
 License:    AGPL-3.0-or-later
-URL:        https://git.neptune.one/dragon/ryugin
+URL:        https://github.com/apt-get-update/ryugin
 BuildRequires: pkgconfig(Qt6Widgets)
 BuildRequires: pkgconfig(Qt6Qml)
 BuildRequires: qt6-qtdeclarative-devel
@@ -37,13 +38,16 @@ install -d %{buildroot}%{_datadir}/%{name}
 cp -r qml qml-sailfish %{buildroot}%{_datadir}/%{name}/ # qml-sailfish/ uses qml/'s Api, Player, Theme
 rm %{buildroot}%{_datadir}/%{name}/qml/translations/*.ts # the .qm only
 install -Dm644 packaging/sailfish/%{name}.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop
+%if !0%{?reef}
 # Settings › Apps › Ryūgin: the cache, its size, clearing it.
 install -Dm644 packaging/sailfish/settings/%{name}.json %{buildroot}%{_datadir}/jolla-settings/entries/%{name}.json
 install -Dm644 packaging/sailfish/settings/settings.qml %{buildroot}%{_datadir}/%{name}/settings/settings.qml
+%endif
 for n in 86 108 128 172; do
     install -Dm644 packaging/sailfish/icons/$n.png %{buildroot}%{_datadir}/icons/hicolor/${n}x${n}/apps/%{name}.png
 done
 
+%if !0%{?reef}
 %post
 # Sailjail: the caches and the settings (2.0.0 beta 1's) move to the app's own folders.
 for h in /home/*; do
@@ -56,10 +60,13 @@ for h in /home/*; do
     done
 done
 exit 0
+%endif
 
 %files
 %{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop
+%if !0%{?reef}
 %{_datadir}/jolla-settings/entries/%{name}.json
+%endif
 %{_datadir}/icons/hicolor/*/apps/%{name}.png

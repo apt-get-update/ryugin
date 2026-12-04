@@ -1,6 +1,5 @@
 import QtQuick
 
-// A large bare icon button for the fullscreen player (white on the cover's colours).
 Item {
     id: g
     property string name

@@ -274,10 +274,6 @@
         <source>Close</source>
         <translation>Fermer</translation>
     </message>
-    <message id="ryugin-la-search_ctrl_f">
-        <source>Search (Ctrl+F)</source>
-        <translation>Rechercher (Ctrl+F)</translation>
-    </message>
     <message id="ryugin-la-roll_the_dice">
         <source>Roll the dice</source>
         <translation>Lancer les dés</translation>
@@ -285,14 +281,6 @@
     <message id="ryugin-la-library_radio">
         <source>Library radio</source>
         <translation>Radio</translation>
-    </message>
-    <message id="ryugin-la-play_favorites_mixed">
-        <source>Play favorites, mixed</source>
-        <translation>Lire les favoris au hasard</translation>
-    </message>
-    <message id="ryugin-la-karaoke_tip">
-        <source>Karaoke: songs with synced lyrics</source>
-        <translation>Karaoké : morceaux aux paroles synchronisées</translation>
     </message>
     <message id="ryugin-la-fold_sidebar">
         <source>Fold sidebar</source>
@@ -669,6 +657,62 @@
             <numerusform>et %n autre</numerusform>
             <numerusform>et %n autres</numerusform>
         </translation>
+    </message>
+    <message id="ryugin-la-next_song">
+        <source>Next song</source>
+        <translation>Morceau suivant</translation>
+    </message>
+    <message id="ryugin-la-previous_song">
+        <source>Previous song</source>
+        <translation>Morceau précédent</translation>
+    </message>
+    <message id="ryugin-la-fullscreen_player">
+        <source>Fullscreen player</source>
+        <translation>Lecteur plein écran</translation>
+    </message>
+    <message id="ryugin-la-previous_page">
+        <source>Previous page</source>
+        <translation>Page précédente</translation>
+    </message>
+    <message id="ryugin-la-next_page">
+        <source>Next page</source>
+        <translation>Page suivante</translation>
+    </message>
+    <message id="ryugin-he-shortcuts">
+        <source>Shortcuts</source>
+        <translation>Raccourcis</translation>
+    </message>
+    <message id="ryugin-la-press_the_keys">
+        <source>Press the keys…</source>
+        <translation>Appuyez sur les touches…</translation>
+    </message>
+    <message id="ryugin-la-reset">
+        <source>Reset</source>
+        <translation>Réinitialiser</translation>
+    </message>
+    <message id="ryugin-la-link_copied">
+        <source>Link copied</source>
+        <translation>Lien copié</translation>
+    </message>
+    <message id="ryugin-me-share">
+        <source>Share</source>
+        <translation>Partager</translation>
+    </message>
+    <message id="ryugin-la-share_links">
+        <source>Share links</source>
+        <translation>Liens de partage</translation>
+    </message>
+    <message id="ryugin-de-share_links">
+        <source>A Share button on the song playing and on albums: a direct link for your friends</source>
+        <translation>Un bouton Partager sur le morceau en cours et les albums : un lien direct pour vos amis</translation>
+    </message>
+    <message id="ryugin-de-share_links_server">
+        <source>Off in Navidrome: its admin sets EnableSharing = true (ND_ENABLESHARING=true) and restarts it</source>
+        <translation>Désactivé dans Navidrome : son administrateur met EnableSharing = true (ND_ENABLESHARING=true) puis le redémarre</translation>
+    </message>
+    <message id="ryugin-de-share_links_phone">
+        <source>Share in the pull-down menu of the song playing and of albums: a direct link for your friends</source>
+        <translation>Partager dans le menu déroulant du morceau en cours et des albums : un lien direct pour vos amis</translation>
     </message>
 </context>
 </TS>

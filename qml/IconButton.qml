@@ -1,15 +1,13 @@
 import QtQuick
 import QtQuick.Controls
 
-// An icon that acts as a button: the desktop's tool button (Kvantum draws it), a raised
-// button when filled, pressed in while active.
 Item {
     id: b
     property string icon
     property int iconSize: 20
     property bool active: false
     property bool filled: false
-    property string tip: "" // its name, on hover
+    property string tip: ""
     property color iconColor: active ? Theme.gold : (btn.hovered ? Theme.text : Theme.dim)
     signal clicked()
     implicitWidth: iconSize + 16

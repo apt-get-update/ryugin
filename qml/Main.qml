@@ -2,8 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-// Layout after SPlayer-Next: icon rail, top bar, pages, player bar; lyrics and the
-// queue slide over the pages.
+// Layout after SPlayer-Next.
 ApplicationWindow {
     id: win
     width: 1280
@@ -18,7 +17,6 @@ ApplicationWindow {
     palette.accent: Theme.gold
     title: Player.current ? Player.current.title + " · " + Player.current.artist : "Ryūgin"
 
-    // With a tray icon (set by Go), closing only hides the window.
     property bool hasTray: false
     onClosing: function (close) {
         console.log("window: close asked, tray", hasTray);
@@ -33,7 +31,6 @@ ApplicationWindow {
     onVisibilityChanged: console.log("window: visibility", win.visibility)
     onActiveChanged: console.log("window: active", win.active)
 
-    // Commands from Go (MPRIS, tray, global menu).
     property string goCommand: ""
     onGoCommandChanged: {
         const c = JSON.parse(goCommand);
@@ -88,9 +85,8 @@ ApplicationWindow {
     ]
     property string section: "home"
     readonly property bool settingsOpen: settingsPopup.opened || (settingsDialog !== null && settingsDialog.visible)
-    property Window settingsDialog: null // settingsWindow's, while open
+    property Window settingsDialog: null
 
-    // History, so the top bar can go back and forward.
     property var history: []
     property var ahead: []
 
@@ -130,7 +126,6 @@ ApplicationWindow {
         const p = pages.find(function (p) { return p.key === key; });
         stack.push(p.url, p.props || {});
     }
-    // Scrolls a page (or the list in it) to its top.
     function toTop(item) {
         if (!item)
             return false;
@@ -173,6 +168,15 @@ ApplicationWindow {
         function onOpenPlaylist(id, name) { win.open("PlaylistPage.qml", { playlistId: id, name: name }); }
         function onHome() { win.go("home"); }
         function onBack() { win.back(); }
+        function onOpenSearch() {
+            const p = stack.currentItem;
+            if (p && p.searchable) // qmllint disable missing-property
+                p.startSearch(); // qmllint disable missing-property
+            else if (p && p.objectName === "search")
+                p.focusField(); // qmllint disable missing-property
+            else
+                win.open("SearchPage.qml", {});
+        }
         function onSearch(query) {
             if (query === "") { // cleared: back to what was there before the search
                 if (stack.currentItem && stack.currentItem.objectName === "search")
@@ -186,17 +190,18 @@ ApplicationWindow {
         }
     }
 
+    // The keys set in Settings › Shortcuts (Nav.keys); Escape and the media keys as they are.
     Shortcut { sequence: "Media Play"; onActivated: Player.toggle() }
-    Shortcut { sequence: "Ctrl+Space"; onActivated: Player.toggle() }
-    Shortcut { sequence: "Space"; onActivated: Player.toggle() } // a text field keeps its spaces (it takes them first)
-    Shortcut { sequence: "Ctrl+Right"; onActivated: Player.next() }
-    Shortcut { sequence: "Ctrl+Left"; onActivated: Player.previous() }
-    Shortcut { sequence: "Ctrl+L"; onActivated: Nav.lyrics = !Nav.lyrics }
+    Shortcut { sequences: Nav.keys("play"); onActivated: Player.toggle() } // a text field keeps its spaces (it takes them first)
+    Shortcut { sequences: Nav.keys("next"); onActivated: Player.next() }
+    Shortcut { sequences: Nav.keys("previous"); onActivated: Player.previous() }
+    Shortcut { sequences: Nav.keys("nowPlaying"); onActivated: Nav.lyrics = !Nav.lyrics }
+    Shortcut { sequences: Nav.keys("queue"); onActivated: Nav.queue = !Nav.queue }
     Shortcut { sequence: "Escape"; onActivated: Nav.lyrics ? Nav.lyrics = false : (Nav.queue ? Nav.queue = false : win.back()) }
-    Shortcut { sequences: [StandardKey.Back]; onActivated: win.back() }
-    Shortcut { sequence: "F9"; onActivated: Nav.layout.folded = !Nav.layout.folded }
-    Shortcut { sequences: [StandardKey.Find]; onActivated: Nav.openSearch() }
-    Shortcut { sequences: [StandardKey.Forward]; onActivated: if (win.ahead.length) win.forward() }
+    Shortcut { sequences: Nav.keys("back"); onActivated: win.back() }
+    Shortcut { sequences: Nav.keys("sidebar"); onActivated: Nav.layout.folded = !Nav.layout.folded }
+    Shortcut { sequences: Nav.keys("search"); onActivated: Nav.openSearch() }
+    Shortcut { sequences: Nav.keys("forward"); onActivated: if (win.ahead.length) win.forward() }
 
     // Room for a phone's notch (the Jolla Phone's camera) at the top when upright; on its
     // side the system keeps the notch's band itself.
@@ -215,6 +220,7 @@ ApplicationWindow {
             anchors.bottom: tabs.top
             pages: win.pages
             current: win.settingsOpen ? "settings" : win.section
+            searching: stack.currentItem !== null && stack.currentItem.objectName === "search"
             onSelected: function (key) { win.go(key); }
             z: 2
         }
@@ -278,7 +284,6 @@ ApplicationWindow {
             NumberAnimation { id: springBack; target: stack.currentItem; property: "x"; to: 0; duration: 220; easing.type: Easing.OutCubic }
         }
 
-        // Docked at the right (a phone: over the page).
         QueuePanel {
             id: queue
             objectName: "queueDock"
@@ -313,7 +318,6 @@ ApplicationWindow {
             z: 6
         }
 
-        // A phone's tabs, the sidebar's pages along the bottom.
         Rectangle {
             id: tabs
             objectName: "tabs"

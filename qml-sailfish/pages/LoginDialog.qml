@@ -2,8 +2,7 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// The Navidrome server: its address, the user and the password (only a token is kept).
-// Accept connects; a failure shows on Settings' Server row (the dialog is gone by then).
+// A failure shows on Settings' Server row: the dialog is gone by then.
 Dialog {
     id: dialog
 

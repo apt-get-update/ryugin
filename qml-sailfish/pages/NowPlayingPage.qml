@@ -3,11 +3,7 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// The song playing, as Jolla's Media player shows one: the cover edge to edge at the top,
-// its synced lyrics or the next songs under it, and the song with its controls docked at
-// the bottom (PlayerPanel: swipe them up for shuffle, repeat and the heart). Swipe left for the queue
-// (its own page, attached, as SubMusic has its playlist); tap the lyrics, or pull down, for
-// them whole; pull down for the album too. In landscape the cover takes the left side.
+// As Jolla's Media player shows a song; the queue attached, as SubMusic has its playlist.
 Page {
     id: page
 
@@ -31,7 +27,15 @@ Page {
         anchors.fill: parent
         contentHeight: height
 
+        ShareLink { id: shareLink }
+
         Pulley {
+            MenuItem {
+                visible: R.Api.canShare && page.track !== null
+                //% "Share"
+                text: qsTrId("ryugin-me-share")
+                onClicked: shareLink.share(page.track.id, page.track.title)
+            }
             MenuItem {
                 visible: page.track !== null && page.track.albumId !== ""
                 //% "Go to album"
@@ -76,7 +80,6 @@ Page {
             readonly property bool upNext: !hasLyrics || R.Nav.layout.upNext
             readonly property int rows: Math.max(0, Math.min(4, Math.floor((height - tabs.height - 2 * Theme.paddingLarge) / Theme.itemSizeMedium)))
             readonly property bool wraps: R.Player.repeat === "all" && !R.Player.settings.shuffle
-            // The next songs' places in the queue.
             readonly property var next: {
                 var out = []
                 var n = R.Player.queue.length
@@ -178,7 +181,6 @@ Page {
                 onClicked: R.Nav.open("LyricsPage")
             }
 
-            // The next songs (a tap plays one, as on the queue).
             Column {
                 y: tabs.y + tabs.height + Theme.paddingMedium
                 width: area.width

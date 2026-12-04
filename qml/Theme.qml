@@ -60,7 +60,6 @@ QtObject {
     function mix(a, b, t) { return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t); }
     function pick(system, cover) { return mix(system, cover, k); }
     function alpha(col, a) { return Qt.rgba(col.r, col.g, col.b, a); }
-    // A list row's ground: lit when chosen (or playing), faint under the mouse.
     function lit(on, hover) { return alpha(text, on ? 0.11 : hover ? 0.05 : 0); }
     // See-through like the desktop's other apps (Kvantum's reduce_window_opacity=30), so
     // the compositor's blur shows behind the window, in both modes; panels and cards lie
@@ -86,11 +85,9 @@ QtObject {
     readonly property int radius: 4 // as the desktop's (Breeze, Kvantum)
     readonly property int radiusXl: 6
 
-    // A size in bytes: "640 MB", "1.2 GB".
     function size(bytes) {
         return bytes < 1 << 30 ? /*% "%1 MB" */ qsTrId("ryugin-la-mb").arg(Math.round(bytes / (1 << 20))) : /*% "%1 GB" */ qsTrId("ryugin-la-gb").arg((bytes / (1 << 30)).toFixed(1));
     }
-    // 245 -> "4:05"
     function time(seconds) {
         const t = Math.max(0, Math.floor(seconds));
         const hh = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), r = t % 60;

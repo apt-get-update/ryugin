@@ -1,7 +1,5 @@
 import QtQuick
 
-// Click the cover to open the album; ▶ (always shown on a phone) plays: the whole album, or
-// with a song (recently played) the songs from it. A double-click on an album plays it too.
 Item {
     id: card
     property var album
@@ -37,7 +35,7 @@ Item {
         // fades in: the cover already moves.
         Rectangle {
             id: playButton
-            readonly property bool shown: card.item !== null && (Nav.phone || area.containsMouse || play.containsMouse) // no hover on a phone
+            readonly property bool shown: card.item !== null && (Nav.phone || area.containsMouse || play.containsMouse)
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 10

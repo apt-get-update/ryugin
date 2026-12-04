@@ -263,6 +263,16 @@ func main() {
 			default:
 				ok(w, map[string]any{"lyrics": map[string]any{}})
 			}
+		case "getUser": // sharing on, as Navidrome's EnableSharing
+			ok(w, map[string]any{"user": map[string]any{"username": q.Get("username"), "shareRole": true}})
+		case "getShares": // album b shared already, one song of album c; an old link to album a ended
+			ok(w, map[string]any{"shares": map[string]any{"share": []any{
+				map[string]any{"id": "s0", "url": "http://127.0.0.1:4533/share/s0", "expires": "2001-01-01T00:00:00Z", "entry": []any{map[string]any{"id": "t1", "albumId": "a"}}},
+				map[string]any{"id": "s2", "url": "http://127.0.0.1:4533/share/s2", "entry": []any{map[string]any{"id": "t5", "albumId": "b"}, map[string]any{"id": "t6", "albumId": "b"}}},
+				map[string]any{"id": "s3", "url": "http://127.0.0.1:4533/share/s3", "entry": []any{map[string]any{"id": "t7", "albumId": "c"}}},
+			}}})
+		case "createShare":
+			ok(w, map[string]any{"shares": map[string]any{"share": []any{map[string]any{"id": "s1", "url": "http://127.0.0.1:4533/share/s1"}}}})
 		case "fail":
 			json.NewEncoder(w).Encode(map[string]any{"subsonic-response": map[string]any{"status": "failed", "error": map[string]any{"code": 40, "message": "Wrong username or password"}}})
 		default: // ping, scrobble, star, unstar...

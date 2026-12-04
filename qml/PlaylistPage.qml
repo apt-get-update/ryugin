@@ -7,6 +7,8 @@ Page {
     property var tracks: []
     property bool confirming: false // Delete asked: it asks again, in place
     title: name
+    searchable: true
+    searchHint: qsTrId("ryugin-he-songs")
     Component.onCompleted: Api.getPlaylist(playlistId, function (l) { if (!page) return; page.tracks = l; })
     Row {
         spacing: 10
@@ -20,7 +22,7 @@ Page {
             text: /*% "Delete" */ qsTrId("ryugin-me-delete")
             onClicked: Api.deletePlaylist(page.playlistId, function (err) { if (!err) Nav.back(); })
         }
-        TextButton { visible: page.confirming; text: /*% "Cancel" */ qsTrId("ryugin-la-cancel"); onClicked: page.confirming = false }
+        TextButton { visible: page.confirming; icon: "x"; text: /*% "Cancel" */ qsTrId("ryugin-la-cancel"); onClicked: page.confirming = false }
     }
-    TrackList { width: parent.width; view: page; tracks: page.tracks }
+    TrackList { width: parent.width; view: page; tracks: page.tracks.filter(function (t) { return Nav.matches(t.title + " " + t.artist + " " + t.album, page.filter); }) }
 }

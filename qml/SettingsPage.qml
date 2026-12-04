@@ -2,13 +2,11 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as C
 
-// Settings as a KDE dialog: its pages at the left (one shown at a time), a form at the
-// right (names right-aligned before their controls), Close at the bottom. Connect to Navidrome (the password becomes
-// a salted token; it is not stored), then the options. A phone: one column, in a popup.
+// Settings as a KDE dialog. A phone: one column, in a popup.
 Item {
     id: page
     property string scanError: "" // a scan refused (not an admin)
-    property string section: "navidrome" // the page shown (a phone: all, one column)
+    property string section: "navidrome"
     implicitWidth: Nav.phone ? Math.min(480, (Window.width || 504) - 24) : 760
     implicitHeight: Nav.phone ? Math.min(form.implicitHeight + 2 * pad + buttons.height, (Window.height || 900) - 24) : 560
     readonly property int pad: Nav.phone ? 18 : 26
@@ -16,14 +14,12 @@ Item {
     readonly property int fieldWidth: form.width - (labelWidth ? labelWidth + 14 : 0)
     // Close (Main.qml closes the dialog or the popup): a phone has no Escape.
     signal closeRequested()
-    // The bytes the cache holds: { songs, covers }; null until Go answers.
     property var used: null
     function showUsed(sizes) { page.used = sizes; }
     function usedText(kind) { return page.used ? /*% "%1 used" */ qsTrId("ryugin-la-used").arg(Theme.size(page.used[kind])) : ""; }
     onVisibleChanged: if (visible) Api.cache({}, showUsed)
     Component.onCompleted: Api.cache({}, showUsed)
 
-    // A group's name, small and gold.
     component Heading: Text {
         topPadding: 12
         bottomPadding: 2
@@ -33,15 +29,12 @@ Item {
         font.letterSpacing: 1.2
         font.capitalization: Font.AllUppercase
     }
-    // One page of the form (a phone: all of them, one under the other).
     component Group: Column {
         property string key
         width: parent ? parent.width : 0
         spacing: 10
         visible: Nav.phone || page.section === key
     }
-    // One row of the form: its name right-aligned at the left, its control(s) at the right,
-    // what it does under them.
     component Option: Item {
         id: o
         property string title
@@ -80,7 +73,6 @@ Item {
         }
     }
 
-    // A phone's popup: a card behind it.
     Rectangle {
         visible: Nav.phone
         anchors.fill: parent
@@ -89,7 +81,6 @@ Item {
         border.color: Theme.border
     }
 
-    // The pages, at the left; the one shown is lit.
     Rectangle {
         id: pagesList
         visible: !Nav.phone
@@ -107,6 +98,7 @@ Item {
                     { label: "Navidrome", icon: "server", key: "navidrome" },
                     { label: /*% "Look" */ qsTrId("ryugin-he-look"), icon: "sparkles", key: "look" },
                     { label: /*% "Cache" */ qsTrId("ryugin-he-cache"), icon: "history", key: "cache" },
+                    { label: /*% "Shortcuts" */ qsTrId("ryugin-he-shortcuts"), icon: "keyboard", key: "shortcuts" },
                     { label: /*% "About" */ qsTrId("ryugin-he-about"), icon: "info", key: "about" }
                 ]
                 delegate: Rectangle {
@@ -162,6 +154,7 @@ Item {
                 Option {
                     TextButton {
                         id: connect
+                        icon: "plug"
                         text: /*% "Connect" */ qsTrId("ryugin-bt-connect")
                         onClicked: Api.login(url.text, user.text, pass.text, function (err) {
                             if (!err) { pass.text = ""; Nav.home(); }
@@ -177,6 +170,20 @@ Item {
                     }
                 }
 
+                Option {
+                    visible: Api.configured
+                    title: /*% "Share links" */ qsTrId("ryugin-la-share_links")
+                    desc: Api.serverShares
+                          ? /*% "A Share button on the song playing and on albums: a direct link for your friends" */ qsTrId("ryugin-de-share_links")
+                          : /*% "Off in Navidrome: its admin sets EnableSharing = true (ND_ENABLESHARING=true) and restarts it" */ qsTrId("ryugin-de-share_links_server")
+                    Toggle {
+                        objectName: "shareToggle"
+                        enabled: Api.serverShares // off, and kept off, while the server does not share
+                        opacity: enabled ? 1 : 0.4
+                        checked: Api.settings.share && Api.serverShares
+                        onToggled: function (on) { Api.settings.share = on; }
+                    }
+                }
                 Option {
                     objectName: "scan"
                     visible: Api.configured
@@ -288,6 +295,52 @@ Item {
                 }
             }
             Group {
+                key: "shortcuts"
+                visible: !Nav.phone && page.section === key // a phone has no keyboard
+                Heading { text: qsTrId("ryugin-he-shortcuts") }
+                Repeater {
+                    model: Nav.actions
+                    // An action and its keys: click, then press the new ones (Escape: as they were).
+                    delegate: Option {
+                        id: act
+                        required property var modelData
+                        title: modelData.label
+                        TextButton {
+                            objectName: "keys-" + act.modelData.key
+                            icon: "keyboard"
+                            text: catcher.listening ? /*% "Press the keys…" */ qsTrId("ryugin-la-press_the_keys")
+                                                    : Nav.keyMap[act.modelData.key] || /*% "None" */ qsTrId("ryugin-la-none")
+                            onClicked: { catcher.listening = true; catcher.forceActiveFocus(); }
+                        }
+                        // Takes the keys while it listens (the button keeps none: it would lose
+                        // them to its own control); no shortcut runs meanwhile.
+                        Item {
+                            id: catcher
+                            property bool listening: false
+                            onActiveFocusChanged: if (!activeFocus) listening = false
+                            Keys.onShortcutOverride: function (e) { e.accepted = catcher.listening; }
+                            Keys.onPressed: function (e) {
+                                if (!listening)
+                                    return;
+                                e.accepted = true;
+                                if (e.key === Qt.Key_Escape) {
+                                    listening = false;
+                                    return;
+                                }
+                                const seq = Nav.keyName(e);
+                                if (seq === "")
+                                    return; // a modifier alone: wait for the key
+                                Nav.setKeys(act.modelData.key, seq);
+                                listening = false;
+                            }
+                        }
+                    }
+                }
+                Option {
+                    TextButton { objectName: "resetKeys"; icon: "refresh-cw"; text: /*% "Reset" */ qsTrId("ryugin-la-reset"); onClicked: Nav.resetKeys() }
+                }
+            }
+            Group {
                 key: "about"
                 topPadding: 16
                 // About, as KDE apps show it: the dragon, the name, what it is, whose work it builds on.
@@ -316,7 +369,6 @@ Item {
         }
     }
 
-    // Close, at the bottom right, as a KDE dialog's buttons.
     Item {
         id: buttons
         anchors.left: pagesList.right
@@ -330,6 +382,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
+            icon: "x"
             text: /*% "Close" */ qsTrId("ryugin-la-close")
             onClicked: page.closeRequested()
         }

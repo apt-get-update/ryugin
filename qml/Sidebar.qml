@@ -2,13 +2,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-// Search (Ctrl+F), one-tap plays (tool buttons), a line, then the pages as KDE apps list their
-// places (icons with names and counts). Drag its edge to resize it; it folds to an icon rail (F9, its fold button,
-// dragged narrow, or a narrow window), names then on hover.
+// The pages as KDE apps list their places. Folded to an icon rail, names show on hover.
 Rectangle {
     id: side
     property var pages: []
     property string current: ""
+    property bool searching: false
     signal selected(string key)
     readonly property bool wide: !Nav.layout.folded && !Nav.phone && (Window.width || 1280) >= 900
     property var counts: ({}) // page key -> its count, as Navidrome answers
@@ -33,7 +32,6 @@ Rectangle {
     Behavior on width { enabled: !edge.pressed; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.border }
 
-    // One place: an icon, its name (wide) or a tooltip (rail), a count.
     component Entry: Rectangle {
         id: e
         property string icon
@@ -91,34 +89,9 @@ Rectangle {
         font.capitalization: Font.AllUppercase
     }
 
-    Field {
-        id: search
-        objectName: "sideSearch"
-        visible: side.wide
-        x: 10
-        y: 8
-        width: side.width - 20
-        height: visible ? implicitHeight : 0
-        icon: "search"
-        placeholderText: /*% "Search" */ qsTrId("ryugin-he-search")
-        onTextEdited: Nav.search(text.trim()) // empty: back to the page before
-        onAccepted: if (text.trim() !== "") Nav.search(text.trim())
-        Connections { target: Nav; function onFocusSearch() { if (search.visible) search.forceActiveFocus(); } }
-        // Escape leaves the field (before the window's Escape, which goes back), and folds the
-        // sidebar again if the search opened it.
-        Keys.onShortcutOverride: function (e) { e.accepted = e.key === Qt.Key_Escape; }
-        Keys.onEscapePressed: {
-            const fold = Nav.refold;
-            focus = false;
-            if (fold)
-                Nav.layout.folded = true;
-        }
-        onActiveFocusChanged: if (!activeFocus) Nav.refold = false // left otherwise: it stays open
-    }
-
     Flickable {
-        anchors.top: search.bottom
-        anchors.topMargin: 4
+        anchors.top: parent.top
+        anchors.topMargin: 8
         anchors.bottom: footer.top
         width: parent.width
         clip: true
@@ -128,31 +101,7 @@ Rectangle {
             id: places
             width: parent.width
             spacing: 2
-            Entry { visible: !side.wide; icon: "search"; label: /*% "Search (Ctrl+F)" */ qsTrId("ryugin-la-search_ctrl_f"); onClicked: Nav.openSearch() }
-            // What plays at once: tool buttons, apart from the places below (which open a page),
-            // a plain toolbar. It ends with its last button (open), or spans the rail (folded).
-            // Not on Home, which shows them large.
-            Item {
-                visible: side.current !== "home"
-                x: 6
-                width: side.wide ? actions.width : side.width - 12
-                height: actions.height + 6
-                Grid {
-                    id: actions
-                    // Its icons on the places' icons' line: 16 px, centred at 22 px (open) or
-                    // in the middle (folded), as theirs.
-                    x: side.wide ? 0 : (parent.width - width) / 2
-                    y: 3
-                    columns: side.wide ? 4 : 1
-                    spacing: 2
-                    IconButton { objectName: "lucky"; icon: "dices"; iconSize: 16; tip: /*% "Roll the dice" */ qsTrId("ryugin-la-roll_the_dice"); onClicked: Player.lucky() }
-                    IconButton { objectName: "radio"; icon: "radio"; iconSize: 16; tip: /*% "Library radio" */ qsTrId("ryugin-la-library_radio"); onClicked: Player.radio() }
-                    IconButton { objectName: "playFavorites"; icon: "heartbeat"; iconSize: 16; tip: /*% "Play favorites, mixed" */ qsTrId("ryugin-la-play_favorites_mixed"); onClicked: Player.favorites() }
-                    IconButton { objectName: "karaoke"; icon: "mic-vocal"; iconSize: 16; tip: /*% "Karaoke: songs with synced lyrics" */ qsTrId("ryugin-la-karaoke_tip"); onClicked: Player.sing(true) }
-                }
-            }
-            // A line between what plays and the places (folded too, where no title says it).
-            Rectangle { x: 10; width: side.width - 20; height: 1; color: Theme.border }
+            Entry { objectName: "sideSearch"; icon: "search"; label: /*% "Search" */ qsTrId("ryugin-he-search"); active: side.searching; onClicked: Nav.openSearch() }
             Section { text: /*% "Library" */ qsTrId("ryugin-la-library") }
             Repeater {
                 model: side.pages.filter(function (p) { return !p.bottom; })

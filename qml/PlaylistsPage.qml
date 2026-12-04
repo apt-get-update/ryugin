@@ -4,6 +4,7 @@ import QtQuick
 Page {
     id: page
     title: /*% "Playlists" */ qsTrId("ryugin-he-playlists")
+    searchable: true
     property var playlists: []
     function load() { Api.playlists(function (l) { if (!page) return; page.playlists = l; }); }
     Component.onCompleted: load()
@@ -12,7 +13,7 @@ Page {
         width: parent.width
         spacing: 22
         Repeater {
-            model: page.playlists
+            model: page.playlists.filter(function (p) { return Nav.matches(p.name, page.filter); })
             delegate: Column {
                 id: playlist
                 required property var modelData

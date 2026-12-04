@@ -1,7 +1,6 @@
 import QtQuick
 
-// A phone's top bar: back and forward, search. A desktop has none: search and the one-tap
-// plays live in the sidebar, a page opened from another has its own back arrow.
+// A phone's top bar; a desktop has none.
 Item {
     id: header
     property bool canBack: false
@@ -31,6 +30,5 @@ Item {
         placeholderText: /*% "Search" */ qsTrId("ryugin-he-search")
         onTextEdited: Nav.search(text.trim()) // empty: back to the page before
         onAccepted: if (text.trim() !== "") Nav.search(text.trim())
-        Connections { target: Nav; function onFocusSearch() { if (header.visible) search.forceActiveFocus(); } }
     }
 }

@@ -3,8 +3,6 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// Every album, by name, as a grid of covers; pull down to search them (name or artist), as
-// Artists.
 Page {
     id: page
 

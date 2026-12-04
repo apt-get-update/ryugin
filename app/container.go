@@ -25,11 +25,9 @@ import (
 
 const containerIface = "org.container" // the plugin's names (maliit-framework, sailfishos-flatpak fork)
 
-// keyboard is the link served, nil while there is none (fromQML gives it the app's turn).
 var keyboard *container
 
-// container is the served state: the content's angle as Maliit counts it (0, 90, 180, 270)
-// and whether the app is in front; every connected plugin hears its changes.
+// Angle as Maliit counts it: 0, 90, 180, 270.
 type container struct {
 	mu     sync.Mutex
 	angle  int32
@@ -37,13 +35,11 @@ type container struct {
 	peers  []peer
 }
 
-// peer is one connected plugin.
 type peer struct {
 	conn  *dbus.Conn
 	props *prop.Properties
 }
 
-// serveContainer listens on a socket in dir and returns its D-Bus address.
 func serveContainer(dir string) (*container, string, error) {
 	path := filepath.Join(dir, "ryugin-keyboard") // one copy runs: the last run's file goes
 	_ = os.Remove(path)
@@ -95,7 +91,7 @@ func (c *container) serve(nc net.Conn) {
 	c.peers = append(c.peers, peer{conn, p})
 }
 
-// keyboardRect is the plugin's report of the keyboard's area: Silica lays out by Qt's own.
+// Ignored: Silica lays out by Qt's own.
 func keyboardRect(active bool, x, y, w, h int32) *dbus.Error { return nil }
 
 // set changes the state and signals it, as the plugin listens for (not PropertiesChanged).
@@ -149,7 +145,7 @@ func acceptAuth(nc net.Conn) ([]byte, error) {
 	}
 }
 
-// authReply is the answer to one line of the handshake, "" for BEGIN.
+// "" for BEGIN.
 func authReply(line string) string {
 	switch cmd := strings.Fields(line); {
 	case len(cmd) == 1 && cmd[0] == "AUTH": // which mechanisms?

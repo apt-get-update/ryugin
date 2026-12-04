@@ -3,7 +3,6 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// One artist's albums, as a grid of covers; pull down to play them all.
 Page {
     id: page
 

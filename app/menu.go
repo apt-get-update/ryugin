@@ -7,7 +7,7 @@ package main
 
 import qt "github.com/mappu/miqt/qt6"
 
-// item is a menu entry: its text and the command it sends to QML; no text is a separator.
+// No text: a separator.
 type item struct {
 	text string
 	cmd  map[string]any
@@ -21,7 +21,7 @@ func cmd(name string, args ...any) map[string]any {
 	return c
 }
 
-// fill adds items to a menu; each one sends a copy of its command (send adds to it).
+// Each sends a copy of its command: send adds to it.
 func fill(menu *qt.QMenu, send func(map[string]any), items ...item) {
 	for _, it := range items {
 		if it.text == "" {
@@ -73,6 +73,5 @@ func newMenuBar(send func(map[string]any)) *qt.QMenuBar {
 	return bar
 }
 
-// qtTrId is Qt's: the text for a translation id; make ts finds the calls and the English
-// in the //% comment above each.
+// make ts finds the calls, and the English in the //% comment above each.
 func qtTrId(id string) string { return qt.QCoreApplication_Translate("", id) } //nolint:revive,stylecheck // Qt's name, for lupdate

@@ -3,16 +3,15 @@ import QtQuick
 
 // Lucide icons (ISC license, https://lucide.dev), as SVG bodies; COLOR is filled in by Icon.qml.
 QtObject {
-    // The same icons in the desktop's icon theme (freedesktop names, symbolic: one colour,
-    // so a shape), used first when the theme has them; the others stay Lucide: the dice and
-    // the radio (a theme draws a gamepad and a radio button), shuffle and the three repeats
-    // (their states must read as one set).
+    // The theme's symbolic icons are used first. Lucide stays for: the dice and the radio (a
+    // theme draws a gamepad and a radio button), shuffle and the repeats (their states must
+    // read as one set), the server and the plug (themes draw them in colour, or badly).
     property string dir: "" // the theme's icons as PNGs, drawn by Go (Main.qml sets it)
-    property var have: ({}) // the theme names drawn
+    property var have: ({})
     readonly property var theme: ({
         "chevron-left": "go-previous-symbolic", "chevron-right": "go-next-symbolic", "chevron-down": "go-down-symbolic", "chevron-up": "go-up-symbolic",
         "disc-3": "media-optical-audio-symbolic", "house": "go-home-symbolic",
-        "mic": "audio-input-microphone-symbolic", "users": "system-users-symbolic",
+        "users": "system-users-symbolic",
         "play": "media-playback-start-symbolic", "play-fill": "media-playback-start-symbolic",
         "pause": "media-playback-pause-symbolic", "pause-fill": "media-playback-pause-symbolic",
         "skip-back": "media-skip-backward-symbolic", "skip-back-fill": "media-skip-backward-symbolic",
@@ -22,14 +21,14 @@ QtObject {
         "volume-2": "audio-volume-high", "volume-1": "audio-volume-medium-symbolic", "volume-x": "audio-volume-muted-symbolic",
         "x": "window-close-symbolic",
         "trash-2": "edit-delete-symbolic", "check": "object-select-symbolic", "refresh-cw": "view-refresh-symbolic",
-        "favorite": "emblem-favorite-symbolic", "server": "network-server-symbolic", "sparkles": "color-select-symbolic",
+        "favorite": "emblem-favorite-symbolic", "sparkles": "color-select-symbolic",
         "info": "help-about-symbolic", "list-ordered": "view-list-ordered-symbolic", "list-plus": "list-add-symbolic",
         "panel-left": "view-left-pane-symbolic", "locate": "find-location-symbolic",
-        "history": "document-open-recent-symbolic"
+        "history": "document-open-recent-symbolic",
+        "keyboard": "input-keyboard-symbolic"
     })
-    // Lucide's icon as a white SVG of px pixels (it states its size: Qt ignores sourceSize
-    // for a data: URL), or "" for an unknown name.
-    // color: drawn in it (Sailfish OS: Silica does not tint a picture), else white.
+    // The SVG states its size: Qt ignores sourceSize for a data: URL. color: Silica does not
+    // tint a picture.
     function url(name, px, color) {
         return draw(name, px, color, "0 0 24 24", 2);
     }
@@ -47,7 +46,7 @@ QtObject {
     readonly property var svg: ({
         "chevron-left": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m15 18l-6-6l6-6\"/>",
         "chevron-right": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m9 18l6-6l-6-6\"/>",
-        "dices": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"12\" height=\"12\" x=\"2\" y=\"10\" rx=\"2\" ry=\"2\"/><path d=\"m17.92 14l3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6M6 18h.01M10 14h.01M15 6h.01M18 9h.01\"/></g>",
+        "dices": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"9.5\" height=\"9.5\" x=\"1.5\" y=\"10\" rx=\"2\" ry=\"2\"/><path stroke-width=\"3\" d=\"M8.65 12.35h.01M3.85 17.15h.01\"/><g transform=\"translate(11 -5.5)\"><rect width=\"9.5\" height=\"9.5\" x=\"1.5\" y=\"10\" rx=\"2\" ry=\"2\"/><path stroke-width=\"3\" d=\"M8.65 12.35h.01M6.25 14.75h.01M3.85 17.15h.01\"/></g></g>",
         "disc-3": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M6 12c0-1.7.7-3.2 1.8-4.2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M18 12c0 1.7-.7 3.2-1.8 4.2\"/></g>",
         "eye": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></g>",
         "eye-off": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242\"/><path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20\"/></g>",
@@ -55,7 +54,6 @@ QtObject {
         "house": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/></g>",
         "library": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m16 6l4 14M12 6v14M8 8v12M4 4v16\"/>",
         "list-music": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M16 5H3m8 7H3m8 7H3m18-3V5\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/></g>",
-        "mic-vocal": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"m11 7.601l-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12\"/><path d=\"M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2s-2.775-3.369-1.5-4.5\"/><circle cx=\"16\" cy=\"7\" r=\"5\"/></g>",
         "music": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M9 18V5l12-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/></g>",
         "pause": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"5\" height=\"18\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"5\" height=\"18\" x=\"5\" y=\"3\" rx=\"1\"/></g>",
         "play": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>",
@@ -77,6 +75,8 @@ QtObject {
         "chevron-up": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m18 15l-6-6l-6 6\"/>",
         "grip-vertical": "<g fill=\"COLOR\"><circle cx=\"9\" cy=\"5\" r=\"1.5\"/><circle cx=\"9\" cy=\"12\" r=\"1.5\"/><circle cx=\"9\" cy=\"19\" r=\"1.5\"/><circle cx=\"15\" cy=\"5\" r=\"1.5\"/><circle cx=\"15\" cy=\"12\" r=\"1.5\"/><circle cx=\"15\" cy=\"19\" r=\"1.5\"/></g>",
         "x": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M18 6L6 18M6 6l12 12\"/>",
+        "keyboard": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10m-9-4h.01\"/><rect width=\"20\" height=\"16\" x=\"2\" y=\"4\" rx=\"2\"/></g>",
+        "plug": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M12 22v-5M9 8V2m6 6V2m3 6v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z\"/>",
         // SPlayer-Next's play-order: shuffle off.
         "play-order": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M2 6h16m0-4l4 4l-4 4M2 18h16m0-4l4 4l-4 4\"/>",
         "repeat": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"m17 2l4 4l-4 4\"/><path d=\"M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4l4-4\"/><path d=\"M21 13v1a4 4 0 0 1-4 4H3\"/></g>",
@@ -87,7 +87,6 @@ QtObject {
         "repeat-1": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"m17 2l4 4l-4 4\"/><path d=\"M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4l4-4\"/><path d=\"M21 13v1a4 4 0 0 1-4 4H3m8-8h1v4\"/></g>",
         "locate": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M2 12h3m14 0h3M12 2v3m0 14v3\"/><circle cx=\"12\" cy=\"12\" r=\"7\"/></g>",
         "trash-2": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M10 11v6m4-6v6m5-11v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>",
-        "mic": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M12 19v3m7-12v2a7 7 0 0 1-14 0v-2\"/><rect width=\"6\" height=\"13\" x=\"9\" y=\"2\" rx=\"3\"/></g>",
         "volume-1": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6\"/>",
         "check": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M20 6L9 17l-5-5\"/>",
         "info": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4m0-4h.01\"/></g>",
@@ -95,6 +94,24 @@ QtObject {
         "list-plus": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M11 12H3m13-6H3m13 12H3m15-9v6m3-3h-6\"/>",
         // Lucide's zap with two small hearts, clear of the bolt (a coup de foudre, not a broken
         // heart); scaled parts have wider strokes, to draw as thick as the others.
+        // Parts of dices, radio and heartbeat, and the singer's note, moved apart on Home (HomePage's Glyph).
+        "die-1": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"9.5\" height=\"9.5\" x=\"1.5\" y=\"10\" rx=\"2\" ry=\"2\"/><path stroke-width=\"3\" d=\"M6.25 14.75h.01\"/></g>",
+        "die-2": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"9.5\" height=\"9.5\" x=\"1.5\" y=\"10\" rx=\"2\" ry=\"2\"/><path stroke-width=\"3\" d=\"M8.65 12.35h.01M3.85 17.15h.01\"/></g>",
+        "die-3": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"9.5\" height=\"9.5\" x=\"1.5\" y=\"10\" rx=\"2\" ry=\"2\"/><path stroke-width=\"3\" d=\"M8.65 12.35h.01M6.25 14.75h.01M3.85 17.15h.01\"/></g>",
+        "die-4": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"9.5\" height=\"9.5\" x=\"1.5\" y=\"10\" rx=\"2\" ry=\"2\"/><path stroke-width=\"3\" d=\"M3.85 12.35h.01M8.65 12.35h.01M3.85 17.15h.01M8.65 17.15h.01\"/></g>",
+        "die-5": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"9.5\" height=\"9.5\" x=\"1.5\" y=\"10\" rx=\"2\" ry=\"2\"/><path stroke-width=\"3\" d=\"M3.85 12.35h.01M8.65 12.35h.01M6.25 14.75h.01M3.85 17.15h.01M8.65 17.15h.01\"/></g>",
+        "die-6": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"9.5\" height=\"9.5\" x=\"1.5\" y=\"10\" rx=\"2\" ry=\"2\"/><path stroke-width=\"3\" d=\"M3.85 12.35h.01M8.65 12.35h.01M3.85 14.75h.01M8.65 14.75h.01M3.85 17.15h.01M8.65 17.15h.01\"/></g>",
+        "karaoke-mic": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" transform=\"translate(-2 0)\"><path d=\"M12 19v3m-4 0h8m3-12v2a7 7 0 0 1-14 0v-2\"/><rect width=\"6\" height=\"13\" x=\"9\" y=\"2\" rx=\"3\"/></g>",
+        "karaoke": "<g><g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" transform=\"translate(-2 0)\"><path d=\"M12 19v3m-4 0h8m3-12v2a7 7 0 0 1-14 0v-2\"/><rect width=\"6\" height=\"13\" x=\"9\" y=\"2\" rx=\"3\"/></g><g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"19.6\" cy=\"8.2\" r=\"1.5\"/><path d=\"M21.1 8.2V2.7q1.9.4 1.9 2.3\"/></g></g>",
+        "user": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></g>",
+        "share-2": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"18\" cy=\"5\" r=\"3\"/><circle cx=\"6\" cy=\"12\" r=\"3\"/><circle cx=\"18\" cy=\"19\" r=\"3\"/><path d=\"m8.59 13.51l6.83 3.98m-.01-10.98l-6.82 3.98\"/></g>",
+        "note": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"19.6\" cy=\"8.2\" r=\"1.5\"/><path d=\"M21.1 8.2V2.7q1.9.4 1.9 2.3\"/></g>",
+        "radio-dot": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"2\"/></g>",
+        "radio-in": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M16.247 7.761a6 6 0 0 1 0 8.478M7.753 16.239a6 6 0 0 1 0-8.478\"/></g>",
+        "radio-out": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M19.075 4.933a10 10 0 0 1 0 14.134M4.925 19.067a10 10 0 0 1 0-14.134\"/></g>",
+        "bolt": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(1.6 2.4) scale(.8)\" stroke-width=\"2.5\" d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\"/>",
+        "heart-top": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(16.8 1) scale(1.1)\" stroke-width=\"1.82\" d=\"M3 5.5S0 3.7 0 1.75A1.6 1.6 0 0 1 3 1A1.6 1.6 0 0 1 6 1.75C6 3.7 3 5.5 3 5.5z\"/>",
+        "heart-bottom": "<path fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(.8 16.5) scale(1.1)\" stroke-width=\"1.82\" d=\"M3 5.5S0 3.7 0 1.75A1.6 1.6 0 0 1 3 1A1.6 1.6 0 0 1 6 1.75C6 3.7 3 5.5 3 5.5z\"/>",
         "heartbeat": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path transform=\"translate(1.6 2.4) scale(.8)\" stroke-width=\"2.5\" d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\"/><path transform=\"translate(16.8 1) scale(1.1)\" stroke-width=\"1.82\" d=\"M3 5.5S0 3.7 0 1.75A1.6 1.6 0 0 1 3 1A1.6 1.6 0 0 1 6 1.75C6 3.7 3 5.5 3 5.5z\"/><path transform=\"translate(.8 16.5) scale(1.1)\" stroke-width=\"1.82\" d=\"M3 5.5S0 3.7 0 1.75A1.6 1.6 0 0 1 3 1A1.6 1.6 0 0 1 6 1.75C6 3.7 3 5.5 3 5.5z\"/></g>",
         "heart-fill": "<path fill=\"COLOR\" d=\"M11.288 20.2q-.363-.125-.638-.4l-1.725-1.575q-2.65-2.425-4.787-4.812T2 8.15Q2 5.8 3.575 4.225T7.5 2.65q1.325 0 2.5.562t2 1.538q.825-.975 2-1.537t2.5-.563q2.35 0 3.925 1.575T22 8.15q0 2.875-2.125 5.275T15.05 18.25l-1.7 1.55q-.275.275-.637.4t-.713.125t-.712-.125\"/>",
         "layout-template": "<g fill=\"none\" stroke=\"COLOR\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"18\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"9\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/><rect width=\"5\" height=\"7\" x=\"16\" y=\"14\" rx=\"1\"/></g>",

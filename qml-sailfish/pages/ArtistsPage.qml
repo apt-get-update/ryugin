@@ -4,9 +4,7 @@ import Sailfish.Silica.private 1.0 as Private
 import "../../qml" as R
 import "../components"
 
-// Every artist, by name, in sections by initial, as Sailfish's Media app lists them: the
-// pulley's Search opens a field that filters the list, the scrollbar shows the letter it
-// is at, a scroll closes the keyboard.
+// As Sailfish's Media app lists them.
 Page {
     id: page
 

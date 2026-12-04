@@ -2,8 +2,7 @@ pragma Singleton
 import QtQuick
 import QtCore
 
-// Navidrome through the Subsonic API (JSON). Only the token and salt are stored, never
-// the password.
+// Only the token and salt are stored, never the password.
 QtObject {
     id: api
 
@@ -14,17 +13,18 @@ QtObject {
         property string user: ""
         property string token: ""
         property string salt: ""
+        property bool share: true // share links, if the server allows them too
     }
     readonly property Prefs settings: Prefs {}
-    // What Navidrome last said, shown at once next time (and offline): allAlbums' list.
+    // allAlbums' last list, shown at once next time (and offline).
     component Known: Settings {
         category: "library"
         property string albums: "" // JSON; "" not known yet
+        property string nextPick: "" // JSON: Rediscover's next album, picked ahead
     }
     readonly property Known known: Known {}
-    // The albums hidden, by id: rated 1 star on Navidrome (so the phone and the desktop
-    // agree), as allAlbums' list knows them. Their songs are left out of every list but
-    // their album's and the playlists.
+    // Rated 1 star on Navidrome, so the phone and the desktop agree. Their songs are left
+    // out of every list but their album's and the playlists.
     readonly property var hidden: {
         const h = {};
         try {
@@ -40,8 +40,7 @@ QtObject {
     function heard(tracks) {
         return tracks.filter(function (t) { return !hidden[t.albumId]; });
     }
-    // Hide an album (on: 1 star), or show it again (no stars); the pages load again. Not
-    // heard by Navidrome (offline): as it was, or the other device would not agree.
+    // Not heard by Navidrome (offline): left as it was, or the other device would not agree.
     function hide(a, on) {
         rate(a, on ? 1 : 0);
         get("setRating", { id: a.id, rating: on ? 1 : 0 }, function (e) {
@@ -59,6 +58,34 @@ QtObject {
     readonly property bool configured: settings.url !== "" && settings.user !== "" && settings.token !== ""
     property bool online: false
     property string error: ""
+    // Navidrome's sharing (its EnableSharing): asked each time the server answers again.
+    property bool serverShares: false
+    readonly property bool canShare: settings.share && serverShares
+    onOnlineChanged: if (online) askShares()
+    function askShares() {
+        get("getUser", { username: settings.user }, function (e, r) { api.serverShares = !!(r && r.user && r.user.shareRole); });
+    }
+    // A public link to a song or an album, for friends without an account; it ends as Navidrome
+    // says (DefaultShareExpiration, a year). The same item keeps its link while it lasts: one
+    // link to revoke, not one per tap. An album gives its number of songs: Navidrome does not
+    // say what a link is for, and a link to one of its songs is not the album's. "" when refused.
+    function share(id, cb, songs) {
+        get("getShares", {}, function (e, r) {
+            const now = Date.now();
+            const same = ((r && r.shares && r.shares.share) || []).find(function (s) {
+                const l = s.entry || [];
+                return (!s.expires || Date.parse(s.expires) > now) && l.length > 0
+                    && (songs ? l.length === songs && l.every(function (t) { return t.albumId === id; })
+                              : l.length === 1 && l[0].id === id);
+            });
+            if (same)
+                return cb(same.url);
+            get("createShare", { id: id }, function (e, r) {
+                const l = r && r.shares && r.shares.share;
+                cb(l && l.length ? l[0].url : "");
+            });
+        });
+    }
 
     function login(url, user, password, cb) {
         let salt = "";
@@ -69,7 +96,12 @@ QtObject {
         settings.salt = salt;
         settings.token = Qt.md5(password + salt);
         known.albums = ""; // maybe another server
-        get("ping", {}, cb);
+        known.nextPick = "";
+        get("ping", {}, function (e, r) {
+            if (!e)
+                askShares(); // maybe another server
+            cb(e, r);
+        });
     }
 
     function url(method, params) {
@@ -111,10 +143,29 @@ QtObject {
         // size 0: the original picture.
         return id ? relay(url("getCoverArt", { id: id, size: size === 0 ? undefined : size || 300 })) : "";
     }
-    // AlbumCard's cover size: the covers fetched ahead (prefetchCovers) are this one.
+    // The covers fetched ahead are this size.
     readonly property int albumCover: 360
-    // Every album's cover, fetched ahead into the cache by Go (one at a time, only the
-    // missing ones): grids and shelves show at once, also offline.
+    // Grids and shelves show at once, also offline.
+    // Rediscover's album, at random: the one picked ahead last time, at once (no wait, also
+    // offline; its cover is on disk), then the next one picked ahead for the next time.
+    // Hidden meanwhile: skipped.
+    function randomAlbum(cb) {
+        let ahead = null;
+        try {
+            ahead = JSON.parse(known.nextPick || "null");
+        } catch (e) {}
+        if (ahead && (ahead.rating === 1 || hidden[ahead.id]))
+            ahead = null;
+        if (ahead)
+            cb(ahead);
+        albumList("random", 2, 0, function (l) {
+            l = l.filter(function (a) { return !ahead || a.id !== ahead.id; });
+            if (!ahead)
+                cb(l.shift() || null);
+            if (l.length)
+                known.nextPick = JSON.stringify(l[0]);
+        });
+    }
     function prefetchCovers() {
         if (streamProxy === "")
             return;
@@ -127,15 +178,11 @@ QtObject {
             xhr.send(urls.join("\n"));
         });
     }
-    // Go's relay (stream.go, set by Main.qml): the cache of songs and covers, and plain http
-    // for Sailfish OS. relay(u): u through it, when it runs.
     function relay(u) {
         return streamProxy !== "" ? streamProxy + encodeURIComponent(u) : u;
     }
     property string streamProxy: ""
-    // The cache (Go, stream.go), when Go's relay runs. params, all optional: on (1 or 0,
-    // the songs), limit (GB, the songs), clear ("songs" or "covers"). cb({ songs, covers }:
-    // the bytes each holds).
+    // params: see stream.go's control.
     function cache(params, cb) {
         if (streamProxy === "")
             return;
@@ -150,15 +197,12 @@ QtObject {
     function stream(id) {
         return relay(url("stream", { id: id, format: "raw", estimateContentLength: true })); // raw: seekable
     }
-    // Whether the network costs (mobile data), as Go's relay sees it; false when unknown.
     function metered(cb) {
         if (streamProxy === "")
             return cb(false);
         fetchJson(streamProxy.replace("?u=", "network"), function (r) { cb(!!r && r.metered === true); });
     }
-    // The song id after the song playing (after), downloaded by Go's relay once that one is
-    // there: it plays at once, also with the network gone meanwhile. A song played that
-    // is not after stops its download.
+    // Downloaded once after is there: it plays at once, also with the network gone meanwhile.
     function ahead(id, after) {
         if (streamProxy === "")
             return;
@@ -190,12 +234,10 @@ QtObject {
             discTitles: (a.discTitles || []).reduce(function (m, d) { m[d.disc] = d.title || ""; return m; }, {})
         };
     }
-    // A multi-disc album's song that starts its disc: there its page names the disc.
     function discStart(tracks, i) {
         return tracks[tracks.length - 1].disc !== tracks[0].disc // sorted by disc
             && (i === 0 || tracks[i - 1].disc !== tracks[i].disc);
     }
-    // "Disc 2", with its title when it has one.
     function discName(album, disc) {
         const title = album && album.discTitles ? album.discTitles[disc] || "" : "";
         return /*% "Disc %1" */ qsTrId("ryugin-la-disc_n").arg(disc) + (title ? "  ·  " + title : "");
@@ -208,8 +250,7 @@ QtObject {
         });
     }
 
-    // Every album, by name. The last list known comes first, at once (no wait, no jump,
-    // also offline), then Navidrome's, only when it differs.
+    // The last list known first, at once (no wait, also offline), then Navidrome's if it differs.
     function allAlbums(cb) {
         if (known.albums !== "")
             cb(shown(JSON.parse(known.albums)));
@@ -362,7 +403,7 @@ QtObject {
         });
     }
 
-    // A hit's plain lyrics only (its timing belongs to another recording).
+    // Its timing belongs to another recording.
     function plainOnly(h) {
         return h ? { plainLyrics: h.plainLyrics || h.syncedLyrics || "" } : null;
     }
@@ -453,7 +494,6 @@ QtObject {
         });
     }
 
-    // The JSON at u (null: none, or not a 200); headers: optional.
     function fetchJson(u, cb, headers) {
         const xhr = new XMLHttpRequest();
         xhr.onreadystatechange = function () {
@@ -535,7 +575,6 @@ QtObject {
         });
     }
 
-    // Every song: search3 with no words, 500 a page.
     function allSongs(cb, from, got) {
         from = from || 0;
         get("search3", { query: "", artistCount: 0, albumCount: 0, songCount: 500, songOffset: from }, function (e, r) {
@@ -547,8 +586,6 @@ QtObject {
                 cb(heard(all));
         });
     }
-    // Whether Navidrome has synced lyrics for a song (its lyric files, tags and plugins);
-    // null when it did not answer.
     function syncedOnServer(id, cb) {
         get("getLyricsBySongId", { id: id }, function (e, r) {
             cb(e ? null : ((r.lyricsList && r.lyricsList.structuredLyrics) || []).some(function (l) { return l.synced && l.line && l.line.length > 0; }));
@@ -596,8 +633,7 @@ QtObject {
         });
     }
 
-    // Asks Navidrome to scan the library now (an admin's right; cb gets the error, if any);
-    // checkLibrary then follows it to its end and the pages reload.
+    // An admin's right. checkLibrary then follows it to its end and the pages reload.
     function startScan(cb) {
         get("startScan", {}, function (e, r) {
             if (!e) {

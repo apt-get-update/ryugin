@@ -273,10 +273,6 @@
         <source>Close</source>
         <translation>閉じる</translation>
     </message>
-    <message id="ryugin-la-search_ctrl_f">
-        <source>Search (Ctrl+F)</source>
-        <translation>検索 (Ctrl+F)</translation>
-    </message>
     <message id="ryugin-la-roll_the_dice">
         <source>Roll the dice</source>
         <translation>サイコロを振る</translation>
@@ -284,14 +280,6 @@
     <message id="ryugin-la-library_radio">
         <source>Library radio</source>
         <translation>ライブラリラジオ</translation>
-    </message>
-    <message id="ryugin-la-play_favorites_mixed">
-        <source>Play favorites, mixed</source>
-        <translation>お気に入りをシャッフル再生</translation>
-    </message>
-    <message id="ryugin-la-karaoke_tip">
-        <source>Karaoke: songs with synced lyrics</source>
-        <translation>カラオケ：歌詞が流れる曲</translation>
     </message>
     <message id="ryugin-la-fold_sidebar">
         <source>Fold sidebar</source>
@@ -664,6 +652,62 @@
         <translation>
             <numerusform>ほか %n 枚</numerusform>
         </translation>
+    </message>
+    <message id="ryugin-la-next_song">
+        <source>Next song</source>
+        <translation>次の曲</translation>
+    </message>
+    <message id="ryugin-la-previous_song">
+        <source>Previous song</source>
+        <translation>前の曲</translation>
+    </message>
+    <message id="ryugin-la-fullscreen_player">
+        <source>Fullscreen player</source>
+        <translation>フルスクリーンプレーヤー</translation>
+    </message>
+    <message id="ryugin-la-previous_page">
+        <source>Previous page</source>
+        <translation>前のページ</translation>
+    </message>
+    <message id="ryugin-la-next_page">
+        <source>Next page</source>
+        <translation>次のページ</translation>
+    </message>
+    <message id="ryugin-he-shortcuts">
+        <source>Shortcuts</source>
+        <translation>ショートカット</translation>
+    </message>
+    <message id="ryugin-la-press_the_keys">
+        <source>Press the keys…</source>
+        <translation>キーを押してください…</translation>
+    </message>
+    <message id="ryugin-la-reset">
+        <source>Reset</source>
+        <translation>リセット</translation>
+    </message>
+    <message id="ryugin-la-link_copied">
+        <source>Link copied</source>
+        <translation>リンクをコピーしました</translation>
+    </message>
+    <message id="ryugin-me-share">
+        <source>Share</source>
+        <translation>共有</translation>
+    </message>
+    <message id="ryugin-la-share_links">
+        <source>Share links</source>
+        <translation>共有リンク</translation>
+    </message>
+    <message id="ryugin-de-share_links">
+        <source>A Share button on the song playing and on albums: a direct link for your friends</source>
+        <translation>再生中の曲とアルバムに共有ボタン：友達に送る直接リンク</translation>
+    </message>
+    <message id="ryugin-de-share_links_server">
+        <source>Off in Navidrome: its admin sets EnableSharing = true (ND_ENABLESHARING=true) and restarts it</source>
+        <translation>Navidromeで無効です：管理者がEnableSharing = true（ND_ENABLESHARING=true）にして再起動します</translation>
+    </message>
+    <message id="ryugin-de-share_links_phone">
+        <source>Share in the pull-down menu of the song playing and of albums: a direct link for your friends</source>
+        <translation>再生中の曲とアルバムのプルダウンメニューに「共有」：友達に送る直接リンク</translation>
     </message>
 </context>
 </TS>

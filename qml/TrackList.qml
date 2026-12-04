@@ -1,14 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// Tracks as a plain list (Dolphin's details view): number, cover (not on an album's own
-// page), title over artist; click one to play the list from there. The playing one is lit.
 ListView {
     id: list
     property var tracks: []
     property bool showArtist: true
     property bool showNumber: true
-    // On an album's page: each disc of a multi-disc album opens with its name and cover.
     property var album: null
     readonly property bool showCover: album === null
     model: tracks

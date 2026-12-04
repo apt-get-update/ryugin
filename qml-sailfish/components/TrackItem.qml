@@ -2,9 +2,6 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// One song in a list: its album's cover (or its number, on its album), title over artist,
-// its length; the playing one lit. A tap plays the list from it (a song of the queue: goes
-// there), a long press offers the rest.
 ListItem {
     id: item
 
@@ -12,7 +9,7 @@ ListItem {
     property int index
     property bool showArtist: true
     property bool showNumber
-    property bool queued // tracks is the queue
+    property bool queued
     readonly property var track: tracks[index]
     readonly property bool current: R.Player.current !== null && R.Player.current.id === track.id
     // Liked: the list holds its own copy of the song, so a like is followed here (as the
@@ -64,7 +61,7 @@ ListItem {
         text: item.track.number || ""
     }
 
-    Image {
+    R.Cover {
         id: art
 
         visible: !item.showNumber
@@ -75,13 +72,9 @@ ListItem {
         }
         width: visible ? Theme.itemSizeMedium - 2 * Theme.paddingSmall : 0
         height: width
-        sourceSize {
-            width: width
-            height: height
-        }
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        source: visible ? R.Api.cover(item.track.cover, 128) : ""
+        radius: Theme.paddingSmall / 2
+        size: 128
+        coverId: item.track.cover // hidden: no width, nothing loaded
     }
 
     Column {

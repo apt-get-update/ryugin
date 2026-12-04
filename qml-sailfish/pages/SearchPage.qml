@@ -3,13 +3,12 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// Search Navidrome: artists, albums and songs, as one types.
 Page {
     id: page
 
     property var result: ({ artists: [], albums: [], songs: [] })
     property string query
-    property string searched // the query result answers
+    property string searched // the query the results answer
     // Two letters at least; one kanji or kana is a word already (龍).
     readonly property bool enough: query.length > 1 || /[^\u0000-\u024f]/.test(query)
     readonly property bool empty: result.artists.length + result.albums.length + result.songs.length === 0

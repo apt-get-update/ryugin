@@ -48,14 +48,11 @@ func main() {
 	log.Println("exit")
 }
 
-// The sizes Icon.qml asks for, in pixels: themeIcons draws each one.
+// The sizes Icon.qml asks for.
 const iconMin, iconMax = 10, 64
 
-// themeIcons draws each icon Icons.qml takes from the desktop's icon theme, from its SVG, as
-// a PNG per size (iconMin to iconMax) in the cache, once: QML only shows ready pictures,
-// sharp at their size (one resized was a blur), and nothing to draw while the app runs
-// (an icon looked up in the theme by each Icon took a page ~0.7 s more). It returns their
-// folder and the names drawn.
+// A PNG per size, drawn once: sharp at their size (one resized was a blur), and nothing to
+// draw while the app runs (a theme lookup per Icon took a page ~0.7 s more).
 func themeIcons(qmlDir string) (string, string) {
 	src, err := os.ReadFile(filepath.Join(qmlDir, "Icons.qml"))
 	theme := qt.QIcon_ThemeName()
@@ -70,11 +67,24 @@ func themeIcons(qmlDir string) (string, string) {
 		names = append(names, name)
 		drawIcon(svg, filepath.Join(dir, name))
 	}
+	lucideIcons(string(src), dir)
 	return dir, strings.Join(names, " ")
 }
 
-// themeNames: the theme names in Icons.qml's theme map ("lucide-name": "theme-name"), none
-// found yet.
+// In the buttons' text colour, for TextButton: KDE's style draws a file icon as it is (a
+// data: URL drew nothing, a colour asked was not put on).
+func lucideIcons(src, dir string) {
+	colour := qt.QGuiApplication_Palette().ColorWithCr(qt.QPalette__ButtonText).Name()
+	if i := strings.Index(src, "property var svg:"); i >= 0 {
+		src = src[i:]
+	}
+	for _, m := range regexp.MustCompile(`"([a-z0-9-]+)": "((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(src, -1) {
+		body := strings.NewReplacer(`\"`, `"`, "COLOR", colour).Replace(m[2])
+		_ = os.WriteFile(filepath.Join(dir, "lucide-"+m[1]+".svg"),
+			[]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">`+body+`</svg>`), 0o644)
+	}
+}
+
 func themeNames(src string) map[string]string {
 	if i := strings.Index(src, "property var theme:"); i >= 0 {
 		src = src[i:]
@@ -89,8 +99,7 @@ func themeNames(src string) map[string]string {
 	return names
 }
 
-// themeSVGs finds each name's SVG: in the theme, then in the ones it inherits while some are
-// missing, a symbolic one first. It returns the names found.
+// A symbolic one first.
 func themeSVGs(theme string, found map[string]string) map[string]string {
 	themes := []string{theme}
 	// Up the inherited themes only while names are missing (the next one can be big).
@@ -109,8 +118,6 @@ func themeSVGs(theme string, found map[string]string) map[string]string {
 	return found
 }
 
-// pickSVG keeps, for each name in found, its SVG met while walking a theme: the first, or
-// a symbolic one.
 func pickSVG(found map[string]string) fs.WalkDirFunc {
 	return func(path string, _ fs.DirEntry, err error) error {
 		name := strings.TrimSuffix(filepath.Base(path), ".svg")
@@ -122,7 +129,6 @@ func pickSVG(found map[string]string) fs.WalkDirFunc {
 	}
 }
 
-// inherit adds the themes the one in dir inherits (its index.theme) to themes.
 func inherit(themes []string, dir string) []string {
 	for _, t := range strings.Split(readIni(filepath.Join(dir, "index.theme"))["Icon Theme"]["Inherits"], ",") {
 		if t = strings.TrimSpace(t); t != "" && !slices.Contains(themes, t) {
@@ -132,7 +138,6 @@ func inherit(themes []string, dir string) []string {
 	return themes
 }
 
-// drawIcon draws an SVG at each size as base@<px>.png, but those drawn since it changed.
 func drawIcon(svg, base string) {
 	changed, err := os.Stat(svg)
 	if err != nil {
@@ -148,7 +153,6 @@ func drawIcon(svg, base string) {
 	}
 }
 
-// startQt makes the Qt application: names, 8 bits per colour, the desktop's controls.
 func startQt() {
 	qtSetup()
 	qt.NewQApplication(os.Args) // widgets, for the tray icon and the desktop's style
@@ -156,8 +160,8 @@ func startQt() {
 	kdePalette()
 }
 
-// desktopStyle draws the controls with the desktop's widget style (Kvantum, Breeze...)
-// through KDE's org.kde.desktop Qt Quick style, when installed and none is chosen.
+// The desktop's widget style (Kvantum, Breeze...) through KDE's org.kde.desktop, when
+// installed and none is chosen.
 func desktopStyle() {
 	dir := filepath.Join(qt.QLibraryInfo_Path(qt.QLibraryInfo__QmlImportsPath), "org/kde/desktop")
 	if _, err := os.Stat(dir); err == nil && os.Getenv("QT_QUICK_CONTROLS_STYLE") == "" {
@@ -165,9 +169,8 @@ func desktopStyle() {
 	}
 }
 
-// kdePalette gives the app the desktop's KDE colour scheme (qt6ct's, or kdeglobals'), as
-// Dolphin's KColorSchemeManager does: else the widget style (Kvantum) puts its own colours,
-// a blue its theme set for other desktops.
+// As Dolphin's KColorSchemeManager does: else Kvantum puts its own colours, a blue its theme
+// set for other desktops.
 func kdePalette() {
 	path := qt.QCoreApplication_Instance().Property("KDE_COLOR_SCHEME_PATH").ToString()
 	if path == "" {
@@ -207,7 +210,6 @@ func kdePalette() {
 	qt.QApplication_SetPalette(pal)
 }
 
-// readIni reads an INI file as group -> key -> value; empty when it cannot.
 func readIni(path string) map[string]map[string]string {
 	out := map[string]map[string]string{}
 	b, err := os.ReadFile(path)
@@ -229,8 +231,6 @@ func readIni(path string) map[string]map[string]string {
 	return out
 }
 
-// loadQML loads dir/Main.qml with goBridge and goStreamProxy set, and returns its window
-// and the bridge.
 func loadQML(dir string) (*qt.QObject, *qt.QObject) {
 	engine := qml.NewQQmlApplicationEngine()
 	bridge := setContext(engine.RootContext())

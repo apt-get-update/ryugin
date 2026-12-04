@@ -12,7 +12,7 @@ LRELEASE ?= /usr/lib/qt6/bin/lrelease
 ARCH = packaging/arch
 SAILFISH = packaging/sailfish/build.sh
 
-.PHONY: help all arch arch-install arch-git arch-git-install phone phone-install phone-test test bench shaders ts qm clean need-phone
+.PHONY: help all arch arch-install arch-git arch-git-install phone phone-install phone-test test test-car bench shaders ts qm clean need-phone
 
 help:
 	@echo "make arch            Arch package of the release ($(ARCH)/*.pkg.tar.zst)"
@@ -24,6 +24,7 @@ help:
 	@echo "make all             both packages"
 	@echo "make test            lint and every test (tests/run.sh)"
 	@echo "make phone-test      every page on PHONE, the keyboard, landscape, quitting"
+	@echo "make test-car        Ryūgin played to a car over Bluetooth, in a VM: the volumes (tests/car)"
 	@echo "make bench           page switches on PHONE, slow frames (PERF=1 tests/silica.sh)"
 	@echo "make ts              update the translations (qml/translations/*.ts) from the code"
 	@echo "make qm              compile them for the app (build, packages and tests do it)"
@@ -52,6 +53,9 @@ phone-install: need-phone
 
 test:
 	tests/run.sh
+
+test-car:
+	tests/car/run.sh
 
 phone-test: need-phone
 	PLAY=1 tests/silica.sh $(PHONE) home AlbumsPage ArtistsPage PlaylistsPage FavoritesPage SettingsPage QueuePage NowPlayingPage LyricsPage

@@ -1,10 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 
-// Bottom bar: the song left (its cover the way to Now Playing, by click or wheel),
-// the controls in the middle, time and volume right; the progress runs under them all.
-// Over Now Playing (over), the same bar, see-through: the song fades out, and where its
-// cover was, the way back (click or wheel down), so the hand stays where it was.
+// Over Now Playing, the same bar, see-through: where the cover was, the way back, so the
+// hand stays where it was.
 Rectangle {
     id: bar
     property bool over: false
@@ -16,7 +14,6 @@ Rectangle {
 
     Rectangle { width: parent.width; height: 1; color: Theme.border; visible: !bar.over }
 
-    // The row above the progress.
     Item { id: line; width: parent.width; height: parent.height - 14 }
 
     Row {
@@ -130,7 +127,6 @@ Rectangle {
         anchors.bottomMargin: 2
         from: 0
         to: Math.max(1, Player.duration)
-        // Follow the song, except while dragged; seek on release.
         Binding on value { value: Player.shownPosition; when: !progress.pressed; restoreMode: Binding.RestoreNone }
         onPressedChanged: if (!pressed) Player.seek(value)
     }

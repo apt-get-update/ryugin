@@ -3,9 +3,7 @@ import Sailfish.Silica 1.0
 import "../qml" as R
 import "components"
 
-// Ryūgin on Sailfish OS (Keel: Silica on Qt 6). The library, playback and Navidrome are the
-// desktop's (qml/: Api, Player); this tree is the Silica UI over them. Go (main_silica.go)
-// sets goBridge and goStreamProxy, and sends commands through goCommand.
+// The Silica UI over the desktop's Api and Player (qml/).
 ApplicationWindow {
     id: app
 
@@ -93,6 +91,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        R.Player.ownVolume = false // the phone's volume only (Player.qml)
         // Context properties from Go: unknown to qmllint.
         if (typeof goBridge !== "undefined") {
             R.Player.bridge = goBridge // qmllint disable unqualified
@@ -150,7 +149,6 @@ ApplicationWindow {
         readonly property int orientation: pageStack.currentPage ? pageStack.currentPage.orientation : Orientation.Portrait
         readonly property bool landscape: (orientation & Orientation.LandscapeMask) !== 0
         readonly property Item shown: turns.count === 2 ? turns.itemAt(landscape ? 1 : 0) : null
-        // The page's turn, in degrees.
         readonly property int angle: orientation === Orientation.Landscape ? 90
                                    : orientation === Orientation.PortraitInverted ? 180
                                    : orientation === Orientation.LandscapeInverted ? 270 : 0

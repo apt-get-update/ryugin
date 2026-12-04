@@ -1,7 +1,6 @@
 import QtQuick 2.0
 import "../../qml" as R
 
-// One playlist's songs.
 TracksPage {
     id: page
 

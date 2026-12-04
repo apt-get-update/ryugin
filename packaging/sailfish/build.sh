@@ -4,6 +4,10 @@
 #   build.sh                 build RPMS/ryugin-*.aarch64.rpm
 #   build.sh install PHONE   build, then install on the phone at PHONE (IP or name):
 #                                 developer mode and SSH on, Chum with its testing repo
+#   build.sh reef TESTED     build for Reef, check it as its review does, then sign it
+#                                 (REEF_KEY: your gpg key id) and upload it (REEF_API_KEY);
+#                                 TESTED: the releases tested on, the first one built for
+#                                 (5.2.0.22,5.2.0.23). Without the keys it stops before.
 #
 # Needs go, aarch64-linux-gnu-gcc and rpm-tools here. Everything builds on this machine; the
 # SDK's engine (VirtualBox) only runs the first time, to set its target up (Chum's Qt 6) and
@@ -87,7 +91,8 @@ rpmbuild -bb --target aarch64-linux --nodeps --quiet \
     --define "_topdir $PWD/.rpmbuild" --define "_rpmdir $PWD/RPMS" --define "src $PWD" \
     --define "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" \
     --define "debug_package %{nil}" --define "__os_install_post %{nil}" \
-    --define "_binary_payload w9.gzdio" --define "_rpmformat 4" packaging/sailfish/ryugin.spec
+    --define "_binary_payload w9.gzdio" --define "_rpmformat 4" \
+    --define "reef $([ "$1" = reef ] && echo 1 || echo 0)" packaging/sailfish/ryugin.spec
 rm -rf .rpmbuild
 rpm=$(ls -t RPMS/ryugin-*.aarch64.rpm | head -1)
 echo "built: $rpm"
@@ -103,4 +108,22 @@ if [ "$1" = install ]; then
         pkcon -y install-local $(basename "$rpm")'"
     # A running copy is the old one, and only one runs: close it, the next start is new.
     ssh "defaultuser@$2" 'pkill -f "^/usr/bin/ryugin"' || true
+fi
+
+if [ "$1" = reef ]; then
+    [ -n "$2" ] || { echo "usage: $0 reef TESTED (5.2.0.22,5.2.0.23)" >&2; exit 1; }
+    # Reef's automated review (docs/developers/review-checklist.md in shipwright-open):
+    # no scriptlets, files only in the app's own paths.
+    [ -z "$(rpm -qp --scripts "$rpm")" ] || { echo "reef: scriptlets left" >&2; exit 1; }
+    bad=$(rpm -qpl "$rpm" | grep -vE '^/usr/(bin/ryugin|share/ryugin(/.*)?|share/applications/ryugin\.desktop|share/icons/hicolor/[0-9]+x[0-9]+/apps/ryugin\.png)$' || true)
+    [ -z "$bad" ] || { echo "reef: files outside the app's paths: $bad" >&2; exit 1; }
+    echo "reef: passes the local checks"
+    [ -n "$REEF_KEY" ] || { echo "reef: set REEF_KEY to sign it" >&2; exit 0; }
+    rpmsign --addsign --define "_gpg_name $REEF_KEY" "$rpm"
+    [ -n "$REEF_API_KEY" ] || { echo "reef: signed; set REEF_API_KEY to upload it" >&2; exit 0; }
+    curl -fsS -H "Authorization: Bearer $REEF_API_KEY" -H 'Content-Type: application/x-rpm' \
+        --data-binary @"$rpm" \
+        "https://dev.reefstore.app/v1/apps/ryugin/builds?release=${2%%,*}&arch=aarch64&tested_on=$2"
+    echo
+    echo "reef: uploaded; its review answers at GET /v1/uploads/{id} (the id above)"
 fi

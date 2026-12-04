@@ -1,11 +1,12 @@
 import QtQuick
 
-// One album: play it, queue it, or start from any track (shuffle: the player's play order).
 Page {
     id: page
     property string albumId
     property var album: null
     property var tracks: []
+    searchable: true
+    searchHint: qsTrId("ryugin-he-songs")
     readonly property bool hidden: album !== null && Api.hidden[album.id] !== undefined
     Component.onCompleted: Api.getAlbum(albumId, function (a, t) { if (!page) return; page.album = a; page.tracks = t; })
 
@@ -20,7 +21,7 @@ Page {
         }
         Item { // the data at the cover's foot (under it on a phone)
             width: info.width
-            height: Nav.phone ? info.height : 230
+            height: Nav.phone ? info.height : Math.max(230, info.height) // a long title: down from the cover's top, not up off the page
             Column {
                 id: info
                 anchors.bottom: parent.bottom
@@ -60,6 +61,17 @@ Page {
                         height: 42
                         onClicked: Api.hide(page.album, !page.hidden)
                     }
+                    TextButton {
+                        id: shareAlbum
+                        property bool copied: false
+                        objectName: "shareAlbum"
+                        visible: Api.canShare && !!page.album
+                        icon: copied ? "check" : "share-2"
+                        text: copied ? /*% "Link copied" */ qsTrId("ryugin-la-link_copied") : /*% "Share" */ qsTrId("ryugin-me-share")
+                        height: 42
+                        onClicked: Nav.share(page.album.id, function (ok) { shareAlbum.copied = ok; copiedFor.restart(); }, page.tracks.length)
+                        Timer { id: copiedFor; interval: 2000; onTriggered: shareAlbum.copied = false }
+                    }
                 }
             }
         }
@@ -67,7 +79,7 @@ Page {
     TrackList {
         width: parent.width
         view: page
-        tracks: page.tracks
+        tracks: page.tracks.filter(function (t) { return Nav.matches(t.title + " " + t.artist + " " + t.album, page.filter); })
         album: page.album
         showArtist: page.tracks.some(function (t) { return page.album && t.artist !== page.album.artist; })
     }

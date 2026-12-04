@@ -3,9 +3,6 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// The queue, attached to Now playing: a tap plays a song and goes back there; a long press
-// moves it (next, to the top) or takes it out. Pull down to
-// save it as a playlist or clear it.
 Page {
     id: page
 
@@ -15,7 +12,6 @@ Page {
         id: remorse
     }
 
-    // The new playlist's name.
     Component {
         id: nameDialog
 

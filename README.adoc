@@ -11,13 +11,13 @@ image::docs/screenshots/home.webp[The home page]
 
 == 🚀 Install
 
-Every file is in https://github.com/apt-get-update/ryugin/releases[the releases]. 2.0.0 is in beta: the Sailfish OS app is now native (Silica), and needs more testing. In English, French and Japanese.
+Every file is in https://github.com/apt-get-update/ryugin/releases[the releases]. In English, French and Japanese.
 
 === Arch Linux
 
 [source,sh]
 ----
-sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.0.0-beta3/ryugin-2.0.0beta3-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.0.0/ryugin-2.0.0-1-x86_64.pkg.tar.zst
 ----
 
 Or build it: `git clone https://github.com/apt-get-update/ryugin && cd ryugin && make arch-install`.
@@ -37,7 +37,7 @@ ssu ar chum https://repo.sailfishos.org/obs/sailfishos:/chum/$r/
 ssu ar chum-testing https://repo.sailfishos.org/obs/sailfishos:/chum:/testing/$r/
 pkcon refresh
 # Ryūgin (Keel comes with it, from Reef's repository)
-curl -LO https://github.com/apt-get-update/ryugin/releases/download/v2.0.0-beta3/ryugin-2.0.0-beta3.aarch64.rpm
+curl -LO https://github.com/apt-get-update/ryugin/releases/download/v2.0.0/ryugin-2.0.0.aarch64.rpm
 pkcon install-local ryugin-*.rpm
 ----
 

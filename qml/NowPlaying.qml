@@ -3,18 +3,13 @@ import QtQuick
 import QtQuick.Controls as C
 import QtQuick.Effects
 
-// Fullscreen player, after SPlayer-Next, with its layouts (switched from the top bar,
-// remembered): Classic (cover and data left, lyrics right), Full cover (the cover fills
-// the left and fades out), Full lyric (lyrics across the window); a phone has Controls
-// (the cover over its controls). The queue takes the lyrics' place. Its controls are the
-// app's own player bar, over it (Main.qml); the bars fade out when the mouse rests for 3 s
-// (SPlayer's immersive mode).
+// Fullscreen player, after SPlayer-Next. Its controls are the app's player bar, over it
+// (Main.qml); the bars fade out when the mouse rests for 3 s.
 Rectangle {
     id: view
     color: "#14141c"
     clip: true
     readonly property var t: Player.current
-    // A phone always has Controls: the cover over its controls, lyrics and queue in its place.
     readonly property string layout: Nav.phone ? "controls" : ["fullCover", "fullLyric"].indexOf(Player.settings.layout) >= 0 ? Player.settings.layout : "classic"
     readonly property bool hasLyrics: Player.lyrics.length > 0
     property bool showLyrics: !Nav.phone // a phone opens on the cover
@@ -22,13 +17,13 @@ Rectangle {
     readonly property bool lyricVisible: showLyrics && hasLyrics && !showQueue
     // Classic and Controls put the cover in the middle when there is nothing beside it.
     readonly property bool centered: (layout === "classic" || layout === "controls") && !lyricVisible && !showQueue
-    readonly property color ink: inkA(0.95) // the cover's colour, very light, like SPlayer
+    readonly property color ink: inkA(0.95)
     function inkA(a) { return Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, a); }
     readonly property real fs: Math.max(12, Math.min(16, height * 14 / 1080)) // SPlayer's base size
     // ms: on a phone, one panel fades out (a bit quicker, so they never meet), then the other in
     readonly property int swap: 200
     readonly property real leftWidth: Nav.phone ? width : width * 0.45
-    readonly property bool wide: Nav.phone && width > height // a phone on its side
+    readonly property bool wide: Nav.phone && width > height
     property real topInset: 0 // a phone's notch (Main.qml)
     // Dragged down from the handle or above the cover: Main.qml moves the view by pull,
     // and a long enough drag closes it.
@@ -80,7 +75,7 @@ Rectangle {
         src: Theme.flow
         property real w: width
         property real h: height
-        property real time // from 0, by the animation
+        property real time
         NumberAnimation on time {
             from: 0
             to: 100000
@@ -120,7 +115,6 @@ Rectangle {
     }
     Timer { id: idleTimer; interval: 3000; onTriggered: view.idle = true }
 
-    // A double tap on the cover opens the playlist (two taps within 400 ms).
     component DoubleTap: TapHandler {
         property double last: 0
         onTapped: {
@@ -134,7 +128,16 @@ Rectangle {
         }
     }
 
-    // A round button on the cover's colours (SPlayer's "cover" buttons).
+    // Share the song: its link copied, a check for 2 s.
+    component ShareBtn: Btn {
+        id: sb
+        property bool copied: false
+        objectName: "shareSong"
+        icon: copied ? "check" : "share-2"
+        visible: Api.canShare && !!view.t
+        onClicked: Nav.share(view.t.id, function (ok) { sb.copied = ok; copiedFor.restart(); })
+        Timer { id: copiedFor; interval: 2000; onTriggered: sb.copied = false }
+    }
     component Btn: Item {
         id: b
         property string icon
@@ -159,7 +162,6 @@ Rectangle {
         MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: b.clicked() }
     }
 
-    // A bordered tag ("STREAMING", "LOSSLESS", "LRC").
     component Tag: Rectangle {
         property alias text: label.text
         width: label.implicitWidth + 12
@@ -170,12 +172,11 @@ Rectangle {
         Text { id: label; anchors.centerIn: parent; color: view.inkA(0.6); font.pixelSize: view.fs }
     }
 
-    // A line under the cover: an icon and a link (artist, album).
     component Link: Row {
         id: link
         property string icon
         property string text
-        property real maxWidth: 200 // its width follows its text, up to this
+        property real maxWidth: 200
         signal clicked()
         spacing: 6
         Icon { name: link.icon; size: view.fs * 1.2; color: linkArea.containsMouse ? view.ink : view.inkA(0.6); anchors.verticalCenter: parent.verticalCenter }
@@ -189,8 +190,6 @@ Rectangle {
         }
     }
 
-    // The song's data (SPlayer's PlayerData): title (scrolling when too long), tags,
-    // artist, album; left aligned or centred.
     component Data: Column {
         id: info
         property bool center: false
@@ -232,7 +231,7 @@ Rectangle {
         }
         Row {
             objectName: "tags"
-            visible: Player.settings.tags // an option in the settings
+            visible: Player.settings.tags
             x: info.center ? (info.width - width) / 2 : 0 // an anchor, once undefined, would keep its old x
             spacing: 6
             topPadding: 4
@@ -244,7 +243,7 @@ Rectangle {
         Link {
             x: info.center ? (info.width - width) / 2 : 0
             maxWidth: info.width
-            icon: "mic"
+            icon: "user"
             text: view.t ? view.t.artist : ""
             onClicked: if (view.t) { Nav.lyrics = false; Nav.openArtist(view.t.artistId, view.t.artist); }
         }
@@ -306,7 +305,7 @@ Rectangle {
         width: parent.width
         height: parent.height - y - (view.layout === "controls" ? 64 : 80)
 
-        // Classic: the cover, the data under it.
+        // Classic
         Item {
             id: classic
             visible: view.layout === "classic"
@@ -346,7 +345,7 @@ Rectangle {
             }
         }
 
-        // Controls: the cover with its controls under it (beside it on a phone on its side).
+        // Controls
         Item {
             id: controls
             // On a phone the playlist and lyrics take its place: it fades out first, and
@@ -543,7 +542,7 @@ Rectangle {
             }
         }
 
-        // Queue (SPlayer's QueuePanel)
+        // Queue
         Item {
             id: queue
             objectName: "queuePanel"
@@ -695,6 +694,7 @@ Rectangle {
                 onClicked: { view.showQueue = false; view.showLyrics = !view.lyricVisible; }
             }
             Btn { icon: "list-music"; dim: !view.showQueue; onClicked: view.showQueue = !view.showQueue }
+            ShareBtn {}
             Btn { objectName: "layoutButton"; icon: "layout-template"; onClicked: switcher.open = !switcher.open }
         }
     }
@@ -798,7 +798,7 @@ Rectangle {
                             switcher.open = false;
                         }
                     }
-                    Rectangle { // the drawing
+                    Rectangle {
                         id: preview
                         x: 6
                         y: 6
@@ -925,7 +925,7 @@ Rectangle {
         Behavior on opacity { NumberAnimation { duration: 400 } }
         Btn {
             objectName: "lyricsToggle"
-            icon: "mic-vocal"
+            icon: "karaoke"
             size: 44
             iconSize: 22
             secondary: true
@@ -934,5 +934,6 @@ Rectangle {
             onClicked: { view.showQueue = false; view.showLyrics = !view.lyricVisible; }
         }
         Btn { icon: "list-music"; size: 44; iconSize: 22; secondary: true; dim: !view.showQueue; onClicked: view.showQueue = !view.showQueue }
+        ShareBtn { size: 44; iconSize: 22; secondary: true }
     }
 }

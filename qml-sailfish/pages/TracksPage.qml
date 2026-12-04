@@ -3,8 +3,6 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// A list of songs under a title (a playlist, the favorites). Pull down to play or queue
-// them (shuffle: the player's push-up menu). Pages that use it set title and load.
 Page {
     id: page
 

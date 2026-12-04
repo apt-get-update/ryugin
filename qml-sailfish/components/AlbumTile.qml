@@ -2,8 +2,7 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// An album (or a song) as its cover, title and artist under it. A tap opens the album, or
-// does what the row says (tapped); while a menu (of its row) is open, a tap only closes it.
+// While its row's menu is open, a tap only closes it.
 BackgroundItem {
     id: tile
 
@@ -27,20 +26,16 @@ BackgroundItem {
         }
     }
 
-    Image {
+    R.Cover {
         id: art
 
         x: Theme.paddingSmall
         y: Theme.paddingSmall
         width: parent.width - 2 * Theme.paddingSmall
         height: width
-        sourceSize {
-            width: width
-            height: height
-        }
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        source: R.Api.cover(tile.album.cover, R.Api.albumCover) // the size Go fetched ahead
+        radius: Theme.paddingSmall
+        size: R.Api.albumCover // the size Go fetched ahead
+        coverId: tile.album.cover
     }
 
     Column {

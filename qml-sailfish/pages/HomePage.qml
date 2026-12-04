@@ -3,15 +3,13 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// Quiet, as the desktop's Home: one album to rediscover (the only large thing), what plays
-// in one tap, the library's sections with their counts (as Jolla's Media player lists
-// them), then what to resume (5 albums at most, in one row) and the new albums as names.
 // Nothing twice, never the album playing (the mini player shows it).
 Page {
     id: page
 
     property var recent: []
     property var newest: []
+    property bool allNew: false // "and n more" tapped: the whole list
     property var pick: null
     // Where the rows' labels start (after their icon): the new albums' names line up there.
     readonly property real labelX: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingLarge
@@ -28,7 +26,7 @@ Page {
     }
 
     function reroll() {
-        R.Api.albumList("random", 1, 0, function (l) { if (page) page.pick = l[0] || null })
+        R.Api.randomAlbum(function (a) { if (page) page.pick = a })
     }
 
     // One entry per album, in this order: the one playing (never shown), the pick, the
@@ -64,7 +62,6 @@ Page {
         // Scrobbles change the recent albums: refresh after a song starts, as
         // the desktop's Home.
         function onIndexChanged() { refresh.restart() }
-        // A song liked or unliked: the Favorites count.
         function onLiked() { R.Api.starredSongs(function (l) { page.add({ favorites: l.length }) }) }
     }
 
@@ -117,18 +114,14 @@ Page {
                 x: Theme.horizontalPageMargin
                 spacing: Theme.paddingLarge
 
-                Image {
+                R.Cover {
                     id: art
 
                     width: Math.round(Math.min(page.width, page.height) * 0.36)
                     height: width
-                    sourceSize {
-                        width: width
-                        height: height
-                    }
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    source: page.pick ? R.Api.cover(page.pick.cover, 512) : ""
+                    radius: Theme.paddingSmall
+                    size: R.Api.albumCover // fetched ahead: at once
+                    coverId: page.pick ? page.pick.cover : ""
 
                     MouseArea {
                         anchors.fill: parent
@@ -323,7 +316,6 @@ Page {
                 //% "Resume"
                 text: qsTrId("ryugin-he-resume")
             }
-            // The albums played lately, once each: 5 at most, in one row, no flicking.
             Row {
                 x: Theme.horizontalPageMargin - Theme.paddingSmall
 
@@ -342,18 +334,27 @@ Page {
                 //% "New"
                 text: qsTrId("ryugin-he-new")
             }
-            // New in the library: names only, under the rows' labels; the rest in one line.
+            // New in the library: a small cover under the rows' icons, the names under their labels.
             Repeater {
-                model: page.rows.news.slice(0, 4)
+                model: page.allNew ? page.rows.news : page.rows.news.slice(0, 4)
 
                 delegate: BackgroundItem {
                     id: news
 
                     width: column.width
-                    height: Theme.itemSizeExtraSmall
+                    height: Theme.itemSizeSmall
                     onClicked: R.Nav.openAlbum(modelData.id)
 
-                    Label {
+                    R.Cover {
+                        x: Theme.horizontalPageMargin
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Theme.iconSizeMedium
+                        height: width
+                        radius: Theme.paddingSmall / 2
+                        size: 128
+                        coverId: modelData.cover
+                    }
+                    Column {
                         anchors {
                             left: parent.left
                             leftMargin: page.labelX
@@ -361,23 +362,41 @@ Page {
                             rightMargin: Theme.horizontalPageMargin
                             verticalCenter: parent.verticalCenter
                         }
-                        truncationMode: TruncationMode.Fade
-                        color: news.highlighted ? palette.highlightColor : palette.primaryColor
-                        text: modelData.title
+
+                        Label {
+                            width: parent.width
+                            truncationMode: TruncationMode.Fade
+                            color: news.highlighted ? palette.highlightColor : palette.primaryColor
+                            text: modelData.title
+                        }
+                        Label {
+                            width: parent.width
+                            truncationMode: TruncationMode.Fade
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: news.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
+                            text: modelData.artist
+                        }
                     }
                 }
             }
-            Label {
+            BackgroundItem {
+                id: moreNew
+
                 readonly property int more: page.rows.news.length - 4
 
-                visible: more > 0
-                x: page.labelX
+                visible: more > 0 && !page.allNew
+                width: column.width
                 height: Theme.itemSizeExtraSmall
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: Theme.fontSizeSmall
-                color: palette.secondaryColor
-                //% "and %n more"
-                text: qsTrId("ryugin-la-and_n_more", more)
+                onClicked: page.allNew = true
+
+                Label {
+                    x: page.labelX
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: moreNew.highlighted ? palette.highlightColor : palette.secondaryColor
+                    //% "and %n more"
+                    text: qsTrId("ryugin-la-and_n_more", moreNew.more)
+                }
             }
         }
 

@@ -2,7 +2,6 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// Navidrome's playlists; a long press deletes one (with time to undo).
 Page {
     id: page
 
@@ -59,7 +58,7 @@ Page {
                 }
             }
 
-            Image {
+            R.Cover {
                 id: art
 
                 anchors {
@@ -69,12 +68,9 @@ Page {
                 }
                 width: Theme.itemSizeMedium - 2 * Theme.paddingSmall
                 height: width
-                sourceSize {
-                    width: width
-                    height: height
-                }
-                fillMode: Image.PreserveAspectCrop
-                source: R.Api.cover(modelData.cover, 128)
+                radius: Theme.paddingSmall / 2
+                size: 128
+                coverId: modelData.cover
             }
             Column {
                 anchors {
