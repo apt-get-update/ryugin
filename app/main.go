@@ -107,17 +107,47 @@ func startMpris(send func(map[string]any)) *mpris {
 // The stream's volume to set (the desktop: volume.go); nil when the system's is not reachable.
 var setVolume func(float64)
 
+// The speaker button: the stream's mute (volume.go); nil when the system's is not reachable.
+var toggleMute func()
+
 // The window border in the song's colours (border.go: Umbriel); nil elsewhere.
 var setBorder func(focused, unfocused string)
+
+// The asks for the system around the app: the stream's volume and mute, the window border.
+type systemAsk struct {
+	SetVolume  *float64 `json:"setVolume"`
+	ToggleMute bool     `json:"toggleMute"`
+	Border     *struct {
+		Focused   string `json:"focused"`
+		Unfocused string `json:"unfocused"`
+	} `json:"border"`
+}
+
+// Done when it was one of those (false: the message is another's).
+func (a systemAsk) do() bool {
+	switch {
+	case a.SetVolume != nil:
+		if setVolume != nil {
+			setVolume(*a.SetVolume)
+		}
+	case a.ToggleMute:
+		if toggleMute != nil {
+			go toggleMute()
+		}
+	case a.Border != nil:
+		if setBorder != nil {
+			go setBorder(a.Border.Focused, a.Border.Unfocused)
+		}
+	default:
+		return false
+	}
+	return true
+}
 
 func fromQML(player *mpris, send func(map[string]any)) func(string) {
 	return func(msg string) {
 		var req struct {
-			SetVolume *float64 `json:"setVolume"`
-			Border    *struct {
-				Focused   string `json:"focused"`
-				Unfocused string `json:"unfocused"`
-			} `json:"border"`
+			systemAsk
 			CoverURL string  `json:"coverUrl"`
 			Side     float64 `json:"side"`
 			Keyboard *struct {
@@ -126,18 +156,10 @@ func fromQML(player *mpris, send func(map[string]any)) func(string) {
 			} `json:"keyboard"`
 			playerState
 		}
-		if json.Unmarshal([]byte(msg), &req) != nil {
+		if json.Unmarshal([]byte(msg), &req) != nil || req.do() {
 			return
 		}
 		switch {
-		case req.SetVolume != nil:
-			if setVolume != nil {
-				setVolume(*req.SetVolume)
-			}
-		case req.Border != nil:
-			if setBorder != nil {
-				go setBorder(req.Border.Focused, req.Border.Unfocused)
-			}
 		case req.Keyboard != nil:
 			keyboard.set(req.Keyboard.Angle, req.Keyboard.Active)
 		case req.CoverURL != "":

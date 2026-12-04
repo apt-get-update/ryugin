@@ -750,5 +750,9 @@
         <source>Nothing to play</source>
         <translation>Rien à lire</translation>
     </message>
+    <message id="ryugin-la-song_failed">
+        <source>This song could not play</source>
+        <translation>Impossible de lire ce morceau</translation>
+    </message>
 </context>
 </TS>

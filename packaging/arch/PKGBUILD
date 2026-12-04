@@ -10,8 +10,7 @@ arch=('x86_64')
 license=('AGPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'qt6-imageformats')
 optdepends=('qqc2-desktop-style: controls in the desktop style (Kvantum, Breeze)'
-            'purpose: the KDE share menu (KDE Connect, email...) for share links'
-            'libpulse: the volume slider sets the system mixer volume (pactl)')
+            'purpose: the KDE share menu (KDE Connect, email...) for share links')
 makedepends=('go' 'git' 'qt6-tools')
 options=('!lto') # cgo with LTO: a slow link of the Qt bindings at each build, for nothing in a Go binary
 source=("$pkgname::git+file://${startdir%/packaging/arch}#tag=v${pkgver/beta/-beta}") # 2.0.0: v2.0.0, 2.0.0beta3: v2.0.0-beta3

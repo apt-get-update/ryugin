@@ -24,6 +24,7 @@ TestCase {
         Player.repeat = "off";
         Player.settings.karaoke = false;
         Player.bridge = null;
+        Player.systemVolume = true; // the desktop with pactl (Go)
         Player.play(tracks(3), 0);
     }
 

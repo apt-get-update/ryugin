@@ -143,29 +143,30 @@ Rectangle {
             visible: !Nav.phone
             anchors.verticalCenter: parent.verticalCenter
             rightPadding: 8
-            text: Theme.time(progress.value / 1000) + " / " + Theme.time(Player.duration / 1000)
-            color: Theme.dim
+            objectName: "playTime"
+            // A song that could not play: said here for a moment, in place of the time.
+            text: failNote.running ? /*% "This song could not play" */ qsTrId("ryugin-la-song_failed")
+                                   : Theme.time(progress.value / 1000) + " / " + Theme.time(Player.duration / 1000)
+            color: failNote.running ? Theme.gold : Theme.dim
             font.pixelSize: 12
+            Timer { id: failNote; interval: 4000 }
+            Connections { target: Player; function onFailed() { failNote.restart(); } }
         }
         IconButton {
             id: mute
-            visible: !Nav.phone && Player.hasVolume
-            property real before: 0.8
+            visible: !Nav.phone && Player.systemVolume
             anchors.verticalCenter: parent.verticalCenter
             // As the desktop's: a cross muted, then more waves as it goes up.
             readonly property real level: Player.settings.volume
             icon: level <= 0 ? "volume-x" : level < 1 / 3 ? "volume" : level < 2 / 3 ? "volume-1" : "volume-2"
             iconSize: 18
-            onClicked: {
-                if (Player.settings.volume > 0) { before = Player.settings.volume; Player.setVolume(0); }
-                else Player.setVolume(before);
-            }
+            onClicked: Player.toggleMute() // PipeWire's mute: unmuted, the level it had
             // Wheel: volume; middle click: mute, as a left click.
             MouseArea { anchors.fill: parent; acceptedButtons: Qt.MiddleButton; onClicked: mute.clicked(); onWheel: function (e) { Player.wheelVolume(e); } }
         }
         GoldSlider {
             objectName: "volume"
-            visible: !Nav.phone && Player.hasVolume // a phone has its volume keys
+            visible: !Nav.phone && Player.systemVolume // a phone has its volume keys
             width: 96
             anchors.verticalCenter: parent.verticalCenter
             from: 0

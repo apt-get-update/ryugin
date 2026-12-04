@@ -14,6 +14,7 @@ QtObject {
     property int index: -1
     readonly property var current: index >= 0 && index < queue.length ? queue[index] : null
     readonly property bool playing: media.playbackState === MediaPlayer.PlayingState
+    readonly property bool paused: media.playbackState === MediaPlayer.PausedState
     readonly property int position: restored ? settings.position : media.position
     // Qt moves position every ~100 ms, and each change redrew the whole window on a phone.
     readonly property int seconds: Math.floor(position / 1000) * 1000
@@ -51,15 +52,12 @@ QtObject {
     // is no stop for MPRIS (Sailfish OS's cover then flashed its idle album grid).
     property bool going: false
     property int lastReport: 0
-    // Sailfish OS (ryugin.qml): no volume of its own, as Jolla's media player: always full,
-    // the phone's (or the car's) the only one. A hidden one, set to the top by a car over
-    // MPRIS, blasted once the muted phone came back up.
-    // The desktop (Go, volume.go): played at full too, the volume is PipeWire's stream's, the
-    // mixer's (systemVolume): settings.volume keeps it, the slider sets it. No pactl: none here.
-    property bool ownVolume: true
+    // Always played at full: no volume of its own (a hidden one, set to the top by a car over
+    // MPRIS, once blasted when the muted phone came back up).
+    // Sailfish OS: the phone's volume only, as Jolla's media player.
+    // The desktop (Go, volume.go): the volume is PipeWire's stream's, the mixer's
+    // (systemVolume): settings.volume keeps it, the slider sets it. No pactl: none here.
     property bool systemVolume: false
-    readonly property bool hasVolume: ownVolume || systemVolume
-    readonly property real volume: ownVolume ? settings.volume : 1
 
     // Typed (an inline component), so qmllint knows its properties.
     component Prefs: Settings {
@@ -256,9 +254,7 @@ QtObject {
             scout();
     }
 
-    readonly property AudioOutput output: AudioOutput {
-        volume: p.volume
-    }
+    readonly property AudioOutput output: AudioOutput {}
     readonly property MediaPlayer media: MediaPlayer {
         audioOutput: p.output
         onMediaStatusChanged: {
@@ -278,7 +274,7 @@ QtObject {
         onDurationChanged: p.albumLyrics()
         // A FLAC's cover is a video stream to FFmpeg: decoding it crashed Sailfish's
         // graphics driver ("invalid handle"). Audio only.
-        onErrorOccurred: p.going = false
+        onErrorOccurred: { p.going = false; p.failed(); }
         onTracksChanged: if (activeVideoTrack !== -1) activeVideoTrack = -1
     }
 
@@ -555,8 +551,13 @@ QtObject {
         media.position = Math.max(0, Math.min(ms, duration));
         report(false, true);
     }
+    // The speaker button: the stream's own mute (Go), which keeps the level.
+    function toggleMute() {
+        if (systemVolume && bridge)
+            bridge.objectName = JSON.stringify({ toggleMute: true, nonce: Math.random() });
+    }
     function setVolume(v) {
-        if (!hasVolume)
+        if (!systemVolume)
             return report(false, false); // MPRIS keeps showing full
         settings.volume = Math.max(0, Math.min(1, v));
         if (systemVolume && bridge)
@@ -606,7 +607,7 @@ QtObject {
             shuffle: settings.shuffle,
             loop: ({ off: "None", all: "Playlist", one: "Track" })[repeat],
             position: position * 1000,
-            volume: systemVolume ? settings.volume : volume,
+            volume: systemVolume ? settings.volume : 1,
             seeked: seeked,
             nonce: Math.random()
         };
@@ -656,6 +657,9 @@ QtObject {
     // library takes seconds for karaoke), so Home shows it at work; nothing(what): none came.
     property string starting: ""
     signal nothing(string what)
+    // A song that could not play (Navidrome gone, a broken file): said, so silence does not
+    // look like a dead server (the player bar; on the phone a notification, as Jolla's).
+    signal failed()
     function begin(what, ask, go) {
         starting = what;
         ask(function (l) {
@@ -715,7 +719,6 @@ QtObject {
         case "setLoop": repeat = ({ None: "off", Playlist: "all", Track: "one" })[c.value] || repeat; break;
         case "lucky": lucky(); break;
         case "systemVolume": // Go: the volume is the stream's (available, then each change), or the system's alone
-            ownVolume = false;
             systemVolume = c.available !== false;
             if (c.value !== undefined) {
                 settings.volume = c.value;

@@ -77,6 +77,7 @@ type sysVolume struct {
 	want   *float64 // asked for: set by the worker (the last one only, a slider sends many)
 	busy   bool
 	before bool      // asked before a stream was there: set on the first one
+	mute   bool      // a mute toggle asked before a stream was there: done on the first one
 	quiet  time.Time // until then, the stream's changes are this app's own: not told back
 	send   func(map[string]any)
 }
@@ -89,6 +90,7 @@ func startVolume(send func(map[string]any)) {
 	}
 	v := &sysVolume{send: send}
 	setVolume = v.ask
+	toggleMute = v.toggleMute
 	send(map[string]any{"cmd": "systemVolume", "available": true})
 	go v.watch()
 }
@@ -119,6 +121,13 @@ func (v *sysVolume) report() {
 	v.mu.Lock()
 	early := v.before && v.want != nil
 	v.before = false
+	mute := v.mute
+	v.mute = false
+	v.mu.Unlock()
+	if mute {
+		v.toggleMute()
+	}
+	v.mu.Lock()
 	echo := v.busy || time.Now().Before(v.quiet) // a wheel or a slider at work: no jump back
 	v.mu.Unlock()
 	if early {
@@ -150,7 +159,10 @@ func (v *sysVolume) work() {
 		v.want = nil
 		if want == nil {
 			v.busy = false
+			wait := time.Until(v.quiet)
 			v.mu.Unlock()
+			// The mixer's changes in the quiet window were taken for echoes: read it once after.
+			time.AfterFunc(wait+50*time.Millisecond, v.report)
 			return
 		}
 		v.quiet = time.Now().Add(500 * time.Millisecond)
@@ -173,5 +185,23 @@ func (v *sysVolume) work() {
 		v.mu.Lock()
 		v.quiet = time.Now().Add(500 * time.Millisecond)
 		v.mu.Unlock()
+	}
+}
+
+// The speaker button: PipeWire's own mute, which keeps the level (unmuted, it comes back as
+// it was, not at a guess). Told back at once: the quiet window would take it for an echo.
+func (v *sysVolume) toggleMute() {
+	l := ownStreams()
+	if len(l) == 0 {
+		v.mu.Lock()
+		v.mute = !v.mute
+		v.mu.Unlock()
+		return
+	}
+	for _, s := range l {
+		_ = exec.Command("pactl", "set-sink-input-mute", strconv.Itoa(s.Index), "toggle").Run()
+	}
+	if l = ownStreams(); len(l) > 0 {
+		v.send(map[string]any{"cmd": "systemVolume", "value": l[0].level()})
 	}
 }

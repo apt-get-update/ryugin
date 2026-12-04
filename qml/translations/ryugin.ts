@@ -755,5 +755,9 @@
         <source>Nothing to play</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="ryugin-la-song_failed">
+        <source>This song could not play</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

@@ -214,3 +214,18 @@ func TestUmbrielBorder(t *testing.T) {
 		t.Fatal("the rule stayed with no colour")
 	}
 }
+
+// The speaker button with no stream yet (paused, nothing loaded): kept for the first one,
+// and a second press takes it back.
+func TestMuteBeforeStream(t *testing.T) {
+	t.Setenv("PATH", "") // no pactl: no stream
+	v := &sysVolume{send: func(map[string]any) { t.Fatal("nothing to tell without a stream") }}
+	v.toggleMute()
+	if !v.mute {
+		t.Fatal("the mute is not kept for the first stream")
+	}
+	v.toggleMute()
+	if v.mute {
+		t.Fatal("a second press does not take it back")
+	}
+}

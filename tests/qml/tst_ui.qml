@@ -27,6 +27,7 @@ TestCase {
     function init() {
         Player.repeat = "off";
         Player.bridge = null;
+        Player.systemVolume = true; // the desktop with pactl (Go)
         Nav.lyrics = false;
         Nav.queue = false;
         openSpy.clear();
@@ -176,20 +177,41 @@ TestCase {
         const all = ids.concat(home.rows.news.map(function (a) { return a.id; }), home.pick ? [home.pick.id] : []);
         verify(all.every(function (id, i) { return all.indexOf(id) === i; }), "nothing twice: " + all);
     }
-    // ---- Sailfish OS: the phone's volume only; a car's MPRIS volume changes nothing.
+    // ---- Always played at full. Sailfish OS: the phone's volume only; a car's MPRIS volume
+    // changes nothing.
     function test_no_own_volume() {
         const was = Player.settings.volume;
         try {
             Player.setVolume(0.3);
-            Player.ownVolume = false;
             compare(Player.output.volume, 1, "always full");
+            Player.systemVolume = false;
             Player.command({ cmd: "volume", value: 0.9 });
             compare(Player.settings.volume, 0.3, "MPRIS: ignored");
             compare(Player.output.volume, 1);
         } finally {
-            Player.ownVolume = true;
+            Player.systemVolume = true;
             Player.setVolume(was);
         }
+    }
+    // ---- The speaker button: PipeWire's mute (Go keeps the level), not a level of 0.
+    function test_mute_is_the_streams() {
+        const b = create("PlayerBar.qml", { width: 1200 });
+        const mute = findChildren(b, "").filter(function (c) { return c.level !== undefined; })[0];
+        Player.bridge = fakeBridge;
+        fakeBridge.objectName = "";
+        const was = Player.settings.volume;
+        mute.clicked();
+        verify(JSON.parse(fakeBridge.objectName).toggleMute, "asks Go to toggle the mute");
+        compare(Player.settings.volume, was, "the level is kept");
+        Player.bridge = null;
+    }
+    // ---- A song that could not play: said in the player bar, then the time again.
+    function test_failed_song_is_said() {
+        const b = create("PlayerBar.qml", { width: 1200 });
+        const t = findChild(b, "playTime");
+        Player.failed();
+        compare(t.text, qsTrId("ryugin-la-song_failed"));
+        tryVerify(function () { return t.text !== qsTrId("ryugin-la-song_failed"); }, 6000, "the time comes back");
     }
     // ---- Rediscover: the album picked ahead last time at once, the next one saved.
     function test_random_album_ahead() {
@@ -547,17 +569,16 @@ TestCase {
             const bridge = Qt.createQmlObject("import QtQuick; QtObject {}", root);
             Player.bridge = bridge;
             Player.command({ cmd: "systemVolume", available: true });
-            verify(Player.systemVolume && Player.hasVolume);
-            compare(Player.volume, 1);
+            verify(Player.systemVolume);
+            compare(Player.output.volume, 1);
             Player.setVolume(0.3);
             compare(JSON.parse(bridge.objectName).volume, 0.3, "MPRIS: the stream's");
             Player.command({ cmd: "systemVolume", value: 0.6 }); // changed in the mixer
             compare(Player.settings.volume, 0.6);
             verify(findChild(bar, "volume").visible);
             Player.command({ cmd: "systemVolume", available: false }); // no pactl: the system's alone
-            verify(!Player.hasVolume && !findChild(bar, "volume").visible);
-            Player.ownVolume = true;
-            Player.systemVolume = false;
+            verify(!Player.systemVolume && !findChild(bar, "volume").visible);
+            Player.systemVolume = true;
             Player.settings.volume = was;
             Player.bridge = null;
         } finally {

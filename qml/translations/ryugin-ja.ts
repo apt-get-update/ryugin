@@ -745,5 +745,9 @@
         <source>Nothing to play</source>
         <translation>再生する曲がありません</translation>
     </message>
+    <message id="ryugin-la-song_failed">
+        <source>This song could not play</source>
+        <translation>この曲を再生できません</translation>
+    </message>
 </context>
 </TS>
