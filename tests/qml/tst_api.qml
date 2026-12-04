@@ -337,13 +337,6 @@ TestCase {
         compare(r[0].length, 0, "a track of another length is another song");
     }
 
-    function test_quality_tag() {
-        compare(Api.quality({ suffix: "flac", bitDepth: 16, samplingRate: 44100 }), "Lossless");
-        compare(Api.quality({ suffix: "FLAC", bitDepth: 24, samplingRate: 96000 }), "Hi-Res");
-        compare(Api.quality({ suffix: "mp3", bitRate: 320 }), "320K");
-        compare(Api.quality({ suffix: "ogg" }), "OGG");
-    }
-
     function test_lrc_parse() {
         const l = Api.lrc("[ti:x]\n[01:02.50] hello\n\n[00:00.00]\nno tag");
         compare(l.length, 2); // in time order

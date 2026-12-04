@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as C
 
-// A titled row of albums, or of songs.
 Column {
     id: shelf
     property alias title: head.title
@@ -14,9 +13,14 @@ Column {
     spacing: 14
     visible: loading || albums.length + songs.length > 0
     SectionTitle { id: head }
+    // A margin inside the list on each side: a hovered card grows into it, not cut.
     ListView {
-        width: parent.width
-        height: shelf.card + 60
+        x: -4
+        width: parent.width + 8
+        height: shelf.card + 64
+        leftMargin: 4
+        rightMargin: 4
+        topMargin: 4
         orientation: ListView.Horizontal
         spacing: Nav.phone ? 18 : 14
         clip: true

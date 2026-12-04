@@ -25,12 +25,9 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// songCacheLimit: the song cache's default size (2 GB; the settings change it). The songs
-// played longest ago go first. Covers have no limit: a whole library's take a few MB.
+// The settings change it. Covers have no limit: a whole library's take a few MB.
 const songCacheLimit = 2 << 30
 
-// store: files fetched whole, in dir (cacheKey names them); past limit, the ones used
-// longest ago go. Off (the songs' switch), only the 2 newest stay (fit).
 type store struct {
 	dir   string
 	off   atomic.Bool
@@ -48,34 +45,24 @@ func newStore(dir string, limit int64) *store {
 	return s
 }
 
-// relay: the cache behind Go's relay, songs and covers apart, the covers fetched ahead,
-// and the songs being downloaded: only the song playing (now) and the one after it
-// (want), so a song skipped stops costing data.
+// Only the song playing (now) and the next (want) download: a song skipped stops costing data.
 type relay struct {
 	songs, covers        *store
-	client               *http.Client // Navidrome, for the covers fetched ahead
+	client               *http.Client
 	fetching             atomic.Bool
-	loader               *http.Client // Navidrome, for the songs (no time limit: a song takes long)
+	loader               *http.Client // no time limit: a song takes long
 	mu                   sync.Mutex
 	loads                map[string]*download // by song id
 	now, want, after     string               // the song playing; the one asked ahead, and the one it follows
 	next                 *url.URL             // want, to download once the song playing is there
-	stall, retry, giveUp time.Duration        // stallAfter, retryAfter, giveUpAfter
-	metered              func() bool          // the network costs (mobile data)
+	stall, retry, giveUp time.Duration
+	metered              func() bool
 }
 
 func isCover(u *url.URL) bool { return strings.HasSuffix(u.Path, "/rest/getCoverArt") }
 
-// streamProxy serves Navidrome's streams and covers over plain http on 127.0.0.1, on every
-// platform: Sailfish OS needs it (Chum's FFmpeg has no https), and it keeps the cache in
-// dir/songs and dir/covers. QML asks for prefix + the escaped stream or cover URL; Range
-// works, so seeking works. Only Subsonic stream and getCoverArt URLs go through. A song
-// is downloaded whole (download), a cover fetched whole is saved; the next time they come
-// from there, with no server. prefix without "?u=", + "cache": the settings (control);
-// + "prefetch": the covers to fetch ahead; + "ahead?after=<id>&u=" and a stream URL: the
-// song after the song id, downloaded once that one is there; + "network":
-// {"metered": true} on mobile data.
-// rt is the transport (nil: the default).
+// Plain http on 127.0.0.1: Sailfish's FFmpeg has no https. Also the song and cover cache.
+// QML asks prefix + escaped URL; prefix + "cache" | "prefetch" | "ahead?after=<id>&u=" | "network".
 func streamProxy(rt http.RoundTripper, dir string) (prefix string, err error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -90,6 +77,7 @@ func streamProxy(rt http.RoundTripper, dir string) (prefix string, err error) {
 		stall:  stallAfter, retry: retryAfter, giveUp: giveUpAfter,
 		metered: onMeter,
 	}
+	relayed = cache
 	target := func(r *http.Request) *url.URL { return relayable(r.URL.Query().Get("u")) }
 	proxy := &httputil.ReverseProxy{Transport: rt, Rewrite: func(r *httputil.ProxyRequest) {
 		r.Out.URL = target(r.In)
@@ -123,8 +111,6 @@ func streamProxy(rt http.RoundTripper, dir string) (prefix string, err error) {
 	return "http://" + ln.Addr().String() + "/?u=", nil
 }
 
-// answer answers the settings page (cache), the covers to fetch ahead (prefetch) and
-// the network asked (network). false: r is none of them.
 func (c *relay) answer(w http.ResponseWriter, r *http.Request) bool {
 	switch r.URL.Path {
 	case "/cache":
@@ -139,7 +125,6 @@ func (c *relay) answer(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// relayable is s parsed, when it is a Subsonic stream or cover URL, else nil.
 func relayable(s string) *url.URL {
 	u, err := url.Parse(s)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
@@ -151,8 +136,28 @@ func relayable(s string) *url.URL {
 	return nil
 }
 
-// noURL is err without the URL it names: a Subsonic URL holds the token, kept out of the
-// log.
+// The relay, for MPRIS's cover as a file.
+var relayed *relay
+
+// coverFile is the cache's file for a cover URL through the relay, and the cover's own URL;
+// "" when art is no such URL.
+func coverFile(art string) (string, string) {
+	a, err := url.Parse(art)
+	if err != nil || relayed == nil {
+		return "", ""
+	}
+	u := relayable(a.Query().Get("u"))
+	if u == nil || !isCover(u) || cacheKey(u) == "" {
+		return "", ""
+	}
+	return filepath.Join(relayed.covers.dir, cacheKey(u)), u.String()
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+func fileURL(p string) string { return (&url.URL{Scheme: "file", Path: p}).String() }
+
+// A Subsonic URL holds the token: keep it out of the log.
 func noURL(err error) error {
 	if e := errors.Unwrap(err); e != nil {
 		return e
@@ -160,9 +165,7 @@ func noURL(err error) error {
 	return err
 }
 
-// prefetch fetches the covers the cache lacks, in the background and one at a time: one
-// getCoverArt URL a line in the request's body (QML: Api.prefetchCovers). A list sent while
-// one is being fetched is dropped.
+// Body: a getCoverArt URL a line. One list at a time: one sent meanwhile is dropped.
 func (c *relay) prefetch(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	if c.fetching.CompareAndSwap(false, true) {
@@ -179,8 +182,7 @@ func (c *relay) prefetch(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// fetch saves the cover at s, unless s is not a cover or the cache has it. It returns 1
-// when Navidrome answered, else 0.
+// 1 when Navidrome answered, for the log's count.
 func (c *relay) fetch(s string) int {
 	u := relayable(s)
 	if u == nil || !isCover(u) {
@@ -200,9 +202,7 @@ func (c *relay) fetch(s string) int {
 	return 1
 }
 
-// control applies the settings page's choices, all optional: on (1 or 0: the songs),
-// limit (GB, the songs), clear (songs or covers). It answers the bytes each holds:
-// {"songs": n, "covers": n}.
+// All optional: on=1|0 and limit=<GB> (songs), clear=songs|covers. Answers the bytes held.
 func (c *relay) control(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if on := q.Get("on"); on != "" {
@@ -220,8 +220,7 @@ func (c *relay) control(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprintf(w, `{"songs":%d,"covers":%d}`, c.songs.fit(), c.covers.fit())
 }
 
-// fit trims the store to its limit, and returns the bytes it holds. Off (the songs): only
-// the 2 newest, the song playing and the next.
+// Off (the songs' switch): only the song playing and the next stay.
 func (c *store) fit() int64 {
 	if c.off.Load() {
 		return trim(c.dir, 0, 2)
@@ -229,10 +228,8 @@ func (c *store) fit() int64 {
 	return trim(c.dir, c.limit.Load(), 0)
 }
 
-// save copies a cover to the store as it is read, when res brings the whole file. Not
-// Navidrome's placeholder (a WebP vinyl, sent when it fails to get an album's art, at
-// times only for one size): kept, it hid the art for good. Its covers are JPEG or PNG.
-// Nor Navidrome's error (JSON or XML, with a 200).
+// Not Navidrome's placeholder (a WebP vinyl, sent when it fails to get the art, at times
+// for one size only): kept, it hid the art for good. Nor its errors (JSON or XML, a 200).
 func (c *store) save(res *http.Response) {
 	if placeholder(res) {
 		return
@@ -248,8 +245,7 @@ func (c *store) save(res *http.Response) {
 	}
 }
 
-// placeholder tells a WebP picture by its first bytes ("RIFF", size, "WEBP"), which stay
-// in res's body.
+// WebP: "RIFF", size, "WEBP". Peeked, so the bytes stay in the body.
 func placeholder(res *http.Response) bool {
 	b := bufio.NewReader(res.Body)
 	res.Body = struct {
@@ -260,7 +256,6 @@ func placeholder(res *http.Response) bool {
 	return len(head) == 12 && string(head[:4]) == "RIFF" && string(head[8:]) == "WEBP"
 }
 
-// serve answers with the file of this id from the store, if it is there.
 func (c *store) serve(w http.ResponseWriter, r *http.Request, id string) bool {
 	if id == "" {
 		return false
@@ -277,9 +272,7 @@ func (c *store) serve(w http.ResponseWriter, r *http.Request, id string) bool {
 	return true
 }
 
-// cacheKey names u's file in the cache: a song's id, or "cover.<size>.<id>" for a cover;
-// "" when the id or size is not a plain file name. A disc's cover (Navidrome's
-// "dc-<album>:<disc>", every song of that disc) keeps its ":" as "_".
+// "" when not a plain file name. A disc's cover ("dc-<album>:<disc>") keeps its ":" as "_".
 func cacheKey(u *url.URL) string {
 	q := u.Query()
 	id, size := q.Get("id"), q.Get("size")
@@ -296,7 +289,6 @@ func cacheKey(u *url.URL) string {
 	return id
 }
 
-// plain: only letters, digits, - and _.
 func plain(s string) bool {
 	for _, c := range s {
 		if c != '-' && c != '_' && !unicode.IsLetter(c) && !unicode.IsDigit(c) {
@@ -306,8 +298,7 @@ func plain(s string) bool {
 	return true
 }
 
-// whole is the file's size when res brings all of it (a 200), -1 for a 200 of unknown
-// size (a cover, chunked), else 0.
+// -1: a 200 of unknown size (chunked).
 func whole(res *http.Response) int64 {
 	if res.StatusCode == http.StatusOK {
 		return res.ContentLength
@@ -315,9 +306,7 @@ func whole(res *http.Response) int64 {
 	return 0
 }
 
-// caching copies a cover to f as it is read. Closed with every byte there (read to the
-// end, total of them when known), f becomes the cached file; else it is dropped. Covers
-// have no limit: none goes (fit would read the whole folder at each).
+// Kept only when read whole. No fit for covers: it would read the whole folder each time.
 type caching struct {
 	io.ReadCloser
 	f        *os.File
@@ -344,8 +333,7 @@ func (c *caching) Close() error {
 	return err
 }
 
-// trim deletes the files used longest ago until dir holds at most limit bytes, or only
-// the keep newest, and returns what it holds then. Songs being downloaded stay.
+// Oldest used first; the keep newest stay, and the songs being downloaded.
 func trim(dir string, limit int64, keep int) int64 {
 	entries, _ := os.ReadDir(dir)
 	var files []os.FileInfo
@@ -371,27 +359,23 @@ func trim(dir string, limit int64, keep int) int64 {
 	return size
 }
 
-// A song's download: as fast as the network goes, so that a song is there whole a few
-// seconds after it starts, and Wi-Fi lost on the way out does not stop it. A connection
-// broken or silent for stallAfter is taken up again where it stopped, every retryAfter;
-// after giveUpAfter with no byte, the song fails.
+// A song downloads as fast as it can: Wi-Fi lost on the way out does not stop it.
 var (
 	stallAfter  = 15 * time.Second
 	retryAfter  = 2 * time.Second
 	giveUpAfter = 90 * time.Second
 )
 
-// errBad: Navidrome's answer is not the song (an error, or no room for it here): no retry.
+// No retry: Navidrome's error, or no room here.
 var errBad = errors.New("not a song")
 
-// download: a song being fetched into the songs store (relay.mu guards it). The player
-// reads it as it fills (send); a seek further on waits for the bytes.
+// relay.mu guards it. The player reads it as it fills; a seek further on waits.
 type download struct {
 	file     string // the part as it fills, then the song in the store
 	n, total int64  // bytes there; the size (-1: unknown)
-	kind     string // Content-Type
-	ready    bool   // Navidrome answered: total and kind known
-	done     bool   // every byte there, or failed
+	kind     string
+	ready    bool // Navidrome answered: total and kind known
+	done     bool // every byte there, or failed
 	failed   bool
 	wake     chan struct{} // closed at each change
 	cancel   context.CancelFunc
@@ -402,8 +386,7 @@ func (d *download) changed() {
 	d.wake = make(chan struct{})
 }
 
-// song answers the player with the song at u: from the store, else as it downloads,
-// else (no id, Navidrome's error, no room) through proxy.
+// From the store, else as it downloads, else (no id, Navidrome's error, no room) proxied.
 func (c *relay) song(w http.ResponseWriter, r *http.Request, u *url.URL, proxy http.Handler) {
 	id := cacheKey(u)
 	if id == "" {
@@ -416,8 +399,8 @@ func (c *relay) song(w http.ResponseWriter, r *http.Request, u *url.URL, proxy h
 	}
 }
 
-// play: the player plays the song id. A new one stops the downloads of the others, but
-// the one asked ahead to follow it (asked at times before the player asks for it).
+// A new song stops the other downloads, but the one asked ahead to follow it (at times
+// asked before the player asks for it).
 func (c *relay) play(id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -431,7 +414,7 @@ func (c *relay) play(id string) {
 	c.keep()
 }
 
-// keep (relay.mu held) stops the downloads of songs neither playing nor next.
+// relay.mu held. Stops every download but now and want.
 func (c *relay) keep() {
 	for id, d := range c.loads {
 		if id != c.now && id != c.want {
@@ -441,8 +424,7 @@ func (c *relay) keep() {
 	}
 }
 
-// start downloads the song at u (named id), unless it is being downloaded. nil: no room
-// for it.
+// nil: no room for it.
 func (c *relay) start(u *url.URL, id string) *download {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -452,7 +434,7 @@ func (c *relay) start(u *url.URL, id string) *download {
 	return c.begin(u, id)
 }
 
-// begin (relay.mu held) starts the download.
+// relay.mu held.
 func (c *relay) begin(u *url.URL, id string) *download {
 	_ = os.MkdirAll(c.songs.dir, 0o755)
 	f, err := os.CreateTemp(c.songs.dir, ".part-*")
@@ -466,8 +448,7 @@ func (c *relay) begin(u *url.URL, id string) *download {
 	return d
 }
 
-// ahead: the song at u follows the song after. It is downloaded once the others are
-// there, unless the store has it; a song asked ahead before stops.
+// Downloaded once the others are done, unless the store has it.
 func (c *relay) ahead(u *url.URL, after string) {
 	id := cacheKey(u)
 	if id == "" || isCover(u) {
@@ -487,9 +468,8 @@ func (c *relay) ahead(u *url.URL, after string) {
 	c.begin(u, id)
 }
 
-// load fetches the song into f, taking a broken connection up again where it stopped.
 func (c *relay) load(ctx context.Context, d *download, f *os.File, u *url.URL, id string) {
-	last := time.Now() // the last byte got
+	last := time.Now()
 	err := c.pull(ctx, d, f, u, &last)
 	for again(ctx, err, last, c.giveUp) {
 		log.Println("song: taken up again:", err)
@@ -506,13 +486,10 @@ func (c *relay) load(ctx context.Context, d *download, f *os.File, u *url.URL, i
 	c.finish(d, id, err == nil)
 }
 
-// again: the download failed with err, can be taken up again, and is not given up.
 func again(ctx context.Context, err error, last time.Time, giveUp time.Duration) bool {
 	return err != nil && !errors.Is(err, errBad) && ctx.Err() == nil && time.Since(last) <= giveUp
 }
 
-// pull asks Navidrome for the song from the bytes there on, and appends them to f; last:
-// when the last byte came.
 func (c *relay) pull(ctx context.Context, d *download, f *os.File, u *url.URL, last *time.Time) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -535,13 +512,12 @@ func (c *relay) pull(ctx context.Context, d *download, f *os.File, u *url.URL, l
 	return c.copyIn(d, f, res.Body)
 }
 
-// alive: a song's body; each byte read puts the watch back, the bytes skipped of a song
-// taken up again from its start too.
+// Each byte read resets the stall watch, also the bytes skipped when taken up from the start.
 type alive struct {
 	io.ReadCloser
 	watch *time.Timer
 	stall time.Duration
-	last  *time.Time // when the last byte came
+	last  *time.Time
 }
 
 func (a *alive) Read(p []byte) (int, error) {
@@ -553,7 +529,6 @@ func (a *alive) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// copyIn appends body to f.
 func (c *relay) copyIn(d *download, f *os.File, body io.Reader) error {
 	buf := make([]byte, 64<<10)
 	for {
@@ -576,7 +551,6 @@ func (c *relay) copyIn(d *download, f *os.File, body io.Reader) error {
 	}
 }
 
-// ignore is err, nil when it is ok.
 func ignore(err, ok error) error {
 	if errors.Is(err, ok) {
 		return nil
@@ -584,8 +558,7 @@ func ignore(err, ok error) error {
 	return err
 }
 
-// answered checks Navidrome's answer to the song asked from byte from on: the first one
-// gives its size and type; a later one, without Range, is read up to from.
+// The first answer gives size and type; a later one without Range is read up to from.
 func (c *relay) answered(d *download, res *http.Response, from int64) error {
 	ct := res.Header.Get("Content-Type")
 	switch {
@@ -606,7 +579,6 @@ func (c *relay) answered(d *download, res *http.Response, from int64) error {
 	return nil
 }
 
-// finish moves the song whole into the store (else drops it), and starts the next.
 func (c *relay) finish(d *download, id string, ok bool) {
 	c.mu.Lock()
 	if c.loads[id] == d {
@@ -630,8 +602,8 @@ func (c *relay) finish(d *download, id string, ok bool) {
 	}
 }
 
-// send answers r with the song as it downloads (Range works). false: d is nil or failed
-// before Navidrome answered, so the proxy asks Navidrome (its error reaches the player).
+// false: d is nil or failed before Navidrome answered; the proxy then asks, so Navidrome's
+// error reaches the player.
 func (c *relay) send(w http.ResponseWriter, r *http.Request, d *download) bool {
 	if d == nil {
 		return false
@@ -653,7 +625,7 @@ func (c *relay) send(w http.ResponseWriter, r *http.Request, d *download) bool {
 	return true
 }
 
-// copyOut sends bytes [from, to) of d's file f (to -1: to the end) as they come.
+// [from, to), to -1: to the end.
 func (c *relay) copyOut(w http.ResponseWriter, r *http.Request, d *download, f *os.File, from, to int64) {
 	buf := make([]byte, 64<<10)
 	for to < 0 || from < to {
@@ -673,8 +645,7 @@ func (c *relay) copyOut(w http.ResponseWriter, r *http.Request, d *download, f *
 	}
 }
 
-// until waits for d to hold more than from bytes (from -1: Navidrome's answer), or to be
-// done, and returns the bytes there. false: r is gone.
+// from -1: waits for Navidrome's answer. false: r is gone.
 func (c *relay) until(d *download, r *http.Request, from int64) (int64, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -692,8 +663,7 @@ func (c *relay) until(d *download, r *http.Request, from int64) (int64, bool) {
 	return d.n, true
 }
 
-// part writes the headers for r's Range of a song of total bytes, and returns it:
-// [from, to), to -1 for to the end of a song of unknown size.
+// [from, to), to -1: the end of a song of unknown size.
 func part(w http.ResponseWriter, r *http.Request, total int64) (from, to int64) {
 	if total < 0 {
 		return 0, -1
@@ -716,15 +686,13 @@ func part(w http.ResponseWriter, r *http.Request, total int64) (from, to int64) 
 	return from, to
 }
 
-// onMeter is metered on the system bus; false without one.
 var onMeter = func() bool {
 	conn, err := dbus.SystemBus()
 	return err == nil && metered(conn)
 }
 
-// metered: the network in use costs, as mobile data. Sailfish OS: connman's first service
-// connected (the one in use) is cellular. Elsewhere: NetworkManager says it is metered
-// (yes, or guessed yes). Neither there: false.
+// Sailfish: connman's first connected service (the one in use) is cellular. Elsewhere:
+// NetworkManager's Metered says yes or guess-yes.
 func metered(conn *dbus.Conn) bool {
 	var services []struct {
 		Path  dbus.ObjectPath

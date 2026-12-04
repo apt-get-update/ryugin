@@ -3,9 +3,7 @@ import Sailfish.Silica 1.0
 import "../qml" as R
 import "components"
 
-// Ryūgin on Sailfish OS (Keel: Silica on Qt 6). The library, playback and Navidrome are the
-// desktop's (qml/: Api, Player); this tree is the Silica UI over them. Go (main_silica.go)
-// sets goBridge and goStreamProxy, and sends commands through goCommand.
+// The Silica UI over the desktop's Api and Player (qml/).
 ApplicationWindow {
     id: app
 
@@ -92,7 +90,45 @@ ApplicationWindow {
         function onOpenPlaylist(id, name) { app.openPage("PlaylistPage", { playlistId: id, name: name }) }
     }
 
+    // The "player" audio class, as Jolla's players ask for it (Nemo.Policy, from Keel): while a
+    // song plays the volume keys set the media volume, not the ringer's; a call or another
+    // player takes the sound, and the song pauses. Held while playing, let go on pause. Made
+    // here, as Nemo.Ngf is: a phone without the module still plays (then as "othermedia").
+    property QtObject audioClass: null
+    function askAudioClass() {
+        try {
+            audioClass = Qt.createQmlObject("import Nemo.Policy 1.0; Permissions { applicationClass: 'player'; autoRelease: true; Resource { type: Resource.AudioPlayback } }", app, "audioClass")
+        } catch (e) {
+            console.log("audio class:", e)
+            return
+        }
+        audioClass.enabled = Qt.binding(function () { return R.Player.going && !R.Player.paused })
+        var pause = function () { if (R.Player.playing) R.Player.media.pause() }
+        audioClass.lost.connect(pause)
+        audioClass.denied.connect(pause)
+        audioClass.releasedByManager.connect(pause)
+    }
+
+    // A song that could not play: a passing notification, as Jolla's media player does.
+    property QtObject failNotice: null
+    Connections {
+        target: R.Player
+        function onFailed() {
+            if (!app.failNotice) {
+                try {
+                    app.failNotice = Qt.createQmlObject("import Nemo.Notifications 1.0; Notification { isTransient: true; urgency: Notification.Critical; icon: 'icon-system-warning' }", app, "failNotice")
+                } catch (e) {
+                    console.log("notice:", e)
+                    return
+                }
+            }
+            app.failNotice.previewBody = qsTrId("ryugin-la-song_failed")
+            app.failNotice.publish()
+        }
+    }
+
     Component.onCompleted: {
+        askAudioClass()
         // Context properties from Go: unknown to qmllint.
         if (typeof goBridge !== "undefined") {
             R.Player.bridge = goBridge // qmllint disable unqualified
@@ -150,7 +186,6 @@ ApplicationWindow {
         readonly property int orientation: pageStack.currentPage ? pageStack.currentPage.orientation : Orientation.Portrait
         readonly property bool landscape: (orientation & Orientation.LandscapeMask) !== 0
         readonly property Item shown: turns.count === 2 ? turns.itemAt(landscape ? 1 : 0) : null
-        // The page's turn, in degrees.
         readonly property int angle: orientation === Orientation.Landscape ? 90
                                    : orientation === Orientation.PortraitInverted ? 180
                                    : orientation === Orientation.LandscapeInverted ? 270 : 0

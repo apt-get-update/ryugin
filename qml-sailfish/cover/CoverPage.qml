@@ -2,10 +2,7 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// The home screen's card, as the media player's (and 1.2's qt-runner cover): the song's
-// art with its artist and title, dimmed while paused, with play/pause and next. Idle
-// (nothing played yet this run): the last 3 albums played, one large and two small, with
-// play; with none, the app's icon and name.
+// Idle (nothing played yet this run): the last 3 albums played; with none, the app's icon.
 CoverBackground {
     id: cover
 
@@ -109,7 +106,6 @@ CoverBackground {
         width: parent.width - 2 * Theme.paddingMedium
         spacing: Theme.paddingSmall
         visible: !cover.idle
-        // Paused: dimmed, as 1.2's.
         opacity: R.Player.playing ? 1.0 : Theme.opacityHigh
 
         // The time played, large at the top, as Jolla's Media cover.

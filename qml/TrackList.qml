@@ -1,19 +1,23 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls as C
 
-// Tracks as SPlayer's cards (number, cover, title over artist); click one to play the
-// list from there. The playing track is lit.
 ListView {
     id: list
     property var tracks: []
+    // A playlist's page: all its songs (tracks may be a search's part of them), and whether
+    // the user may change it (Navidrome lets its owner only).
+    property string playlistId: ""
+    property var all: tracks
+    property bool editable: false
     property bool showArtist: true
     property bool showNumber: true
-    // On an album's page: each disc of a multi-disc album opens with its name and cover.
     property var album: null
+    readonly property bool showCover: album === null
     model: tracks
     interactive: false
     height: contentHeight
-    spacing: 12
+    spacing: 2
     // In a page that scrolls (view: Page.qml, the list in its column), only the rows in
     // sight are made, with a page's height more on each side: all 500 rows of a long
     // playlist took 0.7 s to open. seen: the page's top in the list.
@@ -26,7 +30,6 @@ ListView {
         required property var modelData
         required property int index
         width: list.width
-        spacing: 8
         Item {
             visible: list.album !== null && Api.discStart(list.tracks, entry.index)
             width: parent.width
@@ -61,17 +64,22 @@ ListView {
             readonly property bool isCurrent: Player.current !== null && Player.current.id === modelData.id
             property bool starred: modelData.starred
             width: list.width
-            height: 76
-            radius: 8
-            color: area.containsMouse ? Theme.card : Theme.panel
-            border.color: Theme.border
+            height: list.showCover ? 56 : 44
+            radius: Theme.radius
+            color: Theme.lit(row.isCurrent, area.containsMouse)
             Behavior on color { ColorAnimation { duration: 120 } }
             MouseArea {
                 id: area
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: Player.play(list.tracks, row.index)
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: function (m) {
+                    if (m.button === Qt.RightButton)
+                        list.openMenu(row.index);
+                    else
+                        Player.play(list.tracks, row.index);
+                }
             }
             Item {
                 id: num
@@ -96,21 +104,33 @@ ListView {
                 anchors.left: num.right
                 anchors.leftMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                width: 48
-                height: 48
-                radius: 6
+                visible: list.showCover
+                width: visible ? 40 : 0
+                height: width
+                radius: Theme.radius
                 size: 96
-                coverId: row.modelData.cover
+                coverId: visible ? row.modelData.cover : ""
             }
             Column {
                 anchors.left: thumb.right
-                anchors.leftMargin: 14
-                anchors.right: dur.left
+                anchors.leftMargin: list.showCover ? 14 : 6
+                anchors.right: lyricsMark.active ? lyricsMark.left : dur.left
                 anchors.rightMargin: 16
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                spacing: 3
                 Text { width: parent.width; text: row.modelData.title; color: row.isCurrent ? Theme.gold : Theme.text; font.pixelSize: 14; elide: Text.ElideRight }
                 Text { width: parent.width; visible: list.showArtist; text: row.modelData.artist; color: Theme.dim; font.pixelSize: 12; elide: Text.ElideRight }
+            }
+            // The song's lyrics: the mic synced (by line or by word), the quote the text only;
+            // made for those songs only, as the heart.
+            Loader {
+                id: lyricsMark
+                readonly property string kind: Player.lyricsMark(row.modelData.id)
+                active: kind !== ""
+                anchors.right: dur.left
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                sourceComponent: Icon { name: lyricsMark.kind; size: 14; color: Theme.faint }
             }
             Text {
                 id: dur
@@ -141,5 +161,88 @@ ListView {
                 function onLiked(songId, on) { if (songId === row.modelData.id) row.starred = on; }
             }
         }
+    }
+
+    // A right click on a song: one menu for all the rows (one each weighed on a long list).
+    // Playlists: the user's own, asked as it opens; a song is added at their end.
+    function openMenu(index) {
+        songMenu.at = index;
+        Api.playlists(function (l) { songMenu.playlists = l.filter(function (p) { return Api.mine(p.owner); }); });
+        songMenu.popup();
+    }
+    // Navidrome said no: why, for a while over the page.
+    function said(e) {
+        if (e) {
+            note.text = e;
+            note.open();
+        }
+    }
+    // Out by its place in the whole playlist (tracks may be filtered); Api checks it first.
+    function removeSong(song) {
+        Api.removeFromPlaylist(playlistId, all.indexOf(song), all.map(function (t) { return t.id; }), said);
+    }
+    C.Menu {
+        id: songMenu
+        property int at: -1
+        property var playlists: []
+        readonly property var song: at >= 0 && at < list.tracks.length ? list.tracks[at] : null
+        C.MenuItem { text: qsTrId("ryugin-me-add_to_queue"); onTriggered: Player.enqueue([songMenu.song]) }
+        C.Menu {
+            id: addTo
+            title: /*% "Add to playlist" */ qsTrId("ryugin-me-add_to_playlist")
+            C.MenuItem { objectName: "newPlaylist"; text: /*% "New playlist" */ qsTrId("ryugin-me-new_playlist"); onTriggered: naming.open() }
+            C.MenuSeparator {}
+            Instantiator {
+                model: songMenu.playlists
+                delegate: C.MenuItem {
+                    required property var modelData
+                    text: modelData.name
+                    onTriggered: Api.addToPlaylist(modelData.id, [songMenu.song.id], list.said)
+                }
+                onObjectAdded: function (i, o) { addTo.insertItem(i + 2, o); }
+                onObjectRemoved: function (i, o) { addTo.removeItem(o); }
+            }
+        }
+        C.MenuItem {
+            visible: list.album === null && !!songMenu.song && songMenu.song.albumId !== ""
+            height: visible ? implicitHeight : 0
+            text: qsTrId("ryugin-me-go_to_album")
+            onTriggered: Nav.openAlbum(songMenu.song.albumId)
+        }
+        C.MenuItem {
+            objectName: "removeFromPlaylist"
+            visible: list.editable
+            height: visible ? implicitHeight : 0
+            text: /*% "Remove from playlist" */ qsTrId("ryugin-me-remove_from_playlist")
+            onTriggered: list.removeSong(songMenu.song)
+        }
+    }
+    // A new playlist with the song: its name, then it is made.
+    C.Popup {
+        id: naming
+        parent: C.Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        padding: 16
+        background: Rectangle { color: Theme.popup; radius: Theme.radius; border.color: Theme.border }
+        onOpened: { newName.text = ""; newName.forceActiveFocus(); }
+        contentItem: Field {
+            id: newName
+            objectName: "newPlaylistName"
+            implicitWidth: 300
+            icon: "list-plus"
+            placeholderText: qsTrId("ryugin-ph-new_playlist_s_name")
+            onAccepted: {
+                if (text.trim() !== "")
+                    Api.createPlaylist(text.trim(), [songMenu.song.id], function (e) { list.said(e); if (!e) naming.close(); });
+            }
+        }
+    }
+    C.ToolTip {
+        id: note
+        parent: C.Overlay.overlay
+        x: (parent.width - width) / 2
+        y: parent.height - height - 96
+        timeout: 4000
     }
 }

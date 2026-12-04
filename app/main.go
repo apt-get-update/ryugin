@@ -1,7 +1,5 @@
-// Ryūgin: a Navidrome player. The UI, the Subsonic calls and playback are QML (qml/); Go
-// starts it, serves MPRIS (mpris.go) so media keys and shell widgets work, relays and
-// caches the streams and covers (stream.go), takes each cover's colours (color.go) and, on
-// Sailfish OS, tells the keyboard how the app faces (container.go).
+// Ryūgin: a Navidrome player. The UI, Subsonic calls and playback are QML (qml/); Go adds
+// MPRIS, the stream relay and cache, cover colours and, on Sailfish OS, the keyboard link.
 //
 // Bridge: QML sends JSON to Go by setting goBridge.objectName; Go sends JSON to QML by
 // setting the root window's goCommand property.
@@ -22,10 +20,9 @@ import (
 
 const appID = "ryugin"
 
-// version is set by the build: -ldflags "-X main.version=1.0.0".
+// Set by the build: -ldflags "-X main.version=1.0.0".
 var version = "dev"
 
-// qmlDir is the first of dirs that holds the file main (Main.qml, Keel's ryugin.qml), or "".
 func qmlDir(main string, dirs ...string) string {
 	for _, dir := range dirs {
 		if _, err := os.Stat(filepath.Join(dir, main)); dir != "" && err == nil {
@@ -35,7 +32,6 @@ func qmlDir(main string, dirs ...string) string {
 	return ""
 }
 
-// qtSetup sets what Qt needs before its application: names, 8 bits per colour.
 func qtSetup() {
 	qt.QCoreApplication_SetOrganizationName(appID)
 	qt.QCoreApplication_SetApplicationName(appID)
@@ -51,13 +47,11 @@ func qtSetup() {
 	qt.QSurfaceFormat_SetDefaultFormat(f)
 }
 
-// Qt runs on the main thread: main's goroutine stays on it from the start (Keel makes its
-// application in C, and the desktop checks D-Bus before making its own).
+// Qt runs on the main thread from the start: Keel makes its application in C, and the
+// desktop checks D-Bus before making its own.
 func init() { runtime.LockOSThread() }
 
-// translate loads the texts (qsTrId in QML, qtTrId in Go) as Sailfish apps do: the English
-// (ryugin_eng_en.qm) under the system's language (ryugin-<lang>.qm), from qml/translations
-// (make ts, make qm). A missing file leaves its translator empty.
+// As Sailfish apps do: the English (ryugin_eng_en.qm) under the system's language.
 func translate(dir string) {
 	english, local := qt.NewQTranslator(), qt.NewQTranslator()
 	english.Load4("ryugin_eng_en", dir)
@@ -66,11 +60,9 @@ func translate(dir string) {
 	qt.QCoreApplication_InstallTranslator(local)
 }
 
-// iconDir: the desktop theme's icons drawn as PNGs (themeIcons), for QML's goIconDir;
-// iconNames, the ones drawn (space-separated), for goIconNames. None on Sailfish OS.
+// The desktop theme's icons drawn by themeIcons; none on Sailfish OS.
 var iconDir, iconNames string
 
-// setContext gives QML goBridge and goStreamProxy, and returns the bridge.
 func setContext(ctx *qml.QQmlContext) *qt.QObject {
 	bridge := qt.NewQObject()
 	ctx.SetContextProperty("goBridge", bridge)
@@ -78,7 +70,6 @@ func setContext(ctx *qml.QQmlContext) *qt.QObject {
 		ctx.SetContextProperty2("goIconDir", qt.NewQVariant14("file://"+iconDir+"/"))
 		ctx.SetContextProperty2("goIconNames", qt.NewQVariant14(iconNames))
 	}
-	// Streams through Go (stream.go): Sailfish OS's https, and the song cache.
 	cache, _ := os.UserCacheDir()
 	if prefix, err := streamProxy(nil, filepath.Join(cache, appID)); err == nil {
 		ctx.SetContextProperty2("goStreamProxy", qt.NewQVariant14(prefix))
@@ -86,7 +77,7 @@ func setContext(ctx *qml.QQmlContext) *qt.QObject {
 	return bridge
 }
 
-// sender sends QML a command (Go -> QML), from any goroutine.
+// From any goroutine.
 func sender(root *qt.QObject) func(map[string]any) {
 	n := 0
 	return func(cmd map[string]any) {
@@ -101,7 +92,6 @@ func sender(root *qt.QObject) func(map[string]any) {
 	}
 }
 
-// startMpris puts the player on the session bus, or returns nil (and says why).
 func startMpris(send func(map[string]any)) *mpris {
 	conn, err := sessionBus()
 	var player *mpris
@@ -114,11 +104,50 @@ func startMpris(send func(map[string]any)) *mpris {
 	return player
 }
 
-// fromQML handles what QML sends (QML -> Go): the player state for MPRIS, the way the app
-// faces for the keyboard, or a cover to take the colours from.
+// The stream's volume to set (the desktop: volume.go); nil when the system's is not reachable.
+var setVolume func(float64)
+
+// The speaker button: the stream's mute (volume.go); nil when the system's is not reachable.
+var toggleMute func()
+
+// The window border in the song's colours (border.go: Umbriel); nil elsewhere.
+var setBorder func(focused, unfocused string)
+
+// The asks for the system around the app: the stream's volume and mute, the window border.
+type systemAsk struct {
+	SetVolume  *float64 `json:"setVolume"`
+	ToggleMute bool     `json:"toggleMute"`
+	Border     *struct {
+		Focused   string `json:"focused"`
+		Unfocused string `json:"unfocused"`
+	} `json:"border"`
+}
+
+// Done when it was one of those (false: the message is another's).
+func (a systemAsk) do() bool {
+	switch {
+	case a.SetVolume != nil:
+		if setVolume != nil {
+			setVolume(*a.SetVolume)
+		}
+	case a.ToggleMute:
+		if toggleMute != nil {
+			go toggleMute()
+		}
+	case a.Border != nil:
+		if setBorder != nil {
+			go setBorder(a.Border.Focused, a.Border.Unfocused)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
 func fromQML(player *mpris, send func(map[string]any)) func(string) {
 	return func(msg string) {
 		var req struct {
+			systemAsk
 			CoverURL string  `json:"coverUrl"`
 			Side     float64 `json:"side"`
 			Keyboard *struct {
@@ -127,7 +156,7 @@ func fromQML(player *mpris, send func(map[string]any)) func(string) {
 			} `json:"keyboard"`
 			playerState
 		}
-		if json.Unmarshal([]byte(msg), &req) != nil {
+		if json.Unmarshal([]byte(msg), &req) != nil || req.do() {
 			return
 		}
 		switch {

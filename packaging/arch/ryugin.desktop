@@ -1,7 +1,15 @@
 [Desktop Entry]
 Type=Application
 Name=Ryūgin
+GenericName=Music Player
+GenericName[fr]=Lecteur de musique
+GenericName[ja]=音楽プレーヤー
 Comment=Navidrome player with synced lyrics
+Comment[fr]=Lecteur Navidrome avec paroles synchronisées
+Comment[ja]=同期歌詞つきの Navidrome プレーヤー
+Keywords=music;player;navidrome;subsonic;lyrics;karaoke;
+Keywords[fr]=musique;lecteur;navidrome;subsonic;paroles;karaoké;
+Keywords[ja]=音楽;プレーヤー;navidrome;subsonic;歌詞;カラオケ;
 Exec=ryugin
 Icon=ryugin
 Terminal=false

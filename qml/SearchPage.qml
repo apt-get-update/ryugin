@@ -1,15 +1,23 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// Results for the search pill in the top bar.
 Page {
     id: page
     objectName: "search"
     property string query: ""
     property var result: ({ artists: [], albums: [], songs: [] })
-    title: query === "" ? "Search" : "“" + query + "”"
+    function focusField() { field.forceActiveFocus(); }
+    heading: Field {
+        id: field
+        objectName: "searchField"
+        width: Math.min(480, page.width - 120)
+        icon: "search"
+        text: page.query
+        placeholderText: qsTrId("ryugin-ph-search_artists_albums_songs") // the phone's words
+        onTextEdited: page.query = text.trim()
+    }
+    Component.onCompleted: { wait.restart(); field.forceActiveFocus(); }
     onQueryChanged: wait.restart()
-    Component.onCompleted: wait.restart()
     Timer {
         id: wait
         interval: 250

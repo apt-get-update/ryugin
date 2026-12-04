@@ -3,15 +3,17 @@
 # The latest commit, uncommitted changes included: PKGBUILD-git (ryugin-git).
 
 pkgname=ryugin
-pkgver=2.0.0beta3
+pkgver=2.0.0
 pkgrel=1
 pkgdesc="Navidrome player with synced lyrics (Go + QML)"
 arch=('x86_64')
 license=('AGPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'qt6-imageformats')
-optdepends=('qqc2-desktop-style: controls in the desktop style (Kvantum, Breeze)')
+optdepends=('qqc2-desktop-style: controls in the desktop style (Kvantum, Breeze)'
+            'purpose: the KDE share menu (KDE Connect, email...) for share links')
 makedepends=('go' 'git' 'qt6-tools')
-source=("$pkgname::git+file://${startdir%/packaging/arch}#tag=v${pkgver/beta/-beta}") # 2.0.0beta3: v2.0.0-beta3
+options=('!lto') # cgo with LTO: a slow link of the Qt bindings at each build, for nothing in a Go binary
+source=("$pkgname::git+file://${startdir%/packaging/arch}#tag=v${pkgver/beta/-beta}") # 2.0.0: v2.0.0, 2.0.0beta3: v2.0.0-beta3
 sha256sums=('SKIP')
 
 build() {
@@ -30,4 +32,5 @@ package() {
   rm "$pkgdir/usr/share/$pkgname"/qml/translations/*.ts # the .qm only
   install -Dm644 "packaging/arch/$pkgname.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
   install -Dm644 qml/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/$pkgname.png"
+  install -Dm644 art/icon-tray-symbolic.svg "$pkgdir/usr/share/icons/hicolor/scalable/status/$pkgname-tray-symbolic.svg"
 }

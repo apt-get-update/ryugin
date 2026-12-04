@@ -1,6 +1,5 @@
 import QtQuick
 
-// A rounded, bordered card; hoverable cards light up and can be clicked.
 Rectangle {
     id: card
     property bool hoverable: false

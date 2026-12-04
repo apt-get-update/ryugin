@@ -2,10 +2,6 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// A row of albums, or of songs (songs set: recently played), under a section header, flicked
-// sideways. Hidden while empty. A tap opens an album, or plays the songs from the one
-// tapped (as 1.2's); a long press opens a menu under the row: play the album (a song's:
-// from it).
 Column {
     id: shelf
 
@@ -16,8 +12,7 @@ Column {
     property ContextMenu _menu: null
 
     width: parent.width
-    property bool shown: true // Settings › Home can hide it
-    visible: shown && albums.length + songs.length > 0
+    visible: albums.length + songs.length > 0
 
     SectionHeader {
         id: header

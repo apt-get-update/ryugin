@@ -27,6 +27,7 @@ TestCase {
     function init() {
         Player.repeat = "off";
         Player.bridge = null;
+        Player.systemVolume = true; // the desktop with pactl (Go)
         Nav.lyrics = false;
         Nav.queue = false;
         openSpy.clear();
@@ -62,13 +63,27 @@ TestCase {
                 "PlaylistsPage.qml", "PlaylistPage.qml", "SearchPage.qml", "SettingsPage.qml", "PlayerBar.qml",
                 "NowPlaying.qml", "QueuePanel.qml", "Sidebar.qml", "Header.qml", "TrackList.qml", "AlbumCard.qml",
                 "Shelf.qml", "Scroller.qml", "AlbumGrid.qml", "Cover.qml", "Card.qml", "Field.qml", "Toggle.qml", "TextButton.qml",
-                "IconButton.qml", "Glyph.qml", "GoldSlider.qml", "WhiteSlider.qml", "SectionTitle.qml", "Icon.qml"]
+                "IconButton.qml", "Glyph.qml", "GoldSlider.qml", "SectionTitle.qml", "Icon.qml", "TitleSearch.qml"]
             .map(function (f) { return { tag: f, file: f }; });
     }
     function test_component_loads(d) {
         const o = create(d.file, { width: 1000, height: 700 });
         wait(50);
         verify(o.visible !== undefined);
+    }
+
+    // ---- A button Tab reached: Enter presses it (Space is play/pause, Main.qml).
+    function test_enter_presses_button_data() {
+        return [{ tag: "icon", file: "IconButton.qml" }, { tag: "text", file: "TextButton.qml" }];
+    }
+    function test_enter_presses_button(d) {
+        const b = create(d.file, { width: 40, height: 40 });
+        let pressed = 0;
+        b.clicked.connect(function () { pressed++; });
+        b.children[0].forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Enter);
+        compare(pressed, 2);
     }
 
     // ---- Every icon name in the QML has an SVG in Icons.qml.
@@ -98,7 +113,7 @@ TestCase {
                     continue;
                 for (const lit of m[2].match(/"[a-z0-9-]+"/g) || []) {
                     const n = lit.slice(1, -1);
-                    if (/^[a-z]+(-[a-z0-9]+)*$/.test(n) && n.indexOf("ryugin-") !== 0 && ["home", "albums", "favorites", "starred", "artists", "playlists", "settings", "search", "lyrics", "queue", "navidrome", "look", "cache", "about"].indexOf(n) < 0) {
+                    if (/^[a-z]+(-[a-z0-9]+)*$/.test(n) && n.indexOf("ryugin-") !== 0 && ["home", "albums", "favorites", "starred", "artists", "playlists", "settings", "search", "lyrics", "queue", "navidrome", "look", "cache", "shortcuts", "about"].indexOf(n) < 0) {
                         seen++;
                         if (!Icons.svg[n])
                             missing.push(f + ": " + n);
@@ -120,22 +135,12 @@ TestCase {
         compare(create("Icon.qml", { name: "no-such-icon" }).image.source.toString(), "");
     }
 
-    // ---- Album cards: click opens, double-click and ▶ play the whole album.
+    // ---- Album cards: a click opens at once (no wait for a double-click), ▶ plays the album.
     function test_album_card_click_opens_album() {
         const card = create("AlbumCard.qml", { album: album() });
         mouseClick(card, 60, 60);
-        openSpy.wait(1000);
+        compare(openSpy.count, 1, "at once");
         compare(openSpy.signalArguments[0][0], "a");
-    }
-    function test_album_card_double_click_plays_album() {
-        Player.play([], 0);
-        const card = create("AlbumCard.qml", { album: album() });
-        mouseDoubleClickSequence(card, 60, 60);
-        tryVerify(function () { return Player.queue.length === 3; }, 5000);
-        compare(Player.index, 0);
-        compare(Player.current.title, "Blink");
-        wait(400);
-        compare(openSpy.count, 0, "a double-click must not also open the album");
     }
     function test_album_card_play_button() {
         Player.play([], 0);
@@ -165,9 +170,98 @@ TestCase {
     function test_home_recent_songs() {
         Player.play(albumTracks(), 1);
         const home = create("HomePage.qml", { width: 1200, height: 800 });
-        const shelf = findChild(home, "recentSongs");
-        verify(shelf.visible);
-        compare(shelf.songs[0].id, Player.current.id);
+        tryVerify(function () { return home.recent.length > 0; }, 5000);
+        const ids = home.rows.resume.map(function (a) { return a.id; });
+        verify(ids.indexOf(Player.current.albumId) < 0, "never the album playing");
+        verify(ids.length <= 5, "5 at most");
+        const all = ids.concat(home.rows.news.map(function (a) { return a.id; }), home.pick ? [home.pick.id] : []);
+        verify(all.every(function (id, i) { return all.indexOf(id) === i; }), "nothing twice: " + all);
+    }
+    // ---- Always played at full. Sailfish OS: the phone's volume only; a car's MPRIS volume
+    // changes nothing.
+    function test_no_own_volume() {
+        const was = Player.settings.volume;
+        try {
+            Player.setVolume(0.3);
+            compare(Player.output.volume, 1, "always full");
+            Player.systemVolume = false;
+            Player.command({ cmd: "volume", value: 0.9 });
+            compare(Player.settings.volume, 0.3, "MPRIS: ignored");
+            compare(Player.output.volume, 1);
+        } finally {
+            Player.systemVolume = true;
+            Player.setVolume(was);
+        }
+    }
+    // ---- The speaker button: PipeWire's mute (Go keeps the level), not a level of 0.
+    function test_mute_is_the_streams() {
+        const b = create("PlayerBar.qml", { width: 1200 });
+        const mute = findChildren(b, "").filter(function (c) { return c.level !== undefined; })[0];
+        Player.bridge = fakeBridge;
+        fakeBridge.objectName = "";
+        const was = Player.settings.volume;
+        mute.clicked();
+        verify(JSON.parse(fakeBridge.objectName).toggleMute, "asks Go to toggle the mute");
+        compare(Player.settings.volume, was, "the level is kept");
+        Player.bridge = null;
+    }
+    // ---- A song that could not play: said in the player bar, then the time again.
+    function test_failed_song_is_said() {
+        const b = create("PlayerBar.qml", { width: 1200 });
+        const t = findChild(b, "playTime");
+        Player.failed();
+        compare(t.text, qsTrId("ryugin-la-song_failed"));
+        tryVerify(function () { return t.text !== qsTrId("ryugin-la-song_failed"); }, 6000, "the time comes back");
+    }
+    // ---- Rediscover: the album picked ahead last time at once, the next one saved.
+    function test_random_album_ahead() {
+        const was = Api.known.nextPick;
+        try {
+            Api.known.nextPick = JSON.stringify({ id: "ahead", title: "Ahead", artist: "A", cover: "" });
+            let got = null;
+            Api.randomAlbum(function (a) { got = a; });
+            compare(got.id, "ahead", "at once, no wait for the server");
+            tryVerify(function () { return JSON.parse(Api.known.nextPick).id !== "ahead"; }, 5000);
+            const next = JSON.parse(Api.known.nextPick).id;
+            got = null;
+            Api.randomAlbum(function (a) { got = a; });
+            compare(got.id, next, "the next start: the one saved");
+            Api.known.nextPick = "";
+            got = null;
+            Api.randomAlbum(function (a) { got = a; });
+            tryVerify(function () { return got !== null; }, 5000);
+            verify(JSON.parse(Api.known.nextPick).id !== got.id, "none saved: one shown, another saved");
+        } finally {
+            Api.known.nextPick = was;
+        }
+    }
+    // ---- A song row's lyrics icon: the mic synced, the quote the text only, none unknown.
+    function test_lyrics_mark() {
+        const saved = Player.settings.sung, known = Player.sung;
+        try {
+            Player.learn("m1", "synced");
+            Player.learn("m2", "plain");
+            compare(Player.lyricsMark("m1"), "karaoke-mic");
+            compare(Player.lyricsMark("m2"), "text-quote");
+            compare(Player.lyricsMark("m3"), "", "not known yet: nothing");
+            const list = create("TrackList.qml", { width: 900, tracks: [{ id: "m1", title: "Sung", artist: "A", album: "B", cover: "", starred: false, duration: 60 }, { id: "m3", title: "Unknown", artist: "A", album: "B", cover: "", starred: false, duration: 60 }] });
+            const marks = findChildren(list, "").filter(function (c) { return c.kind !== undefined && c.sourceComponent !== undefined; });
+            compare(marks.map(function (m) { return m.active; }).join(), "true,false");
+        } finally {
+            Player.settings.sung = saved;
+            Player.sung = known;
+        }
+    }
+    function test_home_more_new() {
+        const home = create("HomePage.qml", { width: 1200, height: 400 });
+        tryVerify(function () { return home.recent.length > 0; }, 5000);
+        wait(200);
+        home.newest = [1, 2, 3, 4, 5, 6, 7].map(function (i) { return { id: "new" + i, title: "New " + i, artist: "A", cover: "" }; });
+        const more = findChild(home, "moreNew");
+        tryCompare(more, "visible", true);
+        home.contentY = more.mapToItem(home.contentItem, 0, 0).y - 100; // in sight
+        tryVerify(function () { mouseClick(more); return home.allNew; }, 2000, "and n more: the whole list"); // once the page is still
+        verify(!more.visible);
     }
 
     // ---- Covers: one the server cannot resize comes at its original size; none, the ♪.
@@ -205,7 +299,7 @@ TestCase {
     function test_track_click_plays_from_there() {
         const list = create("TrackList.qml", { width: 800, tracks: albumTracks() });
         waitForRendering(list);
-        mouseClick(list, 300, 76 + 12 + 38); // second card
+        mouseClick(list, 300, 56 + 2 + 28); // second row
         compare(Player.index, 1);
         compare(Player.current.title, "Creek");
         compare(Player.queue.length, 3);
@@ -322,7 +416,7 @@ TestCase {
     // ---- Fullscreen: real previous/next icons, not rewind/forward.
     function test_now_playing_skip_icons() {
         const xhr = new XMLHttpRequest();
-        xhr.open("GET", Qt.resolvedUrl("../../qml/NowPlaying.qml"), false);
+        xhr.open("GET", Qt.resolvedUrl("../../qml/PlayerBar.qml"), false); // its controls, over it too
         xhr.send();
         verify(xhr.responseText.indexOf('"skip-back"') > 0);
         verify(xhr.responseText.indexOf('"skip-forward"') > 0);
@@ -342,7 +436,7 @@ TestCase {
         tryCompare(np, "chrome", 1, 1000);
     }
 
-    // ---- Fullscreen: the four layouts, picked from the switcher and remembered.
+    // ---- Fullscreen: the three layouts, picked from the switcher and remembered.
     function test_now_playing_layouts() {
         Player.play(albumTracks(), 0);
         const np = create("NowPlaying.qml", { width: 1280, height: 820 });
@@ -354,7 +448,8 @@ TestCase {
         wait(450);
         mouseClick(findChild(np, "layoutButton"));
         verify(switcher.open);
-        for (const id of ["fullCover", "fullLyric", "controls", "classic"]) {
+        verify(!findChild(np, "layout-controls"), "Controls: a phone's only");
+        for (const id of ["fullCover", "fullLyric", "classic"]) {
             switcher.open = true;
             wait(200);
             mouseClick(findChild(np, "layout-" + id));
@@ -384,39 +479,148 @@ TestCase {
     // ---- Home: the three shelves come from Navidrome.
     function test_home_loads_library() {
         const home = create("HomePage.qml", { width: 1200, height: 800 });
-        // Before Navidrome answers, the rows already hold their place: no jump as they come.
-        const shelves = findChildren(home, "shelf");
-        compare(home.recent, null);
-        verify(shelves.length === 3 && shelves.every(function (s) { return s.visible && s.loading; }), "the rows wait in place");
-        tryVerify(function () { return home.recent && home.recent.length === 4; }, 5000);
-        tryVerify(function () { return home.frequent && home.frequent.length === 4; }, 5000);
-        tryVerify(function () { return home.newest && home.newest.length === 4; }, 5000);
-        verify(shelves.every(function (s) { return !s.loading; }));
+        tryVerify(function () { return home.recent.length === 4 && home.newest.length === 4; }, 5000);
+        tryVerify(function () { return home.pick !== null; }, 5000, "an album to rediscover");
+        verify(findChild(home, "resume").visible);
+        // One a session: a Home made again (back from a page) keeps it.
+        const again = create("HomePage.qml", { width: 1200, height: 800 });
+        compare(again.pick, home.pick);
+        mouseClick(findChild(home, "reroll"));
+        tryVerify(function () { return home.pick !== null; }, 5000);
     }
 
-    // ---- Library › Favorites: the liked albums; the sidebar's heart plays the liked songs.
+    // ---- Home opened offline (with the session, before the network): filled once it answers.
+    function test_home_late_network() {
+        const url = Api.settings.url;
+        const ahead = Api.known.nextPick;
+        try {
+            Api.settings.url = "http://127.0.0.1:1";
+            Api.known.nextPick = "";
+            Nav.homePick = null;
+            let home = create("HomePage.qml", { width: 1200, height: 800 });
+            tryVerify(function () { return !Api.online; }, 5000);
+            compare(home.pick, null, "offline, none picked ahead: none");
+            Api.settings.url = url;
+            tryVerify(function () { return home.pick !== null && home.recent.length === 4; }, 9000, "loaded again once online");
+            Api.settings.url = "http://127.0.0.1:1";
+            Api.known.nextPick = JSON.stringify({ id: "ahead", title: "Ahead", artist: "A", cover: "" });
+            Nav.homePick = null;
+            home = create("HomePage.qml", { width: 1200, height: 800 });
+            compare(home.pick.id, "ahead", "offline: the album picked ahead, at once");
+        } finally {
+            Api.settings.url = url;
+            Api.known.nextPick = ahead;
+        }
+    }
+
+    // ---- Library › Favorites: the liked albums; Home's Coup de foudre plays the liked songs.
     function test_favorites_page() {
         const page = create("AlbumsPage.qml", { width: 1200, height: 800, type: "starred" });
         tryVerify(function () { return page.albums.length === 4; }, 5000);
-        const side = create("Sidebar.qml", { height: 800 });
+        const home = create("HomePage.qml", { width: 1200, height: 800 });
         Player.queue = [];
-        mouseClick(findChild(side, "playFavorites"));
+        mouseClick(findChild(home, "playFavorites"));
         tryVerify(function () { return Player.queue.length > 0 && Player.index === 0; }, 5000, "the heart plays the liked songs");
     }
 
-    // ---- Karaoke from the sidebar: songs mixed, karaoke on, the lyrics full screen.
-    function test_sidebar_karaoke() {
-        const side = create("Sidebar.qml", { height: 800 });
+    // ---- Karaoke from Home: songs mixed, karaoke on, the lyrics full screen.
+    function test_home_karaoke() {
+        const home = create("HomePage.qml", { width: 1200, height: 800 });
         Player.queue = [];
-        mouseClick(findChild(side, "karaoke"));
+        mouseClick(findChild(home, "karaoke"));
         tryVerify(function () { return Player.queue.length > 0 && Player.karaoke && Nav.lyrics; }, 5000);
         Player.settings.karaoke = false;
         Nav.lyrics = false;
     }
 
+    // ---- Home's plays: at work until the songs come; none found, it says so. The queue's
+    // end rolls the dice; the volume icon follows the volume.
+    function test_home_play_answers() {
+        const spy = Qt.createQmlObject("import QtTest; SignalSpy { signalName: 'nothing' }", root);
+        spy.target = Player;
+        try {
+            let give = null;
+            Player.begin("lucky", function (cb) { give = cb; }, function (l) { Player.play(l, 0); });
+            compare(Player.starting, "lucky");
+            const home = create("HomePage.qml", { width: 1200, height: 700 });
+            verify(findChild(home, "lucky").busy);
+            give([]);
+            compare(Player.starting, "");
+            compare(spy.count, 1);
+            compare(spy.signalArguments[0][0], "lucky");
+            tryVerify(function () { return findChild(home, "nothingNote").text === qsTrId("ryugin-la-nothing_to_play"); });
+            Player.play([{ id: "s0", title: "a", artist: "b", album: "c", albumId: "a", cover: "" }], 0);
+            Player.repeat = "off";
+            const panel = create("QueuePanel.qml", { width: 360, height: 600 });
+            tryVerify(function () { return findChild(panel, "queueDice") !== null && findChild(panel, "queueDice").visible; }, 2000, "the last song: the dice");
+            const bar = create("PlayerBar.qml", { width: 1200 });
+            const was = Player.settings.volume;
+            const mute = findChildren(bar, "").filter(function (c) { return c.level !== undefined; })[0];
+            Player.setVolume(0);
+            compare(mute.icon, "volume-x");
+            Player.setVolume(0.2);
+            compare(mute.icon, "volume");
+            Player.setVolume(0.5);
+            compare(mute.icon, "volume-1");
+            Player.setVolume(0.9);
+            compare(mute.icon, "volume-2");
+            Player.setVolume(was);
+            // The desktop with pactl (Go): played at full, the volume the stream's.
+            const bridge = Qt.createQmlObject("import QtQuick; QtObject {}", root);
+            Player.bridge = bridge;
+            Player.command({ cmd: "systemVolume", available: true });
+            verify(Player.systemVolume);
+            compare(Player.output.volume, 1);
+            Player.setVolume(0.3);
+            compare(JSON.parse(bridge.objectName).volume, 0.3, "MPRIS: the stream's");
+            Player.command({ cmd: "systemVolume", value: 0.6 }); // changed in the mixer
+            compare(Player.settings.volume, 0.6);
+            verify(findChild(bar, "volume").visible);
+            Player.command({ cmd: "systemVolume", available: false }); // no pactl: the system's alone
+            verify(!Player.systemVolume && !findChild(bar, "volume").visible);
+            Player.systemVolume = true;
+            Player.settings.volume = was;
+            Player.bridge = null;
+        } finally {
+            spy.destroy();
+            Player.starting = "";
+        }
+    }
+
+    // ---- A playlist: its owner renames it and takes a song out (by its place in the whole
+    // playlist, a search on); another user's is shared and played only.
+    function test_playlist_edits() {
+        const page = create("PlaylistPage.qml", { width: 1000, height: 700, playlistId: "p1", name: "Ambient" });
+        tryVerify(function () { return page.tracks.length === 3 && page.editable; }, 5000);
+        verify(findChild(page, "renamePlaylist").visible);
+        mock.calls(true);
+        findChild(page, "renamePlaylist").clicked();
+        const field = findChild(page, "playlistNewName");
+        tryVerify(function () { return field.visible; });
+        compare(field.text, "Ambient");
+        field.text = "Night";
+        field.accepted();
+        tryCompare(page, "name", "Night", 5000);
+        verify(mock.called("updatePlaylist", "playlistId=p1&name=Night"));
+        verify(!page.renaming);
+        page.startSearch();
+        findChild(page, "titleSearch").text = "Feel";
+        const list = findChildren(page, "").filter(function (c) { return c.playlistId === "p1" && c.all !== undefined; })[0];
+        tryVerify(function () { return list.tracks.length === 1; });
+        mock.calls(true);
+        list.removeSong(list.tracks[0]);
+        tryVerify(function () { return mock.called("updatePlaylist", "songIndexToRemove=2"); }, 5000, "its place in the whole playlist");
+        const theirs = create("PlaylistPage.qml", { width: 1000, height: 700, playlistId: "p2", name: "Theirs" });
+        tryVerify(function () { return theirs.tracks.length === 3; }, 5000);
+        verify(!theirs.editable);
+        verify(!findChild(theirs, "renamePlaylist").visible && !findChild(theirs, "deletePlaylist").visible);
+        verify(Api.mine("u") && !Api.mine("someone"));
+    }
+
     // ---- A playlist: Delete asks again in place, then deletes it and goes back.
     function test_delete_playlist() {
         const page = create("PlaylistPage.qml", { width: 1000, height: 700, playlistId: "p1", name: "Ambient" });
+        tryVerify(function () { return page.editable; }, 5000);
         const back = Qt.createQmlObject("import QtTest; SignalSpy { signalName: 'back' }", root);
         back.target = Nav;
         try {
@@ -431,52 +635,73 @@ TestCase {
     }
 
     // ---- Settings › Home: rows hidden and moved, Home follows.
-    function test_home_rows() {
-        const home = create("HomePage.qml", { width: 1200, height: 800 });
-        const page = create("SettingsPage.qml", { width: 800, height: 900, section: "home" });
+    // ---- Settings › Shortcuts: click an action, press its new keys; taken from another action
+    // that had them; Escape keeps them; Reset puts them all back.
+    function test_settings_shortcuts() {
+        const page = create("SettingsPage.qml", { width: 760, height: 560 }); // past the test window: clicked() for a click
+        page.section = "shortcuts";
         try {
-            Nav.showHome("frequent", false);
-            compare(findChildren(home, "shelf").length, 2, "most played hidden");
-            page.moveRow("newest", -1);
-            compare(Nav.layout.homeOrder, "recentSongs recent newest frequent");
-            page.moveTo("recentSongs", 9); // dragged past the end: last
-            compare(Nav.layout.homeOrder, "recent newest frequent recentSongs");
-            Nav.showHome("frequent", true);
-            compare(findChildren(home, "shelf").length, 3);
+            const next = findChild(page, "keys-next"), previous = findChild(page, "keys-previous");
+            next.clicked();
+            keyClick(Qt.Key_N, Qt.ControlModifier);
+            compare(Nav.keys("next"), ["Ctrl+N"]);
+            previous.clicked();
+            keyClick(Qt.Key_Control); // a modifier alone: it waits
+            keyClick(Qt.Key_N, Qt.ControlModifier);
+            compare(Nav.keys("previous"), ["Ctrl+N"]);
+            compare(Nav.keys("next"), [], "taken by Previous song");
+            next.clicked();
+            keyClick(Qt.Key_Escape);
+            compare(Nav.keys("next"), []);
+            next.clicked();
+            keyClick(Qt.Key_F5);
+            keyClick(Qt.Key_Space); // done listening: a key now is no new shortcut
+            compare(Nav.keys("next"), ["F5"]);
+            next.clicked();
+            keyClick(Qt.Key_Left, Qt.AltModifier | Qt.ShiftModifier | Qt.MetaModifier);
+            compare(Nav.keys("next"), ["Alt+Shift+Meta+Left"]);
         } finally {
-            Nav.layout.homeOrder = "recentSongs recent frequent newest";
-            Nav.layout.homeHidden = "";
+            findChild(page, "resetKeys").clicked();
         }
+        compare(Nav.keys("play"), ["Space", "Ctrl+Space"]);
+        compare(Nav.keys("next"), ["Ctrl+Right"]);
+        compare(Nav.keys("queue"), ["Ctrl+J"]);
     }
 
-    // ---- The sidebar's search: typing searches.
-    function test_header_search() {
+    // ---- Search in a page: the field in the title's place keeps what matches; Escape shows all.
+    function test_page_search() {
+        const albums = create("AlbumsPage.qml", { width: 1200, height: 800 });
+        const grid = findChild(albums, "albumGrid");
+        tryVerify(function () { return grid.count === 4; }, 5000);
+        albums.startSearch();
+        const field = findChild(albums, "titleSearch");
+        verify(field.visible && field.activeFocus);
+        keyClick("z"); keyClick("z"); keyClick("z");
+        compare(grid.count, 0, "nothing matches");
+        keyClick(Qt.Key_Escape);
+        verify(!field.visible);
+        compare(grid.count, 4, "all again");
+        const artists = create("ArtistsPage.qml", { width: 1200, height: 800 });
+        tryVerify(function () { return artists.artists.length > 0; }, 5000);
+        artists.startSearch();
+        keyClick("z"); keyClick("z"); keyClick("z");
+        compare(artists.filter, "zzz");
+    }
+
+    // ---- Search: the sidebar's entry asks for the search page; its field takes the typing.
+    function test_search_page() {
         const side = create("Sidebar.qml", { height: 800 });
-        const field = findChild(side, "sideSearch");
-        field.forceActiveFocus();
+        const asked = createTemporaryQmlObject('import QtQuick; import QtTest; SignalSpy { signalName: "openSearch" }', testCase);
+        asked.target = Nav;
+        mouseClick(findChild(side, "sideSearch"));
+        compare(asked.count, 1);
+        const page = create("SearchPage.qml", { width: 1200, height: 800 });
+        const field = findChild(page, "searchField");
+        tryVerify(function () { return field.activeFocus; }, 2000, "ready to type");
         keyClick("y");
         keyClick("o");
-        tryVerify(function () { return searchSpy.count >= 2; }, 2000);
-        compare(searchSpy.signalArguments[searchSpy.count - 1][0], "yo");
-        keyClick(Qt.Key_Escape); // leaves the field; open, the sidebar stays
-        verify(!field.activeFocus);
-        verify(!Nav.layout.folded);
-        // Folded, Ctrl+F opens it for the search; Escape folds it again.
-        Nav.layout.folded = true;
-        try {
-            Nav.openSearch();
-            tryVerify(function () { return field.activeFocus; }, 2000);
-            verify(!Nav.layout.folded);
-            keyClick(Qt.Key_Escape);
-            verify(!field.activeFocus);
-            verify(Nav.layout.folded, "folded again");
-            Nav.openSearch(); // left by a click elsewhere: it stays open
-            tryVerify(function () { return field.activeFocus; }, 2000);
-            field.focus = false;
-            verify(!Nav.layout.folded && !Nav.refold);
-        } finally {
-            Nav.layout.folded = false;
-        }
+        compare(page.query, "yo");
+        tryVerify(function () { return page.result.songs.length + page.result.albums.length + page.result.artists.length > 0; }, 5000);
     }
 
     // ---- The sidebar's Queue: opens and closes the queue, counts its songs; a liked song has a heart, × removes it.
@@ -493,13 +718,20 @@ TestCase {
             const panel = create("QueuePanel.qml", { width: 360, height: 600 });
             tryVerify(function () { return findChildren(panel, "").some(function (c) { return c.name === "heart-fill" && c.visible; }); }, 2000);
             compare(findChildren(panel, "queueRemove").length, 0, "no × until a hover");
-            // Save as playlist: a name field; × or Escape cancels.
-            findChild(panel, "savePlaylist").clicked();
+            // Add to playlist › New playlist: a name field; × or Escape cancels.
+            const newPlaylist = function () {
+                findChild(panel, "savePlaylist").clicked();
+                tryVerify(function () { return panel.picker.opened; });
+                compare(panel.picker.itemAt(0).objectName, "queueNewPlaylist");
+                panel.picker.itemAt(0).triggered();
+                panel.picker.close();
+            };
+            newPlaylist();
             const name = findChild(panel, "playlistName");
             verify(name.visible);
             keyClick(Qt.Key_Escape);
             verify(!name.visible, "Escape cancels");
-            findChild(panel, "savePlaylist").clicked();
+            newPlaylist();
             findChild(panel, "cancelPlaylist").clicked();
             verify(!name.visible, "× cancels");
             // Its grip moves a song.
@@ -524,6 +756,66 @@ TestCase {
     }
 
     // ---- An album hidden from its page is listed in Settings, where its eye shows it again.
+    // ---- Share: only with the setting on and the server sharing; the link in the clipboard.
+    function test_share_album() {
+        const was = Api.settings.share;
+        try {
+            Api.settings.share = false;
+            Api.askShares();
+            tryCompare(Api, "serverShares", true, 5000);
+            const page = create("AlbumPage.qml", { albumId: "a", width: 1000, height: 800 });
+            tryVerify(function () { return page.album !== null; }, 5000);
+            const button = findChild(page, "shareAlbum");
+            verify(!button.visible, "off until the setting is on");
+            const settings = create("SettingsPage.qml", { width: 800, height: 900 });
+            const toggle = findChild(settings, "shareToggle");
+            Api.serverShares = false;
+            verify(!toggle.enabled && !toggle.checked, "the server does not share: off, not to be turned on");
+            Api.serverShares = true;
+            toggle.toggled(true);
+            verify(Api.settings.share);
+            verify(button.visible);
+            mock.calls(true);
+            button.clicked();
+            // The mock's links are on 127.0.0.1: copied, and said to open at home only.
+            tryCompare(Nav, "shared", "home", 5000);
+            compare(button.text, qsTrId("ryugin-la-link_copied_home"));
+            verify(mock.called("createShare", "id=a&description=Green"));
+            compare(Nav.clip.text, "http://127.0.0.1:4533/share/s1");
+            tryCompare(Nav, "shared", "", 3000);
+            const share = function (item) {
+                let got = null;
+                Api.share(item, function (u, home) { got = { url: u, home: home }; });
+                tryVerify(function () { return got !== null; }, 5000);
+                return got;
+            };
+            mock.calls(true);
+            compare(share({ id: "b", name: "B", ids: ["t6", "t5"] }).url, "http://127.0.0.1:4533/share/s2", "the same songs: the same link");
+            verify(!mock.called("createShare"), "not a new one");
+            share({ id: "c", name: "C", ids: ["t7", "t8", "t9"] });
+            verify(mock.called("createShare", "id=c"), "one song of it shared: not the album's link");
+            compare(share({ id: "t7", name: "T", ids: ["t7"] }).url, "http://127.0.0.1:4533/share/s3", "the song's own link");
+            mock.calls(true);
+            share({ id: "t1", name: "T", ids: ["t1"] });
+            verify(mock.called("createShare", "id=t1"), "its link ended: a new one");
+            // Two taps before Navidrome answers: one link.
+            mock.calls(true);
+            let n = 0;
+            Api.share({ id: "x", name: "X", ids: ["x"] }, function (u) { n++; });
+            Api.share({ id: "x", name: "X", ids: ["x"] }, function (u) { n++; });
+            tryVerify(function () { return n === 2; }, 5000);
+            compare(mock.calls(false).filter(function (c) { return c.startsWith("createShare?"); }).length, 1);
+            // Refused: no link, the button says so.
+            const refused = share({ id: "refused", name: "R", ids: ["r"] });
+            compare(refused.url, "");
+            verify(Api.error !== "");
+            Nav.share({ id: "refused", name: "R", ids: ["r"] });
+            tryCompare(Nav, "shared", "failed", 5000);
+            compare(Nav.shareText("refused"), qsTrId("ryugin-la-no_link"));
+        } finally {
+            Api.settings.share = was;
+        }
+    }
     function test_hide_album() {
         const known = Api.known.albums;
         try {
@@ -598,6 +890,34 @@ TestCase {
         mouseWheel(v, v.width / 2, v.height / 2, 0, -240);
         fuzzyCompare(Player.settings.volume, 0.45, 0.001);
         Player.setVolume(0.8);
+    }
+
+    // ---- The window border in the song's colours (Go writes it for Umbriel): sent once the
+    // tone has faded in; none with Follow album colours off.
+    QtObject {
+        id: borderCatcher
+        property var border: null
+        onObjectNameChanged: function () {
+            const m = JSON.parse(borderCatcher.objectName);
+            if (m.border)
+                border = m.border;
+        }
+    }
+    function test_window_border_follows_song() {
+        Theme.settings.followCover = true;
+        const w = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Main.qml")), root);
+        verify(w);
+        Player.bridge = borderCatcher;
+        borderCatcher.border = null;
+        tryVerify(function () { return borderCatcher.border !== null; }, 3000, "the border is sent");
+        compare(borderCatcher.border.focused, w.opaque(Theme.gold));
+        compare(borderCatcher.border.unfocused, w.opaque(Theme.bg));
+        verify(/^#[0-9a-f]{6}$/.test(borderCatcher.border.focused), borderCatcher.border.focused);
+        Theme.settings.followCover = false;
+        tryVerify(function () { return borderCatcher.border.focused === ""; }, 4000, "off: the user's own border");
+        compare(borderCatcher.border.unfocused, "");
+        Theme.settings.followCover = true;
+        Player.bridge = null;
     }
 
     // ---- Main window: history, search, Go commands, the tray.
@@ -965,6 +1285,20 @@ TestCase {
         verify(stack.currentItem.objectName !== "search");
         Nav.search(""); // not on the search page: nothing happens
         compare(stack.depth, depth - 1);
+        const shown = stack.currentItem;
+        if (shown.searchable) { // Ctrl+F on a page that searches itself: its field, no new page
+            Nav.openSearch();
+            compare(stack.currentItem, shown);
+            verify(shown.filter === "" && findChild(shown, "titleSearch").visible);
+            keyClick(Qt.Key_Escape);
+        }
+        Nav.home();
+        Nav.openSearch(); // Home: the whole library's search page
+        compare(stack.currentItem.objectName, "search");
+        const at = stack.depth;
+        Nav.openSearch(); // there already: its field, no second page
+        compare(stack.depth, at);
+        Nav.back();
 
         Player.play(albumTracks(), 0);
         w.goCommand = JSON.stringify({ cmd: "next", n: 1 });
