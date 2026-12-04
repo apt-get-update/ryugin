@@ -3,11 +3,7 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// The song playing, as Jolla's Media player shows one: the cover edge to edge at the top,
-// its synced lyrics under it, and the song with its controls docked at the bottom
-// (PlayerPanel: swipe them up for shuffle, repeat and the heart). Swipe left for the queue
-// (its own page, attached, as SubMusic has its playlist); tap the lyrics, or pull down, for
-// them whole; pull down for the album too. In landscape the cover takes the left side.
+// As Jolla's Media player shows a song; the queue attached, as SubMusic has its playlist.
 Page {
     id: page
 
@@ -31,7 +27,15 @@ Page {
         anchors.fill: parent
         contentHeight: height
 
+        ShareLink { id: shareLink }
+
         Pulley {
+            MenuItem {
+                visible: R.Api.canShare && page.track !== null
+                //% "Share"
+                text: qsTrId("ryugin-me-share")
+                onClicked: shareLink.share({ id: page.track.id, name: page.track.title + " — " + page.track.artist, ids: [page.track.id] })
+            }
             MenuItem {
                 visible: page.track !== null && page.track.albumId !== ""
                 //% "Go to album"
@@ -43,6 +47,12 @@ Page {
                 //% "Lyrics"
                 text: qsTrId("ryugin-me-lyrics")
                 onClicked: R.Nav.open("LyricsPage")
+            }
+            MenuItem {
+                visible: page.track !== null
+                //% "Add to playlist"
+                text: qsTrId("ryugin-me-add_to_playlist")
+                onClicked: R.Nav.open("AddToPlaylistPage", { ids: [page.track.id] })
             }
         }
 
@@ -64,54 +74,157 @@ Page {
             source: page.track ? R.Api.cover(page.track.cover, 720) : ""
         }
 
-        // Synced lyrics between the cover and the controls (at its right in landscape): three
-        // lines in full, wrapped as long as they are, the one sung (larger, lit word by word)
-        // in the middle; the first three before the singing. A tap opens them whole.
-        Column {
-            id: lines
+        // Between the cover and the controls (at its right in landscape): the synced lyrics,
+        // or the next songs of the queue; two labels switch, as Silica's tab headers (the
+        // choice kept). No synced lyrics: the next songs only. Past the last song, the queue
+        // starts again on repeat all (unless shuffled: a new order then); else, its end and
+        // one tap for more.
+        Item {
+            id: area
 
-            readonly property real roomTop: page.isLandscape ? 0 : cover.height
-            readonly property real room: page.height - panel.height - roomTop
-            readonly property int at: R.Player.lyricIndex
-
-            objectName: "nowLyrics"
-            x: page.isLandscape ? cover.width : 0
-            y: roomTop + Math.max(0, (room - height) / 2)
-            width: page.width - x
-            spacing: Theme.paddingMedium
-            visible: R.Player.lyricsSynced && R.Player.lyrics.length > 0
-
-            R.LyricClock {
-                id: clock
-
-                running: page.status === PageStatus.Active
+            readonly property bool hasLyrics: R.Player.lyricsSynced && R.Player.lyrics.length > 0
+            readonly property bool upNext: !hasLyrics || R.Nav.layout.upNext
+            readonly property int rows: Math.max(0, Math.min(4, Math.floor((height - tabs.height - 2 * Theme.paddingLarge) / Theme.itemSizeMedium)))
+            readonly property bool wraps: R.Player.repeat === "all" && !R.Player.settings.shuffle
+            readonly property var next: {
+                var out = []
+                var n = R.Player.queue.length
+                for (var k = R.Player.index + 1; out.length < rows && k < R.Player.index + n && (k < n || wraps); k++)
+                    out.push(k % n)
+                return out
             }
 
-            Repeater {
-                model: 3
+            x: page.isLandscape ? cover.width : 0
+            y: page.isLandscape ? 0 : cover.height
+            width: page.width - x
+            height: page.height - panel.height - y
+
+            Row {
+                id: tabs
+
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Theme.paddingLarge
+                spacing: Theme.paddingLarge
 
                 Label {
-                    readonly property int i: (lines.at < 0 ? 0 : lines.at - 1) + index
-                    readonly property var line: i >= 0 && i < R.Player.lyrics.length ? R.Player.lyrics[i] : null
-                    readonly property bool now: i === lines.at
-                    readonly property bool byWord: now && line !== null && !!line.words && line.words.length > 0
+                    visible: area.hasLyrics
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: area.upNext ? palette.secondaryColor : palette.highlightColor
+                    text: qsTrId("ryugin-he-lyrics")
 
-                    x: Theme.horizontalPageMargin
-                    width: lines.width - 2 * x
-                    visible: text !== ""
-                    wrapMode: Text.Wrap
-                    horizontalAlignment: Text.AlignHCenter
-                    font.pixelSize: now ? Theme.fontSizeLarge : Theme.fontSizeMedium
-                    textFormat: byWord ? Text.StyledText : Text.PlainText
-                    color: now ? palette.highlightColor : palette.secondaryColor
-                    text: line === null ? "" : byWord ? clock.sung(line.words, palette.secondaryColor, palette.highlightColor) : line.text
+                    MouseArea {
+                        anchors.centerIn: parent
+                        width: parent.width + 2 * Theme.paddingLarge
+                        height: Theme.itemSizeExtraSmall
+                        onClicked: R.Nav.layout.upNext = false
+                    }
+                }
+                Label {
+                    visible: area.hasLyrics
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: palette.secondaryColor
+                    text: "·"
+                }
+                Label {
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: area.upNext ? palette.highlightColor : palette.secondaryColor
+                    //% "Up next"
+                    text: qsTrId("ryugin-he-up_next")
+
+                    MouseArea {
+                        anchors.centerIn: parent
+                        width: parent.width + 2 * Theme.paddingLarge
+                        height: Theme.itemSizeExtraSmall
+                        onClicked: R.Nav.layout.upNext = true
+                    }
                 }
             }
-        }
-        MouseArea {
-            anchors.fill: lines
-            enabled: lines.visible
-            onClicked: R.Nav.open("LyricsPage")
+
+            // Three lines in full, wrapped as long as they are, the one sung (larger, lit word
+            // by word) in the middle; the first three before the singing. A tap opens them whole.
+            Column {
+                id: lines
+
+                readonly property real start: tabs.y + tabs.height
+                readonly property int at: R.Player.lyricIndex
+
+                objectName: "nowLyrics"
+                y: start + Math.max(0, (area.height - start - height) / 2)
+                width: area.width
+                spacing: Theme.paddingMedium
+                visible: !area.upNext
+
+                R.LyricClock {
+                    id: clock
+
+                    running: page.status === PageStatus.Active && lines.visible
+                }
+
+                Repeater {
+                    model: 3
+
+                    Label {
+                        readonly property int i: (lines.at < 0 ? 0 : lines.at - 1) + index
+                        readonly property var line: i >= 0 && i < R.Player.lyrics.length ? R.Player.lyrics[i] : null
+                        readonly property bool now: i === lines.at
+                        readonly property bool byWord: now && line !== null && !!line.words && line.words.length > 0
+
+                        x: Theme.horizontalPageMargin
+                        width: lines.width - 2 * x
+                        visible: text !== ""
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter
+                        font.pixelSize: now ? Theme.fontSizeLarge : Theme.fontSizeMedium
+                        textFormat: byWord ? Text.StyledText : Text.PlainText
+                        color: now ? palette.highlightColor : palette.secondaryColor
+                        text: line === null ? "" : byWord ? clock.sung(line.words, palette.secondaryColor, palette.highlightColor) : line.text
+                    }
+                }
+            }
+            MouseArea {
+                anchors.fill: lines
+                enabled: lines.visible
+                onClicked: R.Nav.open("LyricsPage")
+            }
+
+            Column {
+                y: tabs.y + tabs.height + Theme.paddingMedium
+                width: area.width
+                visible: area.upNext
+
+                Repeater {
+                    model: area.next
+
+                    TrackItem {
+                        tracks: R.Player.queue
+                        index: modelData
+                        width: area.width
+                        queued: true
+                    }
+                }
+            }
+
+            // The queue's end: one tap rolls the dice, as on Home.
+            Column {
+                y: tabs.y + tabs.height + Math.max(0, (area.height - tabs.y - tabs.height - height) / 2)
+                width: area.width
+                spacing: Theme.paddingLarge
+                visible: area.upNext && area.next.length === 0
+
+                Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    font.pixelSize: Theme.fontSizeLarge
+                    color: palette.secondaryHighlightColor
+                    //% "End of the queue"
+                    text: qsTrId("ryugin-la-end_of_the_queue")
+                }
+                Button {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: qsTrId("ryugin-la-roll_the_dice")
+                    icon.source: R.Icons.silica("dices", Theme.iconSizeSmall, palette.primaryColor)
+                    onClicked: R.Player.lucky()
+                }
+            }
         }
     }
 

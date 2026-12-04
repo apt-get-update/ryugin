@@ -3,16 +3,12 @@ import QtQuick
 import QtQuick.Controls as C
 import Qt.labs.qmlmodels
 
-// The play queue, docked at the right as in Cantata: one cover per album, its songs under
-// it. Click a song to play it (the playing one is lit), an album's head to open it; drag a
-// song to move it, × takes it out. A heart: a liked song. Save it as a playlist from its
-// head. Drag its left edge to resize it.
+// The play queue, as in Cantata: one cover per album, its songs under it.
 Rectangle {
     id: panel
     readonly property bool resizing: edge.pressed
     property bool over: false // over the page (Main.qml): no edge to drag
-    // A song dragged by its grip: its place in the queue (-1: none), its title, and the
-    // pointer in the list. The rows stay put; a ghost follows the pointer, a line shows
+    // The rows stay put while a song is dragged: a ghost follows the pointer, a line shows
     // where it lands.
     property int dragFrom: -1
     property string dragTitle: ""
@@ -20,7 +16,6 @@ Rectangle {
     property real dragStart: 0 // the list's place when the drag began
     readonly property int dragTo: dragFrom < 0 ? -1 : placeAt(list.mapToItem(list.contentItem, 0, dragY).y)
     color: over ? Theme.popup : Theme.panel
-    // The queue as rows: an album's head, then its songs (index: the song's place).
     readonly property var rows: {
         const out = [];
         let last = null;
@@ -38,17 +33,48 @@ Rectangle {
     function rowOf(index) {
         return rows.findIndex(function (r) { return !r.head && r.index === index; });
     }
-    // The queue's place a song dropped at y (in the list) goes to.
     function placeAt(y) {
         const r = rows[list.indexAt(20, y)];
         return r ? r.index : Player.queue.length - 1;
     }
-    // Saves the queue as a new playlist.
+    // The queue into a playlist: a new one (named in the head's field), or at the end of one
+    // of the user's own. The field stays open until Navidrome said yes; else it says why.
+    property string saveError: ""
+    function openPicker() {
+        Api.playlists(function (l) { queuePicker.playlists = l.filter(function (p) { return Api.mine(p.owner); }); });
+        queuePicker.popup(addTo);
+    }
+    property alias picker: queuePicker // for the tests: a menu is no child item
+    C.Menu {
+        id: queuePicker
+        property var playlists: []
+        C.MenuItem { objectName: "queueNewPlaylist"; text: qsTrId("ryugin-me-new_playlist"); onTriggered: naming.visible = true }
+        C.MenuSeparator {}
+        Instantiator {
+            model: queuePicker.playlists
+            delegate: C.MenuItem {
+                required property var modelData
+                text: modelData.name
+                onTriggered: Api.addToPlaylist(modelData.id, Player.queue.map(function (t) { return t.id; }), function (e) {
+                    if (e) {
+                        note.text = e;
+                        note.open();
+                    }
+                })
+            }
+            onObjectAdded: function (i, o) { queuePicker.insertItem(i + 2, o); }
+            onObjectRemoved: function (i, o) { queuePicker.removeItem(o); }
+        }
+    }
+    C.ToolTip { id: note; parent: addTo; timeout: 4000 }
     function save(name) {
         if (name.trim() === "")
             return;
-        Player.saveQueue(name);
-        naming.visible = false;
+        Player.saveQueue(name, function (e) {
+            panel.saveError = e;
+            if (!e)
+                naming.visible = false;
+        });
     }
 
     Rectangle { width: 1; height: parent.height; color: Theme.border }
@@ -77,14 +103,26 @@ Rectangle {
             // Escape cancels (before the window's Escape, which closes the queue).
             Keys.onShortcutOverride: function (e) { e.accepted = e.key === Qt.Key_Escape; }
             Keys.onEscapePressed: visible = false
-            onVisibleChanged: if (visible) { text = ""; forceActiveFocus(); }
+            onVisibleChanged: if (visible) { text = ""; panel.saveError = ""; forceActiveFocus(); }
+        }
+        Text {
+            objectName: "saveError"
+            visible: naming.visible && panel.saveError !== ""
+            x: 14
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 1
+            width: naming.width
+            text: panel.saveError
+            color: Theme.gold
+            font.pixelSize: 10
+            elide: Text.ElideRight
         }
         Row {
             id: tools
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            IconButton { objectName: "savePlaylist"; icon: naming.visible ? "check" : "list-plus"; iconSize: 16; tip: naming.visible ? /*% "Save" */ qsTrId("ryugin-bt-save") : /*% "Save as playlist" */ qsTrId("ryugin-me-save_as_playlist"); enabled: Player.queue.length > 0; onClicked: naming.visible ? panel.save(naming.text) : naming.visible = true }
+            IconButton { id: addTo; objectName: "savePlaylist"; icon: naming.visible ? "check" : "list-plus"; iconSize: 16; tip: naming.visible ? /*% "Save" */ qsTrId("ryugin-bt-save") : qsTrId("ryugin-me-add_to_playlist"); enabled: Player.queue.length > 0; onClicked: naming.visible ? panel.save(naming.text) : panel.openPicker() }
             IconButton { objectName: "cancelPlaylist"; visible: naming.visible; icon: "x"; iconSize: 16; tip: /*% "Cancel (Esc)" */ qsTrId("ryugin-la-cancel_esc"); onClicked: naming.visible = false }
             IconButton { visible: !naming.visible; icon: "locate"; iconSize: 16; tip: /*% "Show the playing song" */ qsTrId("ryugin-la-show_the_playing_song"); onClicked: list.positionViewAtIndex(Math.max(0, panel.rowOf(Player.index)), ListView.Center) }
         }
@@ -104,13 +142,25 @@ Rectangle {
         cacheBuffer: 1000 + (panel.dragFrom >= 0 ? Math.abs(contentY - panel.dragStart) : 0)
         model: panel.rows
         C.ScrollBar.vertical: Scroller {}
+        // The queue's end (nothing after the song, no repeat): one click rolls the dice, as
+        // on Home and on the phone.
+        footer: Column {
+            readonly property bool atEnd: Player.queue.length > 0 && Player.index >= Player.queue.length - 1 && Player.repeat === "off"
+            width: list.width
+            height: atEnd ? implicitHeight : 0
+            visible: atEnd
+            topPadding: 18
+            bottomPadding: 18
+            spacing: 10
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: qsTrId("ryugin-la-end_of_the_queue"); color: Theme.faint; font.pixelSize: 12 }
+            TextButton { objectName: "queueDice"; anchors.horizontalCenter: parent.horizontalCenter; icon: "dices"; text: qsTrId("ryugin-la-roll_the_dice"); onClicked: Player.lucky() }
+        }
         Component.onCompleted: positionViewAtIndex(Math.max(0, panel.rowOf(Player.index)), ListView.Center)
         // Two kinds of rows, each made with only its own parts: an album's head under its
         // cover, a song as text, its heart only when liked, its grip and × only on hover.
         // One row made with both kinds hidden took a whole frame to scroll a long queue.
         delegate: DelegateChooser {
             role: "head"
-            // An album's head: its cover, name and artist; a click opens it.
             DelegateChoice {
                 roleValue: true
                 Item {
@@ -132,7 +182,6 @@ Rectangle {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (album.modelData.t.albumId) Nav.openAlbum(album.modelData.t.albumId) }
                 }
             }
-            // A song: click plays it, its grip (on hover, at the left) moves it.
             DelegateChoice {
                 roleValue: false
                 Rectangle {
@@ -195,7 +244,7 @@ Rectangle {
                     }
                     Text {
                         x: 40
-                        width: parent.width - x - 64
+                        width: parent.width - x - (queueMark.active && queueHeart.active ? 82 : 64)
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.t.title
                         color: row.playing ? Theme.gold : Theme.text
@@ -203,11 +252,21 @@ Rectangle {
                         elide: Text.ElideRight
                     }
                     Loader {
+                        id: queueHeart
                         anchors.right: time.left
                         anchors.rightMargin: 6
                         anchors.verticalCenter: parent.verticalCenter
                         active: !!row.modelData.t.starred
                         sourceComponent: Icon { name: "heart-fill"; size: 12; color: Theme.gold }
+                    }
+                    Loader { // the song's lyrics, as TrackList's
+                        id: queueMark
+                        readonly property string kind: Player.lyricsMark(row.modelData.t.id)
+                        active: kind !== ""
+                        anchors.right: time.left
+                        anchors.rightMargin: queueHeart.active ? 24 : 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        sourceComponent: Icon { name: queueMark.kind; size: 12; color: Theme.faint }
                     }
                     Text {
                         id: time
@@ -221,7 +280,6 @@ Rectangle {
                         color: Theme.faint
                         font.pixelSize: 11
                     }
-                    // On hover: take it out.
                     Loader {
                         anchors.right: parent.right
                         anchors.rightMargin: 2
@@ -241,7 +299,6 @@ Rectangle {
             }
         }
     }
-    // The drop line: above the song it goes before, below the one it goes after.
     Rectangle {
         readonly property Item at: panel.dragTo >= 0 ? list.itemAtIndex(panel.rowOf(panel.dragTo)) : null
         visible: at !== null
@@ -253,7 +310,6 @@ Rectangle {
         y: at ? list.y + at.y - list.contentY + (panel.dragTo > panel.dragFrom ? at.height : 0) - 1 : 0
         z: 5
     }
-    // The ghost under the pointer.
     Rectangle {
         visible: panel.dragFrom >= 0
         x: list.x + 24
@@ -274,7 +330,6 @@ Rectangle {
             elide: Text.ElideRight
         }
     }
-    // Near the list's top or bottom, the list scrolls along.
     Timer {
         interval: 16
         repeat: true

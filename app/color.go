@@ -14,8 +14,8 @@ import (
 	"time"
 )
 
-// coverLook downloads a (small) cover and returns its colour and its two backdrops (wash
-// for a window whose longer side is side, and flow).
+// The colour, wash (for a window whose longer side is side) and flow; the colour only
+// without backdrops (Sailfish OS draws its own).
 func coverLook(url string, side float64) (string, string, string, error) {
 	client := http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Get(url)
@@ -26,6 +26,9 @@ func coverLook(url string, side float64) (string, string, string, error) {
 	img, _, err := image.Decode(resp.Body)
 	if err != nil {
 		return "", "", "", err
+	}
+	if !backdrops {
+		return dominant(img), "", "", nil
 	}
 	return dominant(img), wash(img, side), flow(img), nil
 }
@@ -90,7 +93,7 @@ func wash(img image.Image, side float64) string {
 	return pngURL(px, n, 255)
 }
 
-// sample is the image shrunk to n x n, a pixel per cell (its middle), from 0 to most.
+// A pixel per cell (its middle), from 0 to most.
 func sample(img image.Image, n int, most float64) [][3]float64 {
 	px := make([][3]float64, n*n)
 	b := img.Bounds()
@@ -103,7 +106,7 @@ func sample(img image.Image, n int, most float64) [][3]float64 {
 	return px
 }
 
-// pngURL is an n x n image as a PNG data URL: a value times scale is its byte (0 to 255).
+// A value times scale is its byte.
 func pngURL(px [][3]float64, n int, scale float64) string {
 	out := image.NewNRGBA(image.Rect(0, 0, n, n))
 	for i, c := range px {
@@ -117,7 +120,6 @@ func pngURL(px [][3]float64, n int, scale float64) string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
 }
 
-// gauss is a Gaussian blur kernel, its weights summing to 1.
 func gauss(sigma float64) []float64 {
 	r := int(math.Ceil(3 * sigma))
 	k := make([]float64, 2*r+1)
@@ -133,8 +135,7 @@ func gauss(sigma float64) []float64 {
 	return k
 }
 
-// blur blurs a square n x n image in place with a kernel (weights summing to 1), across
-// then down, edges held.
+// In place, across then down, edges held.
 func blur(px [][3]float64, n int, k []float64) {
 	r := len(k) / 2
 	tmp := make([][3]float64, len(px))

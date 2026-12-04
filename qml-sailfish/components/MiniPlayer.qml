@@ -3,16 +3,10 @@ import QtQuick.Effects
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// The song playing, docked over the end of every page but its own (Now playing, its queue
-// and lyrics): its cover, title and artist, play/pause and next; a tap opens it. Frosted
-// glass: the page under it blurred, toned as the ambience's panels, in the song's colours
-// (those of the page stack, ryugin.qml).
 DockedPanel {
     id: panel
 
-    // The app's wallpaper (Backdrop, out of the window's content), for the glass.
     property Item backdrop
-    // The song's colours, for its text and buttons (ryugin.qml sets them).
     readonly property var songPalette: content.palette
     readonly property bool _songPage: pageStack.currentPage !== null
                                       && ["NowPlayingPage", "QueuePage", "LyricsPage"].indexOf(pageStack.currentPage.objectName) >= 0
@@ -139,7 +133,7 @@ DockedPanel {
             rightMargin: orientation === Orientation.LandscapeInverted ? Screen.topCutout.height : 0
         }
 
-        MouseArea {
+        BackgroundItem { // lit while pressed, as Jolla's
             anchors.fill: parent
             onClicked: R.Nav.open("NowPlayingPage")
         }

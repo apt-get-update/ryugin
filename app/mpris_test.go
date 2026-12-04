@@ -4,6 +4,9 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -91,7 +94,7 @@ func TestMPRISOnTheBus(t *testing.T) {
 		t.Error("shuffle, loop", sh, l)
 	}
 
-	// Paused, the volume at 0 (left as it was), a seek: the Seeked signal.
+	// Paused, the volume not sent (left as it was), a seek: the Seeked signal.
 	if err := client.AddMatchSignal(dbus.WithMatchInterface(playerIface)); err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +107,11 @@ func TestMPRISOnTheBus(t *testing.T) {
 	}
 	if v := get("Volume").Value(); v != 0.8 {
 		t.Error("volume", v)
+	}
+	zero := 0.0
+	m.update(playerState{Status: "Paused", Volume: &zero}) // the slider at 0: muted, said so
+	if v := get("Volume").Value(); v != 0.0 {
+		t.Error("volume 0", v)
 	}
 	select {
 	case s := <-seeked:
@@ -136,6 +144,14 @@ func TestMPRISOnTheBus(t *testing.T) {
 		}
 		expect(method, map[string]any{"cmd": cmd})
 	}
+	// A second launch hands over its activation token (Wayland), then the window shows.
+	// (syscall's env: os's goes to go test's log, which TestSongNoRoom's file size limit cuts.)
+	must(0, player.Call(appIface+".Activate", 0, map[string]dbus.Variant{"activation-token": dbus.MakeVariant("tok")}).Err)
+	expect("Activate", map[string]any{"cmd": "raise"})
+	if v, _ := syscall.Getenv("XDG_ACTIVATION_TOKEN"); v != "tok" {
+		t.Error("token not kept for Qt")
+	}
+	_ = syscall.Unsetenv("XDG_ACTIVATION_TOKEN")
 	must(0, player.Call(playerIface+".Seek", 0, int64(-5000000)).Err)
 	expect("Seek", map[string]any{"cmd": "seek", "offset": int64(-5000000)})
 	must(0, player.Call(playerIface+".SetPosition", 0, dbus.ObjectPath("/org/ryugin/track/s0"), int64(7)).Err)
@@ -275,4 +291,82 @@ func must[T any](v T, err error) T {
 		panic(err)
 	}
 	return v
+}
+
+// A car (BlueZ's cover art, in review) reads the cover as a file:// JPEG: the relay's cached
+// one, fetched when missing. A cover Navidrome fails to send, or not through the relay,
+// stays a URL; a song changed meanwhile keeps its own.
+func TestMPRISCoverFile(t *testing.T) {
+	client := privateBus(t)
+	slow := make(chan struct{})
+	navidrome := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("id") {
+		case "al-none":
+			http.NotFound(w, r)
+			return
+		case "al-slow":
+			<-slow
+		}
+		w.Write([]byte("\xff\xd8 a jpeg"))
+	}))
+	defer navidrome.Close()
+	prefix, err := streamProxy(navidrome.Client().Transport, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := newMpris(anonymous(t), func(map[string]any) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cover := func(id string) string {
+		return prefix + url.QueryEscape(navidrome.URL+"/rest/getCoverArt?id="+id+"&size=512")
+	}
+	art := func() string {
+		v, err := client.Object(busName, objPath).GetProperty(playerIface + ".Metadata")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := v.Value().(map[string]dbus.Variant)["mpris:artUrl"].Value().(string)
+		return a
+	}
+	play := func(id, a string) { m.update(playerState{Track: &track{ID: id, Art: a}}) }
+	until := func(want func(string) bool) string {
+		for range 100 {
+			if a := art(); want(a) {
+				return a
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return art()
+	}
+
+	play("1", cover("al-1"))
+	a := until(func(a string) bool { return strings.HasPrefix(a, "file://") })
+	u, _ := url.Parse(a)
+	if b, err := os.ReadFile(u.Path); err != nil || string(b) != "\xff\xd8 a jpeg" {
+		t.Fatal("not the cached cover:", a, err)
+	}
+	play("2", "http://x/c")
+	if a := art(); a != "http://x/c" {
+		t.Error("a plain URL changed:", a)
+	}
+	play("1", cover("al-1")) // cached: a file at once
+	if a := art(); !strings.HasPrefix(a, "file://") {
+		t.Error("cached cover not a file:", a)
+	}
+	play("3", cover("al-none"))
+	time.Sleep(200 * time.Millisecond)
+	if a := art(); a != cover("al-none") {
+		t.Error("a cover Navidrome failed to send:", a)
+	}
+	play("4", cover("al-slow"))
+	play("5", "http://x/next")
+	close(slow)
+	time.Sleep(200 * time.Millisecond)
+	if a := art(); a != "http://x/next" {
+		t.Error("the song before took the cover back:", a)
+	}
+	if p, _ := coverFile("%"); p != "" {
+		t.Error("a bad URL has a file:", p)
+	}
 }

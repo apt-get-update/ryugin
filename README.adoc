@@ -7,17 +7,21 @@ image:docs/coverage.svg[Go coverage]
 A Navidrome player for Linux and Sailfish OS, focused on your Navidrome collection: a fork of https://github.com/imsyy/SPlayer[SPlayer] rewritten in Go + QML.
 Ryūgin, "the dragon's song", is the Zen word for a deep, resonant sound.
 
-image::docs/screenshots/home.webp[The home page]
+[cols="2*a",frame=none,grid=none]
+|===
+|image::docs/screenshots/home.webp[The home page]
+|image::docs/screenshots/queue.webp[The queue]
+|===
 
 == 🚀 Install
 
-Every file is in https://github.com/apt-get-update/ryugin/releases[the releases]. 2.0.0 is in beta: the Sailfish OS app is now native (Silica), and needs more testing. In English, French and Japanese.
+Every file is in https://github.com/apt-get-update/ryugin/releases[the releases]. In English, French and Japanese.
 
 === Arch Linux
 
 [source,sh]
 ----
-sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.0.0-beta3/ryugin-2.0.0beta3-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.0.0/ryugin-2.0.0-1-x86_64.pkg.tar.zst
 ----
 
 Or build it: `git clone https://github.com/apt-get-update/ryugin && cd ryugin && make arch-install`.
@@ -37,7 +41,7 @@ ssu ar chum https://repo.sailfishos.org/obs/sailfishos:/chum/$r/
 ssu ar chum-testing https://repo.sailfishos.org/obs/sailfishos:/chum:/testing/$r/
 pkcon refresh
 # Ryūgin (Keel comes with it, from Reef's repository)
-curl -LO https://github.com/apt-get-update/ryugin/releases/download/v2.0.0-beta3/ryugin-2.0.0-beta3.aarch64.rpm
+curl -LO https://github.com/apt-get-update/ryugin/releases/download/v2.0.0/ryugin-2.0.0.aarch64.rpm
 pkcon install-local ryugin-*.rpm
 ----
 
@@ -59,13 +63,13 @@ Then start Ryūgin: it asks for your Navidrome address, user and password. Only 
 
 * *Your library first*: the songs you played lately, then recent, most played, favorite and new albums. A new Navidrome scan shows up by itself.
 * *Fullscreen player*: the queue and synced lyrics, word by word when the lyrics carry word times (click the cover or kbd:[Ctrl+L]).
-* *Colours that follow the cover*, likes, a tray icon, a global menu, MPRIS for media keys and shell widgets, the mouse wheel on the volume.
+* *Colours that follow the cover*, on Umbriel the window border too (add `"ryugin.toml"` to `[include.optional] files` in `~/.config/umbriel/config.toml`), likes, a tray icon, a global menu, MPRIS for media keys and shell widgets, the mouse wheel on the volume.
 * *On Sailfish OS*: a native Silica app. The playing cover becomes the app's ambience, and the home screen's card has play/pause and next.
 
 [cols="2*a",frame=none,grid=none]
 |===
-|image::docs/screenshots/album.webp[An album]
-|image::docs/screenshots/playing.webp[Synced lyrics]
+|image::docs/screenshots/album.webp[An album, in its cover's colours]
+|image::docs/screenshots/playing.webp[The fullscreen player, lyrics word by word]
 |===
 
 [cols="4*a",frame=none,grid=none]
@@ -73,7 +77,7 @@ Then start Ryūgin: it asks for your Navidrome address, user and password. Only 
 |image::docs/screenshots/phone-home.webp[The phone's home page]
 |image::docs/screenshots/phone-album.webp[An album on the phone, in its cover's colours]
 |image::docs/screenshots/phone-playing.webp[Playing on the phone]
-|image::docs/screenshots/phone-lyrics.webp[Japanese lyrics on the phone]
+|image::docs/screenshots/phone-lyrics.webp[Lyrics word by word on the phone]
 |===
 
 == 📜 Credits

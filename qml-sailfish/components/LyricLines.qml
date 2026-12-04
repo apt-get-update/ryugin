@@ -2,8 +2,6 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// The song's lyrics, whole: synced ones follow the song, the line sung lit and kept in the
-// middle, word by word when the lyrics have word times (1.2's); a tap on a line goes there.
 SilicaListView {
     id: list
 

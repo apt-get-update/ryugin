@@ -1,10 +1,9 @@
 import QtQuick
 
-// The song's time at each frame (the player reports it only now and then), so sung words
-// light up smoothly: sung() colours a line's words as far as they are sung.
+// The song's time at each frame: the player reports it only now and then.
 Item {
     id: clock
-    property bool running: true // on screen
+    property bool running: true
     property real ms
     property double _stamp
 

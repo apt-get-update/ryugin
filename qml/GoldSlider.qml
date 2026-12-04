@@ -1,11 +1,11 @@
 import QtQuick
 import QtQuick.Controls
 
-// The song's progress and the volume: a thin bar in the song's colour (Theme.gold), thicker
-// under the mouse. Its own drawing: a widget style (Kvantum) paints its own colours.
+// Drawn here: a widget style (Kvantum) paints its own colours.
 Slider {
     id: s
     implicitHeight: 16
+    focusPolicy: Qt.TabFocus // a click takes no focus: no theme focus mark left under it
     background: Rectangle {
         x: s.leftPadding
         y: s.topPadding + s.availableHeight / 2 - height / 2

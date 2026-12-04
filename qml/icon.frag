@@ -11,6 +11,6 @@ layout(std140, binding = 0) uniform buf {
 layout(binding = 1) uniform sampler2D source;
 
 void main() {
-    float a = texture(source, qt_TexCoord0).a * tint.a * qt_Opacity;
-    fragColor = vec4(tint.rgb * a, a);
+    // tint comes premultiplied: scaling its rgb by its alpha again darkened a faded icon.
+    fragColor = tint * texture(source, qt_TexCoord0).a * qt_Opacity;
 }

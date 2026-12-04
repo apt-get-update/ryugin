@@ -3,12 +3,10 @@ import QtQuick
 import QtCore
 import QtMultimedia
 
-// The queue and playback. Scrobbles to Navidrome (so "recently played" and "most played"
-// fill up), loads lyrics, and reports its state to Go for MPRIS.
+// Scrobbles to Navidrome, so "recently played" and "most played" fill up.
 QtObject {
     id: p
 
-    // A song was liked or unliked (track lists follow it).
     signal liked(string songId, bool on)
 
     property var bridge: null
@@ -16,10 +14,8 @@ QtObject {
     property int index: -1
     readonly property var current: index >= 0 && index < queue.length ? queue[index] : null
     readonly property bool playing: media.playbackState === MediaPlayer.PlayingState
-    // Restored (the last run's song, not played yet): its saved position.
     readonly property int position: restored ? settings.position : media.position
-    // The position in whole seconds: what a progress bar shows on a phone. Qt moves position
-    // every ~100 ms, and each change redrew the whole window (10 frames a second).
+    // Qt moves position every ~100 ms, and each change redrew the whole window on a phone.
     readonly property int seconds: Math.floor(position / 1000) * 1000
     readonly property int shownPosition: Nav.phone ? seconds : position
     readonly property int duration: media.duration > 0 ? media.duration : (current ? current.duration * 1000 : 0)
@@ -28,7 +24,7 @@ QtObject {
     property bool lyricsSynced: false
     readonly property int lyricIndex: lineAt(position)
 
-    // The synced lyric line sung at ms (a line lights up 200 ms early), or -1.
+    // A line lights up 200 ms early.
     function lineAt(ms) {
         if (!lyricsSynced)
             return -1;
@@ -48,24 +44,32 @@ QtObject {
     // resumes that song where it stopped (SPlayer-Next restores the same).
     property bool restored: false
     property int resumeAt: 0 // ms: where the restored song starts once loaded
-    // Shuffle on: the queue as it was before, to put back when it goes off (SPlayer-Next).
+    // Shuffle on: the order to put back when it goes off.
     property var original: null
     property bool scrobbled: false
     // A song is meant to play: between two songs the player is stopped for a moment, which
     // is no stop for MPRIS (Sailfish OS's cover then flashed its idle album grid).
     property bool going: false
     property int lastReport: 0
+    // Sailfish OS (ryugin.qml): no volume of its own, as Jolla's media player: always full,
+    // the phone's (or the car's) the only one. A hidden one, set to the top by a car over
+    // MPRIS, blasted once the muted phone came back up.
+    // The desktop (Go, volume.go): played at full too, the volume is PipeWire's stream's, the
+    // mixer's (systemVolume): settings.volume keeps it, the slider sets it. No pactl: none here.
+    property bool ownVolume: true
+    property bool systemVolume: false
+    readonly property bool hasVolume: ownVolume || systemVolume
+    readonly property real volume: ownVolume ? settings.volume : 1
 
     // Typed (an inline component), so qmllint knows its properties.
     component Prefs: Settings {
         category: "player"
         property real volume: 0.8
         property string layout: "classic" // fullscreen: classic, fullCover, fullLyric, controls
-        property string backdrop: "blur" // fullscreen background: blur (static) or flow (moving)
-        property bool tags: false // fullscreen: the song's tags (Streaming, Lossless, Lrc)
-        property string history: "[]" // the last songs played, newest first (JSON)
-        property bool shuffle: false // shuffle mode, as SPlayer-Next: kept between runs
-        property bool cache: true // songs played whole are kept on disk (stream.go)
+        property string backdrop: "blur" // blur (static) or flow (moving)
+        property string history: "[]"
+        property bool shuffle: false
+        property bool cache: true
         property real cacheLimit: 2 // GB of songs; covers have no limit
         // The queue, for the next run (JSON), its order before shuffle ("": none), the
         // song in it, where it was (ms, saved every 10 s and on pause), and its server.
@@ -75,12 +79,12 @@ QtObject {
         property int position: 0
         property string server: ""
         property string repeat: "off"
-        property bool karaoke: false // only songs with synced lyrics play
-        property string sung: "{}" // song id -> synced lyrics found (true) or not (false), JSON
+        property bool karaoke: false
+        property string sung: "{}" // song id -> its lyrics: "synced", "plain" (no times) or "none"
         property bool mobileData: false // the lyrics sweep and the next song's download on mobile data too
     }
     readonly property Prefs settings: Prefs {}
-    // The last 20 songs played, newest first: Navidrome only keeps recent albums.
+    // Navidrome only keeps recent albums.
     property var history: {
         try { return JSON.parse(settings.history); } catch (e) { return []; }
     }
@@ -90,23 +94,43 @@ QtObject {
         history = l;
     }
 
-    // Karaoke: only songs with synced lyrics play. What each song has is learnt as it plays,
-    // and the next ones are looked up while one plays, so a song without is passed over at once.
+    // What each song has is learnt as it plays, and the next ones are looked up meanwhile, so
+    // a song without is passed over at once.
     readonly property bool karaoke: settings.karaoke
     property var sung: {
-        try { return JSON.parse(settings.sung); } catch (e) { return {}; }
+        try {
+            const m = JSON.parse(settings.sung);
+            // Saved by 2.0: true was synced; false not synced, plain or none not known: asked again.
+            for (const k in m)
+                if (m[k] === true)
+                    m[k] = "synced";
+                else if (m[k] === false)
+                    delete m[k];
+            return m;
+        } catch (e) { return {}; }
     }
     property string scouting: "" // the song being looked up
     property var early: null // its synced lyrics { id, lines }, for when it plays
-    function learn(id, synced) {
-        if (sung[id] === synced)
+    function learn(id, kind) {
+        if (sung[id] === kind)
             return;
         const m = Object.assign({}, sung);
-        m[id] = synced;
+        m[id] = kind;
         settings.sung = JSON.stringify(m);
         sung = m;
     }
-    // A song's lyrics as load finds them (the album lookup with the song's tagged length).
+    function kindOf(lines, synced) {
+        return synced ? "synced" : lines.length ? "plain" : "none";
+    }
+    // Known to have no synced lyrics: karaoke passes it over.
+    function unsung(id) {
+        return sung[id] === "plain" || sung[id] === "none";
+    }
+    // A song row's lyrics icon: the mic synced (karaoke: by line or by word), the quote the
+    // text only; "": none, or not known yet.
+    function lyricsMark(id) {
+        return sung[id] === "synced" ? "karaoke-mic" : sung[id] === "plain" ? "text-quote" : "";
+    }
     function findLyrics(t, cb) {
         Api.lyrics(t, function (lines, synced) {
             if (lines.length)
@@ -114,32 +138,29 @@ QtObject {
             Api.albumLyrics(t, (t.duration || 0) * 1000, cb);
         });
     }
-    // The first song from i on not known to have no synced lyrics (karaoke), or i.
     function ahead(i) {
-        while (karaoke && i < queue.length && sung[queue[i].id] === false)
+        while (karaoke && i < queue.length && unsung(queue[i].id))
             i++;
         return i;
     }
-    // Karaoke: look up the next song not known yet; one without synced lyrics, the one after.
     function scout() {
         const i = ahead(index + 1);
-        if (!karaoke || i >= queue.length || sung[queue[i].id] === true || scouting === queue[i].id)
+        if (!karaoke || i >= queue.length || sung[queue[i].id] === "synced" || scouting === queue[i].id)
             return;
         const t = queue[i];
         scouting = t.id;
         findLyrics(t, function (lines, synced) {
             scouting = "";
-            learn(t.id, synced);
+            learn(t.id, kindOf(lines, synced));
             if (synced)
                 early = { id: t.id, lines: lines };
             scout();
         });
     }
-    // Karaoke on, list mixed: songs known to have synced lyrics first, those known without
-    // left out (500 at most).
+    // Songs known to have synced lyrics first; those known without left out.
     function playKaraoke(list) {
-        const l = mixed(list.filter(function (t) { return sung[t.id] !== false; }));
-        play(l.filter(function (t) { return sung[t.id]; }).concat(l.filter(function (t) { return !sung[t.id]; })).slice(0, 500), 0);
+        const l = mixed(list.filter(function (t) { return !unsung(t.id); }));
+        play(l.filter(function (t) { return sung[t.id] === "synced"; }).concat(l.filter(function (t) { return sung[t.id] !== "synced"; })).slice(0, 500), 0);
         settings.karaoke = true; // after play, which ends it
     }
     // The library looked at once a run for songs with synced lyrics on Navidrome (only the
@@ -175,19 +196,15 @@ QtObject {
             Api.allSongs(sweepThrough);
         });
     }
-    // cb(true) when the network may be used for more than the song playing: not mobile
-    // data, or the settings allow it.
     function cheap(cb) {
         Api.metered(function (paid) { cb(!paid || settings.mobileData); });
     }
-    // The sweep put off: mobile data.
     function later() {
         swept = false;
         sweepLeft = 0;
         sweepPaused = true;
         sweepWait.restart();
     }
-    // Mobile data allowed: the sweep put off goes on at once.
     readonly property Connections mobileAllowed: Connections {
         target: p.settings
         function onMobileDataChanged() {
@@ -214,9 +231,9 @@ QtObject {
         const step = function () {
             const t = todo.shift();
             if (t)
-                Api.syncedOnServer(t.id, function (synced) {
-                    if (synced !== null)
-                        found[t.id] = synced;
+                Api.lyricsOnServer(t.id, function (kind) {
+                    if (kind !== null)
+                        found[t.id] = kind;
                     sweepLeft = Math.max(0, sweepLeft - 1); // 0 at once when put off
                     if (sweepLeft % 100 === 0)
                         save();
@@ -231,17 +248,16 @@ QtObject {
         for (let k = 0; k < 4; k++) // 4 at a time
             step();
     }
-    // The current song's lyrics are all found: learnt, and in karaoke one without is passed over.
-    function settle(id, synced) {
-        learn(id, synced);
-        if (karaoke && !synced)
+    function settle(id, kind) {
+        learn(id, kind);
+        if (karaoke && kind !== "synced")
             next();
         else
             scout();
     }
 
     readonly property AudioOutput output: AudioOutput {
-        volume: p.settings.volume
+        volume: p.volume
     }
     readonly property MediaPlayer media: MediaPlayer {
         audioOutput: p.output
@@ -266,12 +282,10 @@ QtObject {
         onTracksChanged: if (activeVideoTrack !== -1) activeVideoTrack = -1
     }
 
-    // The queue, kept for the next run as it changes.
     onQueueChanged: settings.queue = JSON.stringify(queue)
     onOriginalChanged: settings.original = original ? JSON.stringify(original) : ""
     onIndexChanged: settings.index = index
     Component.onCompleted: restore()
-    // The last run's queue and song, when it was on this server.
     function restore() {
         let q = [];
         try {
@@ -302,7 +316,6 @@ QtObject {
             mix(index);
         load();
     }
-    // A copy of list in a random order (Fisher-Yates).
     function mixed(list) {
         const l = list.slice();
         for (let k = l.length - 1; k > 0; k--) {
@@ -311,11 +324,10 @@ QtObject {
         }
         return l;
     }
-    // Plays list mixed, the shuffle button left as it is (Play favorites).
+    // The shuffle button left as it is.
     function playMixed(list) {
         play(mixed(list), 0);
     }
-    // Song i first, the others in a random order; the order before is kept to put back.
     function mix(i) {
         if (queue.length === 0)
             return;
@@ -324,8 +336,6 @@ QtObject {
         queue = [queue[i]].concat(mixed(queue.filter(function (t, k) { return k !== i; })));
         index = 0;
     }
-    // The shuffle button: on mixes the queue (the playing song first), off puts its order
-    // back, at the playing song.
     function toggleShuffle() {
         settings.shuffle = !settings.shuffle;
         report(false, false);
@@ -345,7 +355,6 @@ QtObject {
         if (index < 0)
             play(queue, 0);
     }
-    // Take a song out of the queue; taking the playing one plays the next.
     function removeAt(i) {
         if (i < 0 || i >= queue.length)
             return;
@@ -368,7 +377,6 @@ QtObject {
             }
         }
     }
-    // Move a song in the queue; the playing one plays on.
     function move(from, to) {
         to = Math.max(0, Math.min(queue.length - 1, to));
         if (from === to || from < 0 || from >= queue.length)
@@ -385,15 +393,25 @@ QtObject {
         queue = q;
         index = i;
     }
-    // An album in order: from the song (a song), else from its start (an album).
     function playAlbum(item) {
         Api.getAlbum(item.albumId || item.id, function (a, tracks) {
             if (tracks.length > 0)
                 play(tracks, Math.max(0, tracks.findIndex(function (t) { return t.id === item.id; })));
         });
     }
-    function saveQueue(name) {
-        Api.createPlaylist(name.trim(), queue.map(function (t) { return t.id; }));
+    function playArtist(albums) {
+        const songs = new Array(albums.length);
+        let left = albums.length;
+        albums.forEach(function (a, i) {
+            Api.getAlbum(a.id, function (x, tracks) {
+                songs[i] = tracks;
+                if (--left === 0)
+                    play([].concat.apply([], songs), 0);
+            });
+        });
+    }
+    function saveQueue(name, cb) {
+        Api.createPlaylist(name.trim(), queue.map(function (t) { return t.id; }), cb);
     }
     function clear() {
         going = false;
@@ -430,7 +448,7 @@ QtObject {
             lyricsSynced = true;
             lyrics = early.lines;
             early = null;
-            settle(id, true);
+            settle(id, "synced");
         } else
             Api.lyrics(current, function (lines, synced) {
                 if (current && current.id === id) {
@@ -438,7 +456,7 @@ QtObject {
                     lyrics = lines;
                     albumLookup = lines.length === 0;
                     if (!albumLookup)
-                        settle(id, synced);
+                        settle(id, kindOf(lines, synced));
                     albumLyrics();
                 }
             });
@@ -453,7 +471,6 @@ QtObject {
             });
     }
 
-    // Ask Go for the cover's colour and the fullscreen backdrop (made for its size).
     property real backdropSide: 1000
     onBackdropSideChanged: lookCover()
     function lookCover() {
@@ -476,7 +493,7 @@ QtObject {
                 lyricsSynced = synced;
                 lyrics = lines;
             }
-            settle(id, synced);
+            settle(id, kindOf(lines, synced));
         });
     }
 
@@ -539,10 +556,14 @@ QtObject {
         report(false, true);
     }
     function setVolume(v) {
+        if (!hasVolume)
+            return report(false, false); // MPRIS keeps showing full
         settings.volume = Math.max(0, Math.min(1, v));
+        if (systemVolume && bridge)
+            bridge.objectName = JSON.stringify({ setVolume: settings.volume, nonce: Math.random() });
         report(false, false);
     }
-    // The mouse wheel on a volume control: 5 % a notch (a touchpad, by its smaller steps).
+    // 5 % a notch; a touchpad by its smaller steps.
     function wheelVolume(e) {
         setVolume(settings.volume + e.angleDelta.y / 120 * 0.05);
     }
@@ -550,7 +571,6 @@ QtObject {
         if (current)
             setStarred(current.id, !current.starred);
     }
-    // Star or unstar a song everywhere it is queued, and on the server.
     function setStarred(id, on) {
         // New objects: a binding on current (the heart) sees the change.
         // A track list may have changed the shared object already: check the id only.
@@ -574,7 +594,6 @@ QtObject {
             settings.position = position;
     }
 
-    // State for MPRIS, through Go (times in microseconds).
     function report(withTrack, seeked) {
         lastReport = position;
         if (!bridge)
@@ -587,7 +606,7 @@ QtObject {
             shuffle: settings.shuffle,
             loop: ({ off: "None", all: "Playlist", one: "Track" })[repeat],
             position: position * 1000,
-            volume: settings.volume,
+            volume: systemVolume ? settings.volume : volume,
             seeked: seeked,
             nonce: Math.random()
         };
@@ -633,13 +652,44 @@ QtObject {
         }
     }
 
-    // Commands from MPRIS.
+    // Home's plays, a tap each: starting names the one asked for until its songs come (a big
+    // library takes seconds for karaoke), so Home shows it at work; nothing(what): none came.
+    property string starting: ""
+    signal nothing(string what)
+    function begin(what, ask, go) {
+        starting = what;
+        ask(function (l) {
+            if (p.starting === what)
+                p.starting = "";
+            if (l.length)
+                go(l);
+            else
+                p.nothing(what);
+        });
+    }
+    function lucky() {
+        begin("lucky", function (cb) { Api.randomSongs(50, cb); }, function (l) { p.play(l, 0); });
+    }
+    function radio() {
+        begin("radio", function (cb) { Api.randomSongs(500, cb); }, function (l) { p.play(l, 0); });
+    }
+    function favorites() {
+        begin("favorites", Api.starredSongs, playMixed);
+    }
+    // then: once it plays (the lyrics shown, on each UI its way).
+    function sing(then) {
+        begin("karaoke", Api.allSongs, function (l) {
+            p.playKaraoke(l);
+            if (then)
+                then();
+        });
+    }
     function command(c) {
         switch (c.cmd) {
         case "play": // nothing queued nor restored (a headset, the lock screen): 50 random songs
         case "playPause":
             if (!current)
-                Api.randomSongs(50, function (l) { p.play(l, 0); });
+                lucky();
             else if (c.cmd === "playPause" || !playing)
                 toggle();
             break;
@@ -663,8 +713,16 @@ QtObject {
         // From MPRIS: shell widgets, playerctl.
         case "setShuffle": if (c.value !== settings.shuffle) toggleShuffle(); break;
         case "setLoop": repeat = ({ None: "off", Playlist: "all", Track: "one" })[c.value] || repeat; break;
-        case "lucky": Api.randomSongs(50, function (l) { play(l, 0); }); break;
-        case "karaoke": Api.allSongs(playKaraoke); break;
+        case "lucky": lucky(); break;
+        case "systemVolume": // Go: the volume is the stream's (available, then each change), or the system's alone
+            ownVolume = false;
+            systemVolume = c.available !== false;
+            if (c.value !== undefined) {
+                settings.volume = c.value;
+                report(false, false);
+            }
+            break;
+        case "karaoke": sing(); break;
         }
     }
 }

@@ -80,8 +80,7 @@ func main() {
 	log.Println("exit")
 }
 
-// silicaApplication makes Keel's application from os.Args (kept for the program's life, as
-// Qt keeps argc and argv).
+// os.Args is kept for the program's life: Qt keeps argc and argv.
 func silicaApplication() {
 	argc := (*C.int)(C.malloc(C.size_t(unsafe.Sizeof(C.int(0)))))
 	*argc = C.int(len(os.Args))
@@ -94,7 +93,6 @@ func silicaApplication() {
 	C.silica_application(argc, argv)
 }
 
-// sailfishEnv sets Qt up for Sailfish OS (Keel).
 func sailfishEnv() {
 	// Qt writes to the journal when stderr is no terminal, and Sailfish OS drops QML's
 	// console.log there: to stderr (ryugin.log, logFile), console.log included.
@@ -114,12 +112,12 @@ func sailfishEnv() {
 	qt.QSettings_SetPath(qt.QSettings__NativeFormat, qt.QSettings__UserScope, filepath.Join(home, ".config", jailDir))
 }
 
-// jailDir is the app's folder in ~/.cache and ~/.config under Sailjail.
 const jailDir = "dragon/ryugin"
 
-// logFile sends stderr (Qt, FFmpeg, Go, a crash's trace) to
-// ~/.cache/dragon/ryugin/ryugin/ryugin.log, the last run's kept as ryugin.log.old: Sailfish
-// OS's journal keeps only a few minutes.
+// The backdrop is the cover itself, blurred by Silica (Backdrop.qml): none made in Go.
+const backdrops = false
+
+// Sailfish OS's journal keeps only a few minutes. The last run's: ryugin.log.old.
 func logFile() {
 	cache, _ := os.UserCacheDir()
 	p := filepath.Join(cache, appID, appID+".log")

@@ -50,22 +50,6 @@
         <source>Search</source>
         <translation>Rechercher</translation>
     </message>
-    <message id="ryugin-de-recently_played">
-        <source>Tap a song to play it, the disc for its album</source>
-        <translation>Cliquez sur un morceau pour le lire, sur le disque pour son album</translation>
-    </message>
-    <message id="ryugin-de-recent_albums">
-        <source>Albums you played lately</source>
-        <translation>Les albums écoutés dernièrement</translation>
-    </message>
-    <message id="ryugin-de-most_played">
-        <source>Your most played albums</source>
-        <translation>Vos albums les plus écoutés</translation>
-    </message>
-    <message id="ryugin-de-recently_added">
-        <source>New in your library</source>
-        <translation>Nouveautés de votre bibliothèque</translation>
-    </message>
     <message id="ryugin-he-home">
         <source>Home</source>
         <translation>Accueil</translation>
@@ -81,22 +65,6 @@
     <message id="ryugin-he-settings_window">
         <source>Ryūgin settings</source>
         <translation>Réglages de Ryūgin</translation>
-    </message>
-    <message id="ryugin-he-recently_played">
-        <source>Recently played</source>
-        <translation>Écoutés récemment</translation>
-    </message>
-    <message id="ryugin-he-recent_albums">
-        <source>Recent albums</source>
-        <translation>Albums récents</translation>
-    </message>
-    <message id="ryugin-he-most_played">
-        <source>Most played</source>
-        <translation>Les plus écoutés</translation>
-    </message>
-    <message id="ryugin-he-recently_added">
-        <source>Recently added</source>
-        <translation>Ajoutés récemment</translation>
     </message>
     <message id="ryugin-la-no_lyrics">
         <source>No lyrics</source>
@@ -125,10 +93,6 @@
     <message id="ryugin-la-full_lyric">
         <source>Full lyric</source>
         <translation>Paroles en grand</translation>
-    </message>
-    <message id="ryugin-la-controls">
-        <source>Controls</source>
-        <translation>Commandes</translation>
     </message>
     <message id="ryugin-la-background">
         <source>Background</source>
@@ -173,10 +137,6 @@
     <message id="ryugin-bt-save">
         <source>Save</source>
         <translation>Enregistrer</translation>
-    </message>
-    <message id="ryugin-me-save_as_playlist">
-        <source>Save as playlist</source>
-        <translation>Enregistrer comme liste de lecture</translation>
     </message>
     <message id="ryugin-la-cancel_esc">
         <source>Cancel (Esc)</source>
@@ -270,30 +230,6 @@
         <source>The pages and the player take the colours of the song&apos;s cover; off: your desktop&apos;s</source>
         <translation>Les pages et le lecteur prennent les couleurs de la pochette ; sinon, celles de votre bureau</translation>
     </message>
-    <message id="ryugin-he-show_song_tags">
-        <source>Show song tags</source>
-        <translation>Afficher les étiquettes du morceau</translation>
-    </message>
-    <message id="ryugin-de-song_tags">
-        <source>Streaming, quality and lyrics, in the fullscreen player</source>
-        <translation>Streaming, qualité et paroles, dans le lecteur plein écran</translation>
-    </message>
-    <message id="ryugin-he-rows">
-        <source>Rows</source>
-        <translation>Rangées</translation>
-    </message>
-    <message id="ryugin-de-rows">
-        <source>The rows Home shows, top to bottom: drag to reorder</source>
-        <translation>Les rangées de l’accueil, de haut en bas : glisser pour réordonner</translation>
-    </message>
-    <message id="ryugin-la-up">
-        <source>Up</source>
-        <translation>Monter</translation>
-    </message>
-    <message id="ryugin-la-down">
-        <source>Down</source>
-        <translation>Descendre</translation>
-    </message>
     <message id="ryugin-la-keep_songs">
         <source>Keep songs</source>
         <translation>Conserver les morceaux</translation>
@@ -326,10 +262,6 @@
         <source>Close</source>
         <translation>Fermer</translation>
     </message>
-    <message id="ryugin-la-search_ctrl_f">
-        <source>Search (Ctrl+F)</source>
-        <translation>Rechercher (Ctrl+F)</translation>
-    </message>
     <message id="ryugin-la-roll_the_dice">
         <source>Roll the dice</source>
         <translation>Lancer les dés</translation>
@@ -337,14 +269,6 @@
     <message id="ryugin-la-library_radio">
         <source>Library radio</source>
         <translation>Radio</translation>
-    </message>
-    <message id="ryugin-la-play_favorites_mixed">
-        <source>Play favorites, mixed</source>
-        <translation>Lire les favoris au hasard</translation>
-    </message>
-    <message id="ryugin-la-karaoke_tip">
-        <source>Karaoke: songs with synced lyrics</source>
-        <translation>Karaoké : morceaux aux paroles synchronisées</translation>
     </message>
     <message id="ryugin-la-fold_sidebar">
         <source>Fold sidebar</source>
@@ -462,7 +386,7 @@
     </message>
     <message id="ryugin-la-playlist_s_name">
         <source>Playlist&apos;s name</source>
-        <translation>Nom de la liste de lecture</translation>
+        <translation>Nom de liste de lecture</translation>
     </message>
     <message id="ryugin-me-clear_queue">
         <source>Clear queue</source>
@@ -690,6 +614,141 @@
     <message id="ryugin-la-clearing">
         <source>Clearing</source>
         <translation>Effacement</translation>
+    </message>
+    <message id="ryugin-he-up_next">
+        <source>Up next</source>
+        <translation>À suivre</translation>
+    </message>
+    <message id="ryugin-la-end_of_the_queue">
+        <source>End of the queue</source>
+        <translation>Fin de la file</translation>
+    </message>
+    <message id="ryugin-he-rediscover">
+        <source>Rediscover</source>
+        <translation>Redécouvrir</translation>
+    </message>
+    <message id="ryugin-la-another_album">
+        <source>Another album</source>
+        <translation>Un autre album</translation>
+    </message>
+    <message id="ryugin-he-resume">
+        <source>Resume</source>
+        <translation>Reprendre</translation>
+    </message>
+    <message id="ryugin-he-new">
+        <source>New</source>
+        <translation>Nouveau</translation>
+    </message>
+    <message id="ryugin-la-and_n_more" numerus="yes">
+        <source>and %n more</source>
+        <translation>
+            <numerusform>et %n autre</numerusform>
+            <numerusform>et %n autres</numerusform>
+        </translation>
+    </message>
+    <message id="ryugin-la-next_song">
+        <source>Next song</source>
+        <translation>Morceau suivant</translation>
+    </message>
+    <message id="ryugin-la-previous_song">
+        <source>Previous song</source>
+        <translation>Morceau précédent</translation>
+    </message>
+    <message id="ryugin-la-fullscreen_player">
+        <source>Fullscreen player</source>
+        <translation>Lecteur plein écran</translation>
+    </message>
+    <message id="ryugin-la-previous_page">
+        <source>Previous page</source>
+        <translation>Page précédente</translation>
+    </message>
+    <message id="ryugin-la-next_page">
+        <source>Next page</source>
+        <translation>Page suivante</translation>
+    </message>
+    <message id="ryugin-he-shortcuts">
+        <source>Shortcuts</source>
+        <translation>Raccourcis</translation>
+    </message>
+    <message id="ryugin-la-press_the_keys">
+        <source>Press the keys…</source>
+        <translation>Appuyez sur les touches…</translation>
+    </message>
+    <message id="ryugin-la-reset">
+        <source>Reset</source>
+        <translation>Réinitialiser</translation>
+    </message>
+    <message id="ryugin-la-link_copied">
+        <source>Link copied</source>
+        <translation>Lien copié</translation>
+    </message>
+    <message id="ryugin-me-share">
+        <source>Share</source>
+        <translation>Partager</translation>
+    </message>
+    <message id="ryugin-la-share_links">
+        <source>Share links</source>
+        <translation>Liens de partage</translation>
+    </message>
+    <message id="ryugin-de-share_links">
+        <source>A Share button on the song playing and on albums: a direct link for your friends</source>
+        <translation>Un bouton Partager sur le morceau en cours et les albums : un lien direct pour vos amis</translation>
+    </message>
+    <message id="ryugin-de-share_links_server">
+        <source>Off in Navidrome: its admin sets EnableSharing = true (ND_ENABLESHARING=true) and restarts it</source>
+        <translation>Désactivé dans Navidrome : son administrateur met EnableSharing = true (ND_ENABLESHARING=true) puis le redémarre</translation>
+    </message>
+    <message id="ryugin-de-share_links_phone">
+        <source>Share in the pull-down menu of the song playing and of albums: a direct link for your friends</source>
+        <translation>Partager dans le menu déroulant du morceau en cours et des albums : un lien direct pour vos amis</translation>
+    </message>
+    <message id="ryugin-la-playlist_changed">
+        <source>The playlist changed meanwhile: try again</source>
+        <translation>La liste de lecture a changé entre-temps : réessayez</translation>
+    </message>
+    <message id="ryugin-la-no_link">
+        <source>No link</source>
+        <translation>Pas de lien</translation>
+    </message>
+    <message id="ryugin-la-link_copied_home">
+        <source>Link copied, for your home network only</source>
+        <translation>Lien copié, pour votre réseau domestique seulement</translation>
+    </message>
+    <message id="ryugin-me-rename">
+        <source>Rename</source>
+        <translation>Renommer</translation>
+    </message>
+    <message id="ryugin-me-add_to_playlist">
+        <source>Add to playlist</source>
+        <translation>Ajouter à la liste de lecture</translation>
+    </message>
+    <message id="ryugin-me-new_playlist">
+        <source>New playlist</source>
+        <translation>Nouvelle liste de lecture</translation>
+    </message>
+    <message id="ryugin-me-remove_from_playlist">
+        <source>Remove from playlist</source>
+        <translation>Enlever de la liste de lecture</translation>
+    </message>
+    <message id="ryugin-la-home_network_only">
+        <source>This link opens on your home network only</source>
+        <translation>Ce lien ne s&apos;ouvre que sur votre réseau domestique</translation>
+    </message>
+    <message id="ryugin-he-add_to">
+        <source>Add to</source>
+        <translation>Ajouter à</translation>
+    </message>
+    <message id="ryugin-la-create_playlist">
+        <source>Create playlist</source>
+        <translation>Créer liste de lecture</translation>
+    </message>
+    <message id="ryugin-la-no_favorites_yet">
+        <source>No favorites yet</source>
+        <translation>Pas encore de favoris</translation>
+    </message>
+    <message id="ryugin-la-nothing_to_play">
+        <source>Nothing to play</source>
+        <translation>Rien à lire</translation>
     </message>
 </context>
 </TS>

@@ -17,18 +17,19 @@ const (
 	objPath     = "/org/mpris/MediaPlayer2"
 	rootIface   = "org.mpris.MediaPlayer2"
 	playerIface = "org.mpris.MediaPlayer2.Player"
+	appIface    = "org.freedesktop.Application"
 )
 
-// playerState is what QML reports (times in microseconds).
+// Times in microseconds.
 type playerState struct {
-	Status   string  `json:"status"` // Playing, Paused, Stopped
-	Position int64   `json:"position"`
-	Volume   float64 `json:"volume"`
-	Seeked   bool    `json:"seeked"`
-	Track    *track  `json:"track"`
-	CanPlay  *bool   `json:"canPlay"` // false until connected to Navidrome
-	Shuffle  *bool   `json:"shuffle"`
-	Loop     string  `json:"loop"` // the repeat mode as MPRIS says it: None, Playlist, Track
+	Status   string   `json:"status"`
+	Position int64    `json:"position"`
+	Volume   *float64 `json:"volume"` // 0 too: muted (nil: not sent)
+	Seeked   bool     `json:"seeked"`
+	Track    *track   `json:"track"`
+	CanPlay  *bool    `json:"canPlay"` // false until connected to Navidrome
+	Shuffle  *bool    `json:"shuffle"`
+	Loop     string   `json:"loop"` // None, Playlist, Track
 }
 
 type track = struct {
@@ -40,7 +41,6 @@ type track = struct {
 	Length int64  `json:"length"`
 }
 
-// metadata is the MPRIS Metadata map for a track (nil: none yet).
 func metadata(t *track) map[string]dbus.Variant {
 	meta := map[string]dbus.Variant{}
 	if t == nil {
@@ -61,6 +61,8 @@ type mpris struct {
 	conn  *dbus.Conn
 	props *prop.Properties
 	send  func(map[string]any)
+	mu    sync.Mutex
+	art   string // the song's cover, as QML sent it
 }
 
 type rootObj struct{ m *mpris }
@@ -71,6 +73,19 @@ func (r rootObj) Raise() *dbus.Error {
 	return nil
 }
 func (r rootObj) Quit() *dbus.Error { r.m.send(map[string]any{"cmd": "quit"}); return nil }
+
+// A second launch: org.freedesktop.Application's Activate, with the launcher's activation
+// token, which a Wayland compositor (KWin, niri) asks for before it raises a window on
+// another workspace. Qt's requestActivate reads it from XDG_ACTIVATION_TOKEN.
+type appObj struct{ m *mpris }
+
+func (a appObj) Activate(platform map[string]dbus.Variant) *dbus.Error {
+	if t, ok := platform["activation-token"].Value().(string); ok && t != "" {
+		_ = os.Setenv("XDG_ACTIVATION_TOKEN", t)
+	}
+	a.m.send(map[string]any{"cmd": "raise"})
+	return nil
+}
 
 func (p playerObj) cmd(name string) *dbus.Error {
 	p.m.send(map[string]any{"cmd": name})
@@ -83,7 +98,7 @@ func (p playerObj) PlayPause() *dbus.Error { return p.cmd("playPause") }
 func (p playerObj) Stop() *dbus.Error      { return p.cmd("stop") }
 func (p playerObj) Play() *dbus.Error      { return p.cmd("play") }
 
-// SeekBy is MPRIS Seek (exported under that name; Go's vet keeps "Seek" for io.Seeker).
+// MPRIS Seek: vet keeps the name "Seek" for io.Seeker.
 func (p playerObj) SeekBy(offset int64) *dbus.Error {
 	p.m.send(map[string]any{"cmd": "seek", "offset": offset})
 	return nil
@@ -94,8 +109,7 @@ func (p playerObj) SetPosition(_ dbus.ObjectPath, position int64) *dbus.Error {
 }
 func (p playerObj) OpenUri(string) *dbus.Error { return nil }
 
-// sessionBus is the session bus, one connection for the program; anonymous when the bus
-// allows only that (the tests' bus).
+// Anonymous when the bus allows only that (the tests' bus).
 var sessionBus = sync.OnceValues(func() (*dbus.Conn, error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
@@ -121,7 +135,6 @@ func newMpris(conn *dbus.Conn, send func(map[string]any)) (*mpris, error) {
 		},
 		playerIface: {
 			"PlaybackStatus": ro("Stopped"),
-			// Repeat and shuffle: shown and set by shell widgets and playerctl too.
 			"LoopStatus": {Value: "None", Writable: true, Emit: prop.EmitTrue, Callback: func(c *prop.Change) *dbus.Error {
 				m.send(map[string]any{"cmd": "setLoop", "value": c.Value})
 				return nil
@@ -150,11 +163,13 @@ func newMpris(conn *dbus.Conn, send func(map[string]any)) (*mpris, error) {
 	// Exports fail only on a bad object path: objPath is a good one.
 	m.props, _ = prop.Export(conn, objPath, props)
 	_ = conn.Export(rootObj{m}, objPath, rootIface)
+	_ = conn.Export(appObj{m}, objPath, appIface)
 	_ = conn.ExportWithMap(playerObj{m}, map[string]string{"SeekBy": "Seek"}, objPath, playerIface)
 	node := &introspect.Node{Name: objPath, Interfaces: []introspect.Interface{
 		introspect.IntrospectData,
 		prop.IntrospectData,
 		{Name: rootIface, Methods: introspect.Methods(rootObj{m}), Properties: m.props.Introspection(rootIface)},
+		{Name: appIface, Methods: introspect.Methods(appObj{m})},
 		{Name: playerIface, Methods: playerMethods(m), Properties: m.props.Introspection(playerIface),
 			Signals: []introspect.Signal{{Name: "Seeked", Args: []introspect.Arg{{Name: "Position", Type: "x"}}}}},
 	}}
@@ -174,14 +189,38 @@ func (m *mpris) update(s playerState) {
 	m.modes(s)
 	m.props.SetMust(playerIface, "Position", s.Position)
 	if s.Track != nil { // QML sends it only when it changes
-		m.props.SetMust(playerIface, "Metadata", metadata(s.Track))
+		m.setTrack(*s.Track)
 	}
 	if s.Seeked {
 		_ = m.conn.Emit(objPath, playerIface+".Seeked", s.Position)
 	}
 }
 
-// modes sets what changes only now and then: can play, shuffle, repeat, volume (0: left).
+// The cover as the relay's cached file: BlueZ's cover art for cars (in review, 2026) reads
+// only a file:// JPEG. Not cached yet: fetched, then the metadata again.
+func (m *mpris) setTrack(t track) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.art = t.Art
+	if p, u := coverFile(t.Art); p != "" && exists(p) {
+		t.Art = fileURL(p)
+	} else if p != "" {
+		go m.fetchArt(t, p, u)
+	}
+	m.props.SetMust(playerIface, "Metadata", metadata(&t))
+}
+
+func (m *mpris) fetchArt(t track, p, u string) {
+	relayed.fetch(u)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.art == t.Art && exists(p) { // still the song playing
+		t.Art = fileURL(p)
+		m.props.SetMust(playerIface, "Metadata", metadata(&t))
+	}
+}
+
+// The volume only when sent: 0 too, muted (shell widgets show it so).
 func (m *mpris) modes(s playerState) {
 	if s.CanPlay != nil {
 		m.set("CanPlay", *s.CanPlay)
@@ -192,12 +231,12 @@ func (m *mpris) modes(s playerState) {
 	if s.Loop != "" {
 		m.set("LoopStatus", s.Loop)
 	}
-	if s.Volume > 0 {
-		m.set("Volume", s.Volume)
+	if s.Volume != nil {
+		m.set("Volume", *s.Volume)
 	}
 }
 
-// set changes a property only when it differs, so clients get no needless signals.
+// Only when it differs: clients get no needless signals.
 func (m *mpris) set(name string, value any) {
 	if old, err := m.props.Get(playerIface, name); err == nil && old.Value() == value {
 		return
@@ -205,7 +244,6 @@ func (m *mpris) set(name string, value any) {
 	m.props.SetMust(playerIface, name, value)
 }
 
-// playerMethods lists the player's methods for introspection, with SeekBy as Seek.
 func playerMethods(m *mpris) []introspect.Method {
 	methods := introspect.Methods(playerObj{m})
 	for i := range methods {
@@ -216,10 +254,9 @@ func playerMethods(m *mpris) []introspect.Method {
 	return methods
 }
 
-// running is true when a copy already runs: it is asked to show its window, and this one
-// should exit (one player, one tray icon). It only asks: the name is taken by newMpris once
-// the player is exported, as Sailfish's lock screen reads it the moment the name appears
-// (and ignores a player it could not read then).
+// A copy that runs is asked to show its window. The name is taken later, by newMpris once
+// the player is exported: Sailfish's lock screen reads it the moment the name appears and
+// ignores a player it could not read then.
 func running() bool {
 	conn, err := sessionBus()
 	if err != nil {
@@ -229,6 +266,10 @@ func running() bool {
 	if conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, busName).Store(&owned) != nil || !owned {
 		return false
 	}
-	conn.Object(busName, objPath).Call(rootIface+".Raise", 0)
+	obj := conn.Object(busName, objPath)
+	token := map[string]dbus.Variant{"activation-token": dbus.MakeVariant(os.Getenv("XDG_ACTIVATION_TOKEN"))}
+	if obj.Call(appIface+".Activate", 0, token).Err != nil {
+		obj.Call(rootIface+".Raise", 0) // an older copy
+	}
 	return true
 }

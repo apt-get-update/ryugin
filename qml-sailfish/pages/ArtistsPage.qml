@@ -4,9 +4,7 @@ import Sailfish.Silica.private 1.0 as Private
 import "../../qml" as R
 import "../components"
 
-// Every artist, by name, in sections by initial, as Sailfish's Media app lists them: the
-// pulley's Search opens a field that filters the list, the scrollbar shows the letter it
-// is at, a scroll closes the keyboard.
+// As Sailfish's Media app lists them.
 Page {
     id: page
 
@@ -37,6 +35,7 @@ Page {
     function fill() {
         var f = filter.toLowerCase()
         rows.clear()
+        list.currentIndex = -1 // no row made current as it fills: it took the field's focus (the keyboard closed)
         rows.append(artists.filter(function (a) { return !f || a.name.toLowerCase().indexOf(f) >= 0 })) // at once: one layout
     }
     onArtistsChanged: fill()
@@ -54,17 +53,7 @@ Page {
         model: ListModel {
             id: rows
         }
-        // As Sailfish's search pages: a scroll, or a tap away from the rows, closes the keyboard.
-        onMovementStarted: headerItem.field.focus = false
-
-        MouseArea {
-            parent: list.contentItem
-            z: -1
-            y: list.originY
-            width: list.width
-            height: Math.max(list.contentHeight, list.height)
-            onClicked: list.headerItem.field.focus = false
-        }
+        // The keyboard stays while one types and scrolls; its Enter key closes it.
         section {
             property: page.filter ? "" : "initial"
             delegate: SectionHeader {

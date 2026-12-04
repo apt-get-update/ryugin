@@ -1,13 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// Album art from Navidrome with rounded corners and a quiet placeholder.
 Item {
     id: cover
     property string coverId: ""
     property int size: 300
     property real radius: Theme.radius
-    // A new cover keeps the old one shown until it is loaded: no blank on a new song.
     property bool ready: false
     // A picture the server failed to resize (an error or an empty image): the original.
     property bool original: false

@@ -3,7 +3,6 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// The song's lyrics, whole (LyricLines: the line sung lit, word by word; a tap seeks).
 Page {
     id: page
 

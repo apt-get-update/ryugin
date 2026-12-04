@@ -49,22 +49,6 @@
         <source>Search</source>
         <translation>検索</translation>
     </message>
-    <message id="ryugin-de-recently_played">
-        <source>Tap a song to play it, the disc for its album</source>
-        <translation>曲をクリックで再生、ディスクでアルバムを再生</translation>
-    </message>
-    <message id="ryugin-de-recent_albums">
-        <source>Albums you played lately</source>
-        <translation>最近聴いたアルバム</translation>
-    </message>
-    <message id="ryugin-de-most_played">
-        <source>Your most played albums</source>
-        <translation>よく聴くアルバム</translation>
-    </message>
-    <message id="ryugin-de-recently_added">
-        <source>New in your library</source>
-        <translation>ライブラリの新着</translation>
-    </message>
     <message id="ryugin-he-home">
         <source>Home</source>
         <translation>ホーム</translation>
@@ -80,22 +64,6 @@
     <message id="ryugin-he-settings_window">
         <source>Ryūgin settings</source>
         <translation>Ryūgin の設定</translation>
-    </message>
-    <message id="ryugin-he-recently_played">
-        <source>Recently played</source>
-        <translation>最近再生した曲</translation>
-    </message>
-    <message id="ryugin-he-recent_albums">
-        <source>Recent albums</source>
-        <translation>最近聴いたアルバム</translation>
-    </message>
-    <message id="ryugin-he-most_played">
-        <source>Most played</source>
-        <translation>よく聴くアルバム</translation>
-    </message>
-    <message id="ryugin-he-recently_added">
-        <source>Recently added</source>
-        <translation>最近追加されたアルバム</translation>
     </message>
     <message id="ryugin-la-no_lyrics">
         <source>No lyrics</source>
@@ -124,10 +92,6 @@
     <message id="ryugin-la-full_lyric">
         <source>Full lyric</source>
         <translation>歌詞全面</translation>
-    </message>
-    <message id="ryugin-la-controls">
-        <source>Controls</source>
-        <translation>コントロール</translation>
     </message>
     <message id="ryugin-la-background">
         <source>Background</source>
@@ -172,10 +136,6 @@
     <message id="ryugin-bt-save">
         <source>Save</source>
         <translation>保存</translation>
-    </message>
-    <message id="ryugin-me-save_as_playlist">
-        <source>Save as playlist</source>
-        <translation>プレイリストとして保存</translation>
     </message>
     <message id="ryugin-la-cancel_esc">
         <source>Cancel (Esc)</source>
@@ -269,30 +229,6 @@
         <source>The pages and the player take the colours of the song&apos;s cover; off: your desktop&apos;s</source>
         <translation>ページとプレーヤーが曲のジャケットの色になります。オフ：デスクトップの色</translation>
     </message>
-    <message id="ryugin-he-show_song_tags">
-        <source>Show song tags</source>
-        <translation>曲のタグを表示</translation>
-    </message>
-    <message id="ryugin-de-song_tags">
-        <source>Streaming, quality and lyrics, in the fullscreen player</source>
-        <translation>全画面プレーヤーにストリーミング、音質、歌詞を表示</translation>
-    </message>
-    <message id="ryugin-he-rows">
-        <source>Rows</source>
-        <translation>行</translation>
-    </message>
-    <message id="ryugin-de-rows">
-        <source>The rows Home shows, top to bottom: drag to reorder</source>
-        <translation>ホームに表示する行（上から順）：ドラッグで並べ替え</translation>
-    </message>
-    <message id="ryugin-la-up">
-        <source>Up</source>
-        <translation>上へ</translation>
-    </message>
-    <message id="ryugin-la-down">
-        <source>Down</source>
-        <translation>下へ</translation>
-    </message>
     <message id="ryugin-la-keep_songs">
         <source>Keep songs</source>
         <translation>曲を端末に保存</translation>
@@ -325,10 +261,6 @@
         <source>Close</source>
         <translation>閉じる</translation>
     </message>
-    <message id="ryugin-la-search_ctrl_f">
-        <source>Search (Ctrl+F)</source>
-        <translation>検索 (Ctrl+F)</translation>
-    </message>
     <message id="ryugin-la-roll_the_dice">
         <source>Roll the dice</source>
         <translation>サイコロを振る</translation>
@@ -336,14 +268,6 @@
     <message id="ryugin-la-library_radio">
         <source>Library radio</source>
         <translation>ライブラリラジオ</translation>
-    </message>
-    <message id="ryugin-la-play_favorites_mixed">
-        <source>Play favorites, mixed</source>
-        <translation>お気に入りをシャッフル再生</translation>
-    </message>
-    <message id="ryugin-la-karaoke_tip">
-        <source>Karaoke: songs with synced lyrics</source>
-        <translation>カラオケ：歌詞が流れる曲</translation>
     </message>
     <message id="ryugin-la-fold_sidebar">
         <source>Fold sidebar</source>
@@ -686,6 +610,140 @@
     <message id="ryugin-la-clearing">
         <source>Clearing</source>
         <translation>消去中</translation>
+    </message>
+    <message id="ryugin-he-up_next">
+        <source>Up next</source>
+        <translation>次の曲</translation>
+    </message>
+    <message id="ryugin-la-end_of_the_queue">
+        <source>End of the queue</source>
+        <translation>再生キューの終わり</translation>
+    </message>
+    <message id="ryugin-he-rediscover">
+        <source>Rediscover</source>
+        <translation>再発見</translation>
+    </message>
+    <message id="ryugin-la-another_album">
+        <source>Another album</source>
+        <translation>別のアルバム</translation>
+    </message>
+    <message id="ryugin-he-resume">
+        <source>Resume</source>
+        <translation>続きを聴く</translation>
+    </message>
+    <message id="ryugin-he-new">
+        <source>New</source>
+        <translation>新着</translation>
+    </message>
+    <message id="ryugin-la-and_n_more" numerus="yes">
+        <source>and %n more</source>
+        <translation>
+            <numerusform>ほか %n 枚</numerusform>
+        </translation>
+    </message>
+    <message id="ryugin-la-next_song">
+        <source>Next song</source>
+        <translation>次の曲</translation>
+    </message>
+    <message id="ryugin-la-previous_song">
+        <source>Previous song</source>
+        <translation>前の曲</translation>
+    </message>
+    <message id="ryugin-la-fullscreen_player">
+        <source>Fullscreen player</source>
+        <translation>フルスクリーンプレーヤー</translation>
+    </message>
+    <message id="ryugin-la-previous_page">
+        <source>Previous page</source>
+        <translation>前のページ</translation>
+    </message>
+    <message id="ryugin-la-next_page">
+        <source>Next page</source>
+        <translation>次のページ</translation>
+    </message>
+    <message id="ryugin-he-shortcuts">
+        <source>Shortcuts</source>
+        <translation>ショートカット</translation>
+    </message>
+    <message id="ryugin-la-press_the_keys">
+        <source>Press the keys…</source>
+        <translation>キーを押してください…</translation>
+    </message>
+    <message id="ryugin-la-reset">
+        <source>Reset</source>
+        <translation>リセット</translation>
+    </message>
+    <message id="ryugin-la-link_copied">
+        <source>Link copied</source>
+        <translation>リンクをコピーしました</translation>
+    </message>
+    <message id="ryugin-me-share">
+        <source>Share</source>
+        <translation>共有</translation>
+    </message>
+    <message id="ryugin-la-share_links">
+        <source>Share links</source>
+        <translation>共有リンク</translation>
+    </message>
+    <message id="ryugin-de-share_links">
+        <source>A Share button on the song playing and on albums: a direct link for your friends</source>
+        <translation>再生中の曲とアルバムに共有ボタン：友達に送る直接リンク</translation>
+    </message>
+    <message id="ryugin-de-share_links_server">
+        <source>Off in Navidrome: its admin sets EnableSharing = true (ND_ENABLESHARING=true) and restarts it</source>
+        <translation>Navidromeで無効です：管理者がEnableSharing = true（ND_ENABLESHARING=true）にして再起動します</translation>
+    </message>
+    <message id="ryugin-de-share_links_phone">
+        <source>Share in the pull-down menu of the song playing and of albums: a direct link for your friends</source>
+        <translation>再生中の曲とアルバムのプルダウンメニューに「共有」：友達に送る直接リンク</translation>
+    </message>
+    <message id="ryugin-la-playlist_changed">
+        <source>The playlist changed meanwhile: try again</source>
+        <translation>プレイリストが変更されました。もう一度お試しください</translation>
+    </message>
+    <message id="ryugin-la-no_link">
+        <source>No link</source>
+        <translation>リンクなし</translation>
+    </message>
+    <message id="ryugin-la-link_copied_home">
+        <source>Link copied, for your home network only</source>
+        <translation>リンクをコピーしました（ホームネットワーク内のみ）</translation>
+    </message>
+    <message id="ryugin-me-rename">
+        <source>Rename</source>
+        <translation>名前の変更</translation>
+    </message>
+    <message id="ryugin-me-add_to_playlist">
+        <source>Add to playlist</source>
+        <translation>プレイリストに追加</translation>
+    </message>
+    <message id="ryugin-me-new_playlist">
+        <source>New playlist</source>
+        <translation>新規プレイリスト</translation>
+    </message>
+    <message id="ryugin-me-remove_from_playlist">
+        <source>Remove from playlist</source>
+        <translation>プレイリストから削除</translation>
+    </message>
+    <message id="ryugin-la-home_network_only">
+        <source>This link opens on your home network only</source>
+        <translation>このリンクはホームネットワーク内でのみ開けます</translation>
+    </message>
+    <message id="ryugin-he-add_to">
+        <source>Add to</source>
+        <translation>追加</translation>
+    </message>
+    <message id="ryugin-la-create_playlist">
+        <source>Create playlist</source>
+        <translation>プレイリストを作成</translation>
+    </message>
+    <message id="ryugin-la-no_favorites_yet">
+        <source>No favorites yet</source>
+        <translation>お気に入りはまだありません</translation>
+    </message>
+    <message id="ryugin-la-nothing_to_play">
+        <source>Nothing to play</source>
+        <translation>再生する曲がありません</translation>
     </message>
 </context>
 </TS>

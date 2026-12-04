@@ -1,8 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// A text field with an icon: the desktop's (Kvantum's) look, an underline, drawn here so it
-// takes the song's colour (a widget style paints its own).
+// Drawn here so it takes the song's colour: a widget style paints its own.
 TextField {
     id: f
     property string icon: ""

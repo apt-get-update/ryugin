@@ -2,7 +2,6 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// The server and its library scan, the song colours, Home's rows, the song cache, and about.
 Page {
     id: page
 
@@ -57,6 +56,21 @@ Page {
                 onClicked: R.Api.startScan(function (err) { page.scanError = err || "" })
             }
 
+            TextSwitch {
+                visible: R.Api.configured
+                //% "Share links"
+                text: qsTrId("ryugin-la-share_links")
+                description: R.Api.serverShares
+                             //% "Share in the pull-down menu of the song playing and of albums: a direct link for your friends"
+                             ? qsTrId("ryugin-de-share_links_phone")
+                             //% "Off in Navidrome: its admin sets EnableSharing = true (ND_ENABLESHARING=true) and restarts it"
+                             : qsTrId("ryugin-de-share_links_server")
+                enabled: R.Api.serverShares // off, and kept off, while the server does not share
+                automaticCheck: false
+                checked: R.Api.settings.share && R.Api.serverShares
+                onClicked: R.Api.settings.share = !R.Api.settings.share
+            }
+
             SectionHeader {
                 //% "Look"
                 text: qsTrId("ryugin-he-look")
@@ -68,21 +82,6 @@ Page {
                 description: qsTrId("ryugin-de-song_colours")
                 checked: R.Theme.settings.followCover
                 onCheckedChanged: R.Theme.settings.followCover = checked
-            }
-
-            SectionHeader {
-                //% "Home"
-                text: qsTrId("ryugin-he-home")
-            }
-            Repeater {
-                // Sailfish OS's Home order.
-                model: ["recentSongs", "newest", "recent", "frequent"]
-
-                delegate: TextSwitch {
-                    text: R.Nav.homeRows[modelData]
-                    checked: R.Nav.homeShown(modelData)
-                    onCheckedChanged: R.Nav.showHome(modelData, checked)
-                }
             }
 
             SectionHeader {

@@ -3,31 +3,27 @@ import QtQuick
 import QtQuick.Controls as C
 import QtQuick.Effects
 
-// Fullscreen player, after SPlayer-Next, with its four layouts (switched from the top
-// bar, remembered): Classic (cover and data left, lyrics right), Full cover (the cover
-// fills the left and fades out), Full lyric (lyrics across the window) and Controls (cover
-// with its controls left). The queue takes the lyrics' place. The bars fade out when the
-// mouse rests for 3 s (SPlayer's immersive mode).
+// Fullscreen player, after SPlayer-Next. Its controls are the app's player bar, over it
+// (Main.qml); the bars fade out when the mouse rests for 3 s.
 Rectangle {
     id: view
     color: "#14141c"
     clip: true
     readonly property var t: Player.current
-    // A phone always has Controls: the cover over its controls, lyrics and queue in its place.
-    readonly property string layout: Nav.phone ? "controls" : Player.settings.layout === "apple" ? "controls" : Player.settings.layout // the old name
+    readonly property string layout: Nav.phone ? "controls" : ["fullCover", "fullLyric"].indexOf(Player.settings.layout) >= 0 ? Player.settings.layout : "classic"
     readonly property bool hasLyrics: Player.lyrics.length > 0
     property bool showLyrics: !Nav.phone // a phone opens on the cover
     property bool showQueue: false
     readonly property bool lyricVisible: showLyrics && hasLyrics && !showQueue
     // Classic and Controls put the cover in the middle when there is nothing beside it.
     readonly property bool centered: (layout === "classic" || layout === "controls") && !lyricVisible && !showQueue
-    readonly property color ink: inkA(0.95) // the cover's colour, very light, like SPlayer
+    readonly property color ink: inkA(0.95)
     function inkA(a) { return Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, a); }
     readonly property real fs: Math.max(12, Math.min(16, height * 14 / 1080)) // SPlayer's base size
     // ms: on a phone, one panel fades out (a bit quicker, so they never meet), then the other in
     readonly property int swap: 200
     readonly property real leftWidth: Nav.phone ? width : width * 0.45
-    readonly property bool wide: Nav.phone && width > height // a phone on its side
+    readonly property bool wide: Nav.phone && width > height
     property real topInset: 0 // a phone's notch (Main.qml)
     // Dragged down from the handle or above the cover: Main.qml moves the view by pull,
     // and a long enough drag closes it.
@@ -79,7 +75,7 @@ Rectangle {
         src: Theme.flow
         property real w: width
         property real h: height
-        property real time // from 0, by the animation
+        property real time
         NumberAnimation on time {
             from: 0
             to: 100000
@@ -102,7 +98,8 @@ Rectangle {
 
     // ---- Immersive: the bars hide when the mouse rests 3 s or leaves; not while it is on a bar.
     property bool idle: false
-    readonly property real chrome: Nav.phone || switcher.open || (hover.hovered && (!idle || topHover.hovered || bottomHover.hovered)) ? 1 : 0
+    property bool barHovered: false // the player bar's, over the view (Main.qml)
+    readonly property real chrome: Nav.phone || switcher.open || barHovered || (hover.hovered && (!idle || topHover.hovered)) ? 1 : 0
     HoverHandler {
         id: hover
         cursorShape: view.chrome ? Qt.ArrowCursor : Qt.BlankCursor
@@ -118,7 +115,6 @@ Rectangle {
     }
     Timer { id: idleTimer; interval: 3000; onTriggered: view.idle = true }
 
-    // A double tap on the cover opens the playlist (two taps within 400 ms).
     component DoubleTap: TapHandler {
         property double last: 0
         onTapped: {
@@ -132,7 +128,13 @@ Rectangle {
         }
     }
 
-    // A round button on the cover's colours (SPlayer's "cover" buttons).
+    // Share the song: its link copied, a check for 2 s (an × when there is none).
+    component ShareBtn: Btn {
+        objectName: "shareSong"
+        icon: view.t ? Nav.shareIcon(view.t.id) : "share-2"
+        visible: Api.canShare && !!view.t
+        onClicked: Nav.share({ id: view.t.id, name: view.t.title + " — " + view.t.artist, ids: [view.t.id] })
+    }
     component Btn: Item {
         id: b
         property string icon
@@ -157,27 +159,16 @@ Rectangle {
         MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: b.clicked() }
     }
 
-    // A bordered tag ("STREAMING", "LOSSLESS", "LRC").
-    component Tag: Rectangle {
-        property alias text: label.text
-        width: label.implicitWidth + 12
-        height: label.implicitHeight + 10
-        radius: 6
-        color: "transparent"
-        border.color: view.inkA(0.3)
-        Text { id: label; anchors.centerIn: parent; color: view.inkA(0.6); font.pixelSize: view.fs }
-    }
-
-    // A line under the cover: an icon and a link (artist, album).
     component Link: Row {
         id: link
         property string icon
         property string text
+        property real maxWidth: 200
         signal clicked()
         spacing: 6
         Icon { name: link.icon; size: view.fs * 1.2; color: linkArea.containsMouse ? view.ink : view.inkA(0.6); anchors.verticalCenter: parent.verticalCenter }
         Text {
-            width: Math.min(implicitWidth, link.width - view.fs * 1.2 - 6)
+            width: Math.min(implicitWidth, link.maxWidth - view.fs * 1.2 - 6)
             text: link.text
             color: linkArea.containsMouse ? view.ink : view.inkA(0.6)
             font.pixelSize: view.fs * 1.2
@@ -186,53 +177,55 @@ Rectangle {
         }
     }
 
-    // The song's data (SPlayer's PlayerData): title (scrolling when too long), tags,
-    // artist, album; left aligned or centred.
     component Data: Column {
         id: info
         property bool center: false
         spacing: view.fs * 0.5
-        Item {
-            id: marquee
+        Item { // the title, the heart after it
             width: info.width
             height: title.implicitHeight
-            clip: true
-            readonly property bool overflows: title.implicitWidth > width
-            Row {
-                id: run
-                spacing: 48
-                x: marquee.overflows ? 0 : (info.center ? (marquee.width - title.implicitWidth) / 2 : 0)
-                Text { id: title; text: view.t ? view.t.title : ""; color: view.ink; font.pixelSize: view.fs * 2; font.weight: Font.DemiBold }
-                Text { visible: marquee.overflows; text: title.text; color: view.ink; font: title.font }
-                SequentialAnimation on x {
-                    running: marquee.overflows && marquee.visible // not in the layout hidden
-                    loops: Animation.Infinite
-                    PauseAnimation { duration: 2500 }
-                    NumberAnimation { from: 0; to: -(title.implicitWidth + run.spacing); duration: (title.implicitWidth + run.spacing) * 30 }
+            Item {
+                id: marquee
+                width: info.width - heart.width - 8
+                height: title.implicitHeight
+                clip: true
+                readonly property bool overflows: title.implicitWidth > width
+                Row {
+                    id: run
+                    spacing: 48
+                    x: marquee.overflows ? 0 : (info.center ? (marquee.width - title.implicitWidth) / 2 : 0)
+                    Text { id: title; text: view.t ? view.t.title : ""; color: view.ink; font.pixelSize: view.fs * 2; font.weight: Font.DemiBold }
+                    Text { visible: marquee.overflows; text: title.text; color: view.ink; font: title.font }
+                    SequentialAnimation on x {
+                        running: marquee.overflows && marquee.visible // not in the layout hidden
+                        loops: Animation.Infinite
+                        PauseAnimation { duration: 2500 }
+                        NumberAnimation { from: 0; to: -(title.implicitWidth + run.spacing); duration: (title.implicitWidth + run.spacing) * 30 }
+                    }
                 }
             }
-        }
-        Row {
-            objectName: "tags"
-            visible: Player.settings.tags // an option in the settings
-            anchors.horizontalCenter: info.center ? parent.horizontalCenter : undefined
-            spacing: 6
-            topPadding: 4
-            bottomPadding: 4
-            Tag { text: "Streaming" }
-            Tag { text: view.t ? Api.quality(view.t) : ""; visible: text !== "" }
-            Tag { text: !view.hasLyrics ? "No-lrc" : Player.lyricsSynced ? "Lrc" : "Txt" }
+            Btn {
+                id: heart
+                objectName: "heart"
+                x: marquee.overflows ? marquee.width + 8 : run.x + title.implicitWidth + 8
+                anchors.verticalCenter: parent.verticalCenter
+                size: view.fs * 2.4
+                iconSize: view.fs * 1.4
+                enabled: !!view.t
+                icon: view.t && view.t.starred ? "heart-fill" : "heart"
+                onClicked: Player.toggleStar()
+            }
         }
         Link {
-            anchors.horizontalCenter: info.center ? parent.horizontalCenter : undefined
-            width: info.width
-            icon: "mic"
+            x: info.center ? (info.width - width) / 2 : 0
+            maxWidth: info.width
+            icon: "user"
             text: view.t ? view.t.artist : ""
             onClicked: if (view.t) { Nav.lyrics = false; Nav.openArtist(view.t.artistId, view.t.artist); }
         }
         Link {
-            anchors.horizontalCenter: info.center ? parent.horizontalCenter : undefined
-            width: info.width
+            x: info.center ? (info.width - width) / 2 : 0
+            maxWidth: info.width
             visible: !!view.t && view.t.album !== ""
             icon: "disc-3"
             text: view.t ? view.t.album : ""
@@ -288,7 +281,7 @@ Rectangle {
         width: parent.width
         height: parent.height - y - (view.layout === "controls" ? 64 : 80)
 
-        // Classic: the cover, the data under it.
+        // Classic
         Item {
             id: classic
             visible: view.layout === "classic"
@@ -328,7 +321,7 @@ Rectangle {
             }
         }
 
-        // Controls: the cover with its controls under it (beside it on a phone on its side).
+        // Controls
         Item {
             id: controls
             // On a phone the playlist and lyrics take its place: it fades out first, and
@@ -387,7 +380,7 @@ Rectangle {
                     Column { // progress
                         width: parent.width
                         spacing: 4
-                        WhiteSlider {
+                        GoldSlider {
                             id: controlsProgress
                             width: parent.width
                             from: 0
@@ -426,10 +419,11 @@ Rectangle {
                         }
                     }
                     Row { // volume
+                        visible: Player.hasVolume
                         width: parent.width
                         spacing: 10
                         Icon { name: "volume-x"; size: 16; color: view.inkA(0.5); anchors.verticalCenter: parent.verticalCenter }
-                        WhiteSlider {
+                        GoldSlider {
                             width: parent.width - 52
                             anchors.verticalCenter: parent.verticalCenter
                             from: 0
@@ -525,7 +519,7 @@ Rectangle {
             }
         }
 
-        // Queue (SPlayer's QueuePanel)
+        // Queue
         Item {
             id: queue
             objectName: "queuePanel"
@@ -640,7 +634,7 @@ Rectangle {
         }
     }
 
-    // ---- Top bar: lyrics toggle (Classic), collapse handle (Controls), layouts
+    // ---- Top bar: collapse handle (Controls); lyrics, queue and layouts
     Item {
         id: topBar
         y: view.topInset
@@ -651,22 +645,6 @@ Rectangle {
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 400 } }
         HoverHandler { id: topHover }
-        Btn {
-            x: 12
-            anchors.verticalCenter: parent.verticalCenter
-            visible: view.layout === "classic"
-            icon: "text-quote"
-            enabled: view.hasLyrics
-            dim: !view.lyricVisible
-            onClicked: {
-                if (view.showQueue) {
-                    view.showQueue = false;
-                    view.showLyrics = true;
-                } else {
-                    view.showLyrics = !view.showLyrics;
-                }
-            }
-        }
         Rectangle {
             visible: view.layout === "controls"
             anchors.horizontalCenter: parent.horizontalCenter
@@ -685,7 +663,16 @@ Rectangle {
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             spacing: 12
-            Btn { objectName: "layoutButton"; visible: !Nav.phone; icon: "layout-template"; onClicked: switcher.open = !switcher.open }
+            visible: !Nav.phone // a phone: its own toggles, at the bottom
+            Btn {
+                icon: "text-quote"
+                enabled: view.hasLyrics
+                dim: !view.lyricVisible
+                onClicked: { view.showQueue = false; view.showLyrics = !view.lyricVisible; }
+            }
+            Btn { icon: "list-music"; dim: !view.showQueue; onClicked: view.showQueue = !view.showQueue }
+            ShareBtn {}
+            Btn { objectName: "layoutButton"; icon: "layout-template"; onClicked: switcher.open = !switcher.open }
         }
     }
 
@@ -761,14 +748,13 @@ Rectangle {
             id: grid
             x: 12
             y: heading.y + heading.height + 10
-            columns: 2
+            columns: 3
             spacing: 8
             Repeater {
                 model: [
                     { id: "classic", label: /*% "Classic" */ qsTrId("ryugin-la-classic") },
                     { id: "fullCover", label: /*% "Full cover" */ qsTrId("ryugin-la-full_cover") },
-                    { id: "fullLyric", label: /*% "Full lyric" */ qsTrId("ryugin-la-full_lyric") },
-                    { id: "controls", label: /*% "Controls" */ qsTrId("ryugin-la-controls") }
+                    { id: "fullLyric", label: /*% "Full lyric" */ qsTrId("ryugin-la-full_lyric") }
                 ]
                 delegate: Rectangle {
                     id: option
@@ -789,7 +775,7 @@ Rectangle {
                             switcher.open = false;
                         }
                     }
-                    Rectangle { // the drawing
+                    Rectangle {
                         id: preview
                         x: 6
                         y: 6
@@ -815,15 +801,6 @@ Rectangle {
                                 GradientStop { position: 1; color: view.inkA(0) }
                             }
                         }
-                        Column { // controls: a cover with two lines
-                            visible: preview.kind === "controls"
-                            x: parent.width * 0.14; width: parent.width * 0.24
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 3
-                            Rectangle { width: parent.width; height: width; radius: 2; color: view.inkA(0.45) }
-                            Rectangle { width: parent.width; height: 2; radius: 1; color: view.inkA(0.3) }
-                            Rectangle { width: parent.width * 0.6; height: 2; radius: 1; color: view.inkA(0.3); anchors.horizontalCenter: parent.horizontalCenter }
-                        }
                         Column { // the lyric lines
                             x: preview.kind === "fullLyric" ? parent.width * 0.1 : parent.width * 0.54
                             width: preview.kind === "fullLyric" ? parent.width * 0.8 : parent.width * 0.36
@@ -839,6 +816,9 @@ Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: preview.bottom
                         anchors.topMargin: 6
+                        width: option.width - 8 // a long name wraps, not over its neighbour
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
                         text: option.modelData.label
                         color: option.chosen ? view.ink : view.inkA(0.6)
                         font.pixelSize: 12
@@ -877,150 +857,6 @@ Rectangle {
                     }
                 }
             }
-        }
-    }
-
-    // ---- Bottom bar (Classic, Full cover, Full lyric)
-    Item {
-        id: bottomBar
-        visible: view.layout !== "controls" && opacity > 0
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: 80
-        z: 2
-        opacity: view.chrome
-        Behavior on opacity { NumberAnimation { duration: 400 } }
-        HoverHandler { id: bottomHover }
-
-        Row { // left: collapse, favourite
-            x: 16
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
-            Btn {
-                icon: "chevron-down"; size: 44; iconSize: 22; onClicked: Nav.lyrics = false
-                // Scroll down on it: out of full screen (scroll up on the bar's cover comes in).
-                MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton; onWheel: function (e) { if (e.angleDelta.y < 0) Nav.lyrics = false; } }
-            }
-            Btn {
-                size: 44
-                iconSize: 22
-                enabled: !!view.t
-                icon: view.t && view.t.starred ? "heart-fill" : "heart"
-                onClicked: Player.toggleStar()
-            }
-        }
-
-        Column { // middle: controls and progress
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(360, Math.min(view.width * 0.35, 480))
-            spacing: 4
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 12
-                Btn { icon: Player.settings.shuffle ? "shuffle" : "play-order"; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.toggleShuffle() }
-                Btn { icon: "skip-back"; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.previous() }
-                Btn { icon: Player.playing ? "pause" : "play"; secondary: true; size: 44; iconSize: 22; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.toggle() }
-                Btn { icon: "skip-forward"; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.next() }
-                Btn {
-                    readonly property bool once: Player.repeat === "one"
-                    icon: once ? "repeat-1" : "repeat"
-                    dim: Player.repeat === "off"
-                    anchors.verticalCenter: parent.verticalCenter
-                    onClicked: Player.cycleRepeat()
-                }
-            }
-            Item {
-                id: timeRow
-                width: parent.width
-                height: 20
-                property bool remaining: true
-                Text {
-                    id: elapsed
-                    width: 44
-                    anchors.verticalCenter: parent.verticalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    text: parent.remaining ? "-" + Theme.time((Player.duration - progress.value) / 1000) : Theme.time(progress.value / 1000)
-                    color: view.inkA(0.5)
-                    font.pixelSize: 12
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: timeRow.remaining = !timeRow.remaining }
-                }
-                WhiteSlider {
-                    id: progress
-                    objectName: "progress"
-                    anchors.left: elapsed.right
-                    anchors.right: total.left
-                    anchors.margins: 6
-                    anchors.verticalCenter: parent.verticalCenter
-                    from: 0
-                    to: Math.max(1, Player.duration)
-                    // Follow the song, except while dragged; seek on release.
-                    Binding on value { value: Player.shownPosition; when: !progress.pressed; restoreMode: Binding.RestoreNone }
-                    onPressedChanged: if (!pressed) Player.seek(value)
-                }
-                Text {
-                    id: total
-                    width: 44
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    text: Theme.time(Player.duration / 1000)
-                    color: view.inkA(0.5)
-                    font.pixelSize: 12
-                }
-            }
-        }
-
-        Row { // right: volume, lyrics (Full cover, Full lyric), queue
-            anchors.right: parent.right
-            anchors.rightMargin: 16
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
-            Item {
-                width: volumeRow.width
-                height: 40
-                anchors.verticalCenter: parent.verticalCenter
-                HoverHandler { id: volumeHover }
-                Row {
-                    id: volumeRow
-                    height: parent.height
-                    spacing: 4
-                    WhiteSlider {
-                        width: volumeHover.hovered ? 96 : 0
-                        visible: width > 4
-                        anchors.verticalCenter: parent.verticalCenter
-                        Behavior on width { NumberAnimation { duration: 200 } }
-                        from: 0
-                        to: 1
-                        value: Player.settings.volume
-                        onMoved: Player.setVolume(value)
-                    }
-                    Btn {
-                        id: mute
-                        property real before: 0.8
-                        // Middle click: mute, as a left click.
-                        MouseArea { anchors.fill: parent; acceptedButtons: Qt.MiddleButton; onClicked: mute.clicked() }
-                        icon: Player.settings.volume === 0 ? "volume-x" : Player.settings.volume < 0.5 ? "volume-1" : "volume-2"
-                        onClicked: {
-                            if (Player.settings.volume > 0) {
-                                before = Player.settings.volume;
-                                Player.setVolume(0);
-                            } else {
-                                Player.setVolume(before);
-                            }
-                        }
-                    }
-                }
-                MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton; onWheel: function (e) { Player.wheelVolume(e); } }
-            }
-            Btn {
-                visible: view.layout !== "classic"
-                icon: "text-quote"
-                enabled: view.hasLyrics
-                dim: !view.showLyrics
-                onClicked: view.showLyrics = !view.showLyrics
-            }
-            Btn { icon: "list-music"; dim: !view.showQueue; onClicked: view.showQueue = !view.showQueue }
         }
     }
 
@@ -1066,7 +902,7 @@ Rectangle {
         Behavior on opacity { NumberAnimation { duration: 400 } }
         Btn {
             objectName: "lyricsToggle"
-            icon: "mic-vocal"
+            icon: "karaoke"
             size: 44
             iconSize: 22
             secondary: true
@@ -1075,5 +911,6 @@ Rectangle {
             onClicked: { view.showQueue = false; view.showLyrics = !view.lyricVisible; }
         }
         Btn { icon: "list-music"; size: 44; iconSize: 22; secondary: true; dim: !view.showQueue; onClicked: view.showQueue = !view.showQueue }
+        ShareBtn { size: 44; iconSize: 22; secondary: true }
     }
 }

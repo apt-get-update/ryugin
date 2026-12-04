@@ -3,8 +3,7 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// One album, as the Media player shows one: its cover edge to edge, its name, its tracks.
-// Pull down to play or queue it (shuffle: the player's push-up menu).
+// As the Media player shows an album.
 Page {
     id: page
 
@@ -46,7 +45,15 @@ Page {
         }
         model: page.tracks
 
+        ShareLink { id: shareLink }
+
         Pulley {
+            MenuItem {
+                visible: R.Api.canShare && page.album !== null
+                //% "Share"
+                text: qsTrId("ryugin-me-share")
+                onClicked: shareLink.share({ id: page.album.id, name: page.album.title, ids: page.tracks.map(function (t) { return t.id }) })
+            }
             MenuItem {
                 visible: page.album !== null
                 text: page.hidden
@@ -127,19 +134,16 @@ Page {
                 width: parent.width
                 height: Theme.itemSizeSmall
 
-                Image {
+                R.Cover {
                     id: disc
 
                     x: Theme.horizontalPageMargin
                     anchors.verticalCenter: parent.verticalCenter
                     width: Theme.iconSizeMedium
                     height: width
-                    sourceSize {
-                        width: width
-                        height: height
-                    }
-                    fillMode: Image.PreserveAspectCrop
-                    source: parent.visible ? R.Api.cover(modelData.cover, 128) : ""
+                    radius: Theme.paddingSmall / 2
+                    size: 128
+                    coverId: parent.visible ? modelData.cover : ""
                 }
                 SectionHeader {
                     anchors {

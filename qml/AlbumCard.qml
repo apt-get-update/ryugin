@@ -1,7 +1,5 @@
 import QtQuick
 
-// Click the cover to open the album; ▶ (always shown on a phone) plays: the whole album, or
-// with a song (recently played) the songs from it. A double-click on an album plays it too.
 Item {
     id: card
     property var album
@@ -28,16 +26,14 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            // A single click waits a moment, so a double-click can play instead.
-            onClicked: card.song ? Nav.openAlbum(card.song.albumId) : single.restart()
-            onDoubleClicked: if (!card.song) { single.stop(); Player.playAlbum(card.item); }
+            // Opens at once (its ▶ plays).
+            onClicked: Nav.openAlbum(card.song ? card.song.albumId : card.album.id)
         }
-        Timer { id: single; interval: 220; onTriggered: Nav.openAlbum(card.album.id) }
         // ▶: sumi ink with a gold ring, as kintsugi; gold fills it under the mouse. It only
         // fades in: the cover already moves.
         Rectangle {
             id: playButton
-            readonly property bool shown: card.item !== null && (Nav.phone || area.containsMouse || play.containsMouse) // no hover on a phone
+            readonly property bool shown: card.item !== null && (Nav.phone || area.containsMouse || play.containsMouse)
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 10

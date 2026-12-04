@@ -2,10 +2,7 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../../qml" as R
 
-// Now playing's controls, docked at its bottom, as Jolla's Media player has them: ported
-// from Sailfish.Media's MediaPlayerControlsPanel (Qt 5 only, not in Keel). Its glow, the
-// time, the song (title and artist), previous, play, next a third each; its push-up menu
-// (a swipe up): shuffle, repeat, the heart. In the page: the song's colours come with it.
+// Ported from Sailfish.Media's MediaPlayerControlsPanel (Qt 5 only, not in Keel).
 DockedPanel {
     id: panel
 
@@ -14,7 +11,6 @@ DockedPanel {
     readonly property bool _isLandscape: pageStack.currentPage !== null && pageStack.currentPage.isLandscape
 
     objectName: "playerPanel"
-    // In landscape at the right of the cover (as tall as the page), under the lyrics.
     width: _isLandscape ? parent.width - parent.height : parent.width
     x: parent.width - width
     height: grid.height + (_isLandscape ? Theme.paddingLarge : 2 * Theme.paddingLarge)

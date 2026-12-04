@@ -3,13 +3,12 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
 
-// Search Navidrome: artists, albums and songs, as one types.
 Page {
     id: page
 
     property var result: ({ artists: [], albums: [], songs: [] })
     property string query
-    property string searched // the query result answers
+    property string searched // the query the results answer
     // Two letters at least; one kanji or kana is a word already (龍).
     readonly property bool enough: query.length > 1 || /[^\u0000-\u024f]/.test(query)
     readonly property bool empty: result.artists.length + result.albums.length + result.songs.length === 0
@@ -50,17 +49,11 @@ Page {
         bottomMargin: R.Nav.playerRoom // the player docked over its end
         currentIndex: -1
         model: page.result.songs
-        // As Sailfish's search pages: a scroll, or a tap away from the results, closes the
-        // keyboard.
-        onMovementStarted: headerItem.field.focus = false
-
-        MouseArea {
-            parent: list.contentItem
-            z: -1
-            y: list.originY
-            width: list.width
-            height: Math.max(list.contentHeight, list.height)
-            onClicked: list.headerItem.field.focus = false
+        // A new model makes its first row current, which takes the field's focus: the
+        // keyboard closed as results came. The field keeps it; Enter closes it.
+        onModelChanged: {
+            currentIndex = -1
+            if (Qt.inputMethod.visible) headerItem.field.forceActiveFocus()
         }
 
         header: Column {
