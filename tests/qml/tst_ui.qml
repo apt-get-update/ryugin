@@ -71,6 +71,20 @@ TestCase {
         verify(o.visible !== undefined);
     }
 
+    // ---- A button Tab reached: Enter presses it (Space is play/pause, Main.qml).
+    function test_enter_presses_button_data() {
+        return [{ tag: "icon", file: "IconButton.qml" }, { tag: "text", file: "TextButton.qml" }];
+    }
+    function test_enter_presses_button(d) {
+        const b = create(d.file, { width: 40, height: 40 });
+        let pressed = 0;
+        b.clicked.connect(function () { pressed++; });
+        b.children[0].forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Enter);
+        compare(pressed, 2);
+    }
+
     // ---- Every icon name in the QML has an SVG in Icons.qml.
     function test_icon_is_drawn_at_its_size() {
         // Qt ignores sourceSize for data: URLs: the SVG must carry its pixel size.
@@ -529,6 +543,23 @@ TestCase {
             Player.setVolume(0.9);
             compare(mute.icon, "volume-2");
             Player.setVolume(was);
+            // The desktop with pactl (Go): played at full, the volume the stream's.
+            const bridge = Qt.createQmlObject("import QtQuick; QtObject {}", root);
+            Player.bridge = bridge;
+            Player.command({ cmd: "systemVolume", available: true });
+            verify(Player.systemVolume && Player.hasVolume);
+            compare(Player.volume, 1);
+            Player.setVolume(0.3);
+            compare(JSON.parse(bridge.objectName).volume, 0.3, "MPRIS: the stream's");
+            Player.command({ cmd: "systemVolume", value: 0.6 }); // changed in the mixer
+            compare(Player.settings.volume, 0.6);
+            verify(findChild(bar, "volume").visible);
+            Player.command({ cmd: "systemVolume", available: false }); // no pactl: the system's alone
+            verify(!Player.hasVolume && !findChild(bar, "volume").visible);
+            Player.ownVolume = true;
+            Player.systemVolume = false;
+            Player.settings.volume = was;
+            Player.bridge = null;
         } finally {
             spy.destroy();
             Player.starting = "";
@@ -838,6 +869,34 @@ TestCase {
         mouseWheel(v, v.width / 2, v.height / 2, 0, -240);
         fuzzyCompare(Player.settings.volume, 0.45, 0.001);
         Player.setVolume(0.8);
+    }
+
+    // ---- The window border in the song's colours (Go writes it for Umbriel): sent once the
+    // tone has faded in; none with Follow album colours off.
+    QtObject {
+        id: borderCatcher
+        property var border: null
+        onObjectNameChanged: function () {
+            const m = JSON.parse(borderCatcher.objectName);
+            if (m.border)
+                border = m.border;
+        }
+    }
+    function test_window_border_follows_song() {
+        Theme.settings.followCover = true;
+        const w = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Main.qml")), root);
+        verify(w);
+        Player.bridge = borderCatcher;
+        borderCatcher.border = null;
+        tryVerify(function () { return borderCatcher.border !== null; }, 3000, "the border is sent");
+        compare(borderCatcher.border.focused, w.opaque(Theme.gold));
+        compare(borderCatcher.border.unfocused, w.opaque(Theme.bg));
+        verify(/^#[0-9a-f]{6}$/.test(borderCatcher.border.focused), borderCatcher.border.focused);
+        Theme.settings.followCover = false;
+        tryVerify(function () { return borderCatcher.border.focused === ""; }, 4000, "off: the user's own border");
+        compare(borderCatcher.border.unfocused, "");
+        Theme.settings.followCover = true;
+        Player.bridge = null;
     }
 
     // ---- Main window: history, search, Go commands, the tray.

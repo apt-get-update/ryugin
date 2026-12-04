@@ -54,7 +54,11 @@ QtObject {
     // Sailfish OS (ryugin.qml): no volume of its own, as Jolla's media player: always full,
     // the phone's (or the car's) the only one. A hidden one, set to the top by a car over
     // MPRIS, blasted once the muted phone came back up.
+    // The desktop (Go, volume.go): played at full too, the volume is PipeWire's stream's, the
+    // mixer's (systemVolume): settings.volume keeps it, the slider sets it. No pactl: none here.
     property bool ownVolume: true
+    property bool systemVolume: false
+    readonly property bool hasVolume: ownVolume || systemVolume
     readonly property real volume: ownVolume ? settings.volume : 1
 
     // Typed (an inline component), so qmllint knows its properties.
@@ -552,9 +556,11 @@ QtObject {
         report(false, true);
     }
     function setVolume(v) {
-        if (!ownVolume)
+        if (!hasVolume)
             return report(false, false); // MPRIS keeps showing full
         settings.volume = Math.max(0, Math.min(1, v));
+        if (systemVolume && bridge)
+            bridge.objectName = JSON.stringify({ setVolume: settings.volume, nonce: Math.random() });
         report(false, false);
     }
     // 5 % a notch; a touchpad by its smaller steps.
@@ -600,7 +606,7 @@ QtObject {
             shuffle: settings.shuffle,
             loop: ({ off: "None", all: "Playlist", one: "Track" })[repeat],
             position: position * 1000,
-            volume: volume,
+            volume: systemVolume ? settings.volume : volume,
             seeked: seeked,
             nonce: Math.random()
         };
@@ -708,6 +714,14 @@ QtObject {
         case "setShuffle": if (c.value !== settings.shuffle) toggleShuffle(); break;
         case "setLoop": repeat = ({ None: "off", Playlist: "all", Track: "one" })[c.value] || repeat; break;
         case "lucky": lucky(); break;
+        case "systemVolume": // Go: the volume is the stream's (available, then each change), or the system's alone
+            ownVolume = false;
+            systemVolume = c.available !== false;
+            if (c.value !== undefined) {
+                settings.volume = c.value;
+                report(false, false);
+            }
+            break;
         case "karaoke": sing(); break;
         }
     }

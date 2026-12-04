@@ -104,9 +104,20 @@ func startMpris(send func(map[string]any)) *mpris {
 	return player
 }
 
+// The stream's volume to set (the desktop: volume.go); nil when the system's is not reachable.
+var setVolume func(float64)
+
+// The window border in the song's colours (border.go: Umbriel); nil elsewhere.
+var setBorder func(focused, unfocused string)
+
 func fromQML(player *mpris, send func(map[string]any)) func(string) {
 	return func(msg string) {
 		var req struct {
+			SetVolume *float64 `json:"setVolume"`
+			Border    *struct {
+				Focused   string `json:"focused"`
+				Unfocused string `json:"unfocused"`
+			} `json:"border"`
 			CoverURL string  `json:"coverUrl"`
 			Side     float64 `json:"side"`
 			Keyboard *struct {
@@ -119,6 +130,14 @@ func fromQML(player *mpris, send func(map[string]any)) func(string) {
 			return
 		}
 		switch {
+		case req.SetVolume != nil:
+			if setVolume != nil {
+				setVolume(*req.SetVolume)
+			}
+		case req.Border != nil:
+			if setBorder != nil {
+				go setBorder(req.Border.Focused, req.Border.Unfocused)
+			}
 		case req.Keyboard != nil:
 			keyboard.set(req.Keyboard.Angle, req.Keyboard.Active)
 		case req.CoverURL != "":

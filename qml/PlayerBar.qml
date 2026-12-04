@@ -149,7 +149,7 @@ Rectangle {
         }
         IconButton {
             id: mute
-            visible: !Nav.phone
+            visible: !Nav.phone && Player.hasVolume
             property real before: 0.8
             anchors.verticalCenter: parent.verticalCenter
             // As the desktop's: a cross muted, then more waves as it goes up.
@@ -165,7 +165,7 @@ Rectangle {
         }
         GoldSlider {
             objectName: "volume"
-            visible: !Nav.phone // a phone has its volume keys
+            visible: !Nav.phone && Player.hasVolume // a phone has its volume keys
             width: 96
             anchors.verticalCenter: parent.verticalCenter
             from: 0

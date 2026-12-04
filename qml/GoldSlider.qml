@@ -5,6 +5,7 @@ import QtQuick.Controls
 Slider {
     id: s
     implicitHeight: 16
+    focusPolicy: Qt.TabFocus // a click takes no focus: no theme focus mark left under it
     background: Rectangle {
         x: s.leftPadding
         y: s.topPadding + s.availableHeight / 2 - height / 2

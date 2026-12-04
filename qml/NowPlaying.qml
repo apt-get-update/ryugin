@@ -419,6 +419,7 @@ Rectangle {
                         }
                     }
                     Row { // volume
+                        visible: Player.hasVolume
                         width: parent.width
                         spacing: 10
                         Icon { name: "volume-x"; size: 16; color: view.inkA(0.5); anchors.verticalCenter: parent.verticalCenter }

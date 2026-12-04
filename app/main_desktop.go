@@ -37,6 +37,7 @@ func main() {
 	_, hasTray := newTray(dir, send)
 	root.SetProperty("hasTray", qt.NewQVariant8(hasTray))
 	newMenuBar(send)
+	startVolume(send)
 	bridge.OnObjectNameChanged(fromQML(startMpris(send), send))
 
 	// SIGTERM (a logout, tests/run.sh) quits cleanly.

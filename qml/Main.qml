@@ -190,6 +190,21 @@ ApplicationWindow {
         }
     }
 
+    // The window border in the song's colours (Go: border.go, on Umbriel), once a new tone has
+    // faded in; none with Follow album colours off (the user's own border).
+    function opaque(c) { return Qt.rgba(c.r, c.g, c.b, 1).toString(); }
+    Timer {
+        id: borderTint
+        interval: 1000
+        running: true
+        onTriggered: if (Player.bridge) Player.bridge.objectName = JSON.stringify({ border: Theme.settings.followCover
+            ? { focused: win.opaque(Theme.gold), unfocused: win.opaque(Theme.bg) } : { focused: "", unfocused: "" }, nonce: Math.random() })
+    }
+    Connections {
+        target: Theme
+        function onGoldChanged() { borderTint.restart(); }
+    }
+
     // The keys set in Settings › Shortcuts (Nav.keys); Escape and the media keys as they are.
     Shortcut { sequence: "Media Play"; onActivated: Player.toggle() }
     Shortcut { sequences: Nav.keys("play"); onActivated: Player.toggle() } // a text field keeps its spaces (it takes them first)

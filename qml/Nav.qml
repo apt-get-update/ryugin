@@ -32,7 +32,7 @@ QtObject {
     function share(item) {
         Api.share(item, function (u, home) {
             if (u && nav.sharer)
-                return nav.sharer.show(u, item.name, home);
+                return nav.sharer.offer(u, item.name, home);
             if (u)
                 copy(u);
             nav.sharedId = item.id;

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,5 +163,54 @@ func TestNearestIconSize(t *testing.T) {
 	}
 	if got := nearest([]string{"/a/scalable/x.svg", "/a/32/x.svg"}, 20); got != "/a/32/x.svg" {
 		t.Error("a sized one before a scalable one:", got)
+	}
+}
+
+// The stream's level from pactl: the channels' mean, 0 muted, at most full; QML's asks reach
+// the setter.
+func TestStreamVolume(t *testing.T) {
+	var s sinkInput
+	if json.Unmarshal([]byte(`{"index":5,"client":"7","mute":false,"volume":{"front-left":{"value":32768},"front-right":{"value":65536}}}`), &s) != nil || s.Client != "7" {
+		t.Fatal("pactl's JSON", s)
+	}
+	if l := s.level(); l != 0.75 {
+		t.Error("mean", l)
+	}
+	s.Mute = true
+	if s.level() != 0 {
+		t.Error("muted")
+	}
+	s.Mute, s.Volume["front-left"] = false, struct {
+		Value int `json:"value"`
+	}{131072}
+	if s.level() != 1 {
+		t.Error("over 100 % clipped")
+	}
+	var got []float64
+	setVolume = func(v float64) { got = append(got, v) }
+	defer func() { setVolume = nil }()
+	fromQML(nil, nil)(`{"setVolume":0.4,"nonce":1}`)
+	if len(got) != 1 || got[0] != 0.4 {
+		t.Error("asked", got)
+	}
+}
+
+// On Umbriel, the border rule for Ryūgin's window; nothing odd gets into the file, and no colour removes it.
+func TestUmbrielBorder(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("PATH", "") // no umbriel to reload
+	path := umbrielBorderFile()
+	umbrielBorder("#e2b55e", "#1d1f21")
+	got, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(got), "match.app_id = \"^ryugin$\"") ||
+		!strings.Contains(string(got), "border_color_focused = \"#e2b55eFF\"") || !strings.Contains(string(got), "border_color_unfocused = \"#1d1f21FF\"") {
+		t.Fatalf("rule: %q, %v", got, err)
+	}
+	if umbrielRule("#e2b55e\"\n[x]", "#1d1f21") != "" || umbrielRule("red", "#1d1f21") != "" {
+		t.Fatal("a colour that is not #rrggbb got into the rule")
+	}
+	umbrielBorder("", "")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the rule stayed with no colour")
 	}
 }
