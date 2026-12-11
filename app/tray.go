@@ -16,11 +16,7 @@ func newTray(dir string, send func(map[string]any)) (*qt.QSystemTrayIcon, bool) 
 	qt.QGuiApplication_SetQuitOnLastWindowClosed(!available)
 	// The symbolic 龍, which the panel paints in its own text colour, once installed (the
 	// packages put it in hicolor); else the white one.
-	icon := qt.NewQIcon4(filepath.Join(dir, "tray.png"))
-	if qt.QIcon_HasThemeIcon("ryugin-tray-symbolic") {
-		icon = qt.QIcon_FromTheme("ryugin-tray-symbolic")
-	}
-	tray := qt.NewQSystemTrayIcon2(icon)
+	tray := qt.NewQSystemTrayIcon2(qt.QIcon_FromTheme2("ryugin-tray-symbolic", qt.NewQIcon4(filepath.Join(dir, "tray.png"))))
 	tray.SetToolTip("Ryūgin")
 
 	menu := qt.NewQMenu2()

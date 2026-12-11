@@ -18,7 +18,7 @@ Page {
         anchors.fill: parent
         model: R.Player.queue
 
-        Pulley {
+        PullDownMenu {
             enabled: R.Player.queue.length > 0
 
             MenuItem { // a new playlist, or the end of one of the user's own

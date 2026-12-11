@@ -25,7 +25,7 @@ Page {
 
         ShareLink { id: shareLink }
 
-        Pulley {
+        PullDownMenu {
             enabled: page.tracks.length > 0
 
             MenuItem {

@@ -3,7 +3,7 @@
 # Build: make arch-git-install (or cd packaging/arch && makepkg -sip PKGBUILD-git)
 
 pkgname=ryugin-git
-pkgver=2.0.0.r30.d639fb7
+pkgver=2.0.0.r33.ab3cb7b
 pkgrel=1
 pkgdesc="Navidrome player with synced lyrics (Go + QML)"
 arch=('x86_64')
@@ -45,5 +45,5 @@ package() {
   rm "$pkgdir"/usr/share/ryugin/qml/translations/*.ts # the .qm only
   install -Dm644 packaging/arch/ryugin.desktop "$pkgdir/usr/share/applications/ryugin.desktop"
   install -Dm644 qml/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/ryugin.png"
-  install -Dm644 art/icon-tray-symbolic.svg "$pkgdir/usr/share/icons/hicolor/scalable/status/$pkgname-tray-symbolic.svg"
+  install -Dm644 art/icon-tray-symbolic.svg "$pkgdir/usr/share/icons/hicolor/scalable/status/ryugin-tray-symbolic.svg" # the name tray.go asks for
 }

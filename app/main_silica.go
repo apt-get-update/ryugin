@@ -36,18 +36,6 @@ func main() {
 	logFile()
 	emojiFont()
 	qtSetup()
-	// The keyboard's Qt 6 plugin (Maliit, Sailfish's) needs a container's D-Bus link
-	// (container.go); started directly, Ryūgin serves it. Without one it crashed as the
-	// keyboard opened; if serving fails, a link that leads nowhere: it skips it.
-	if os.Getenv("FLATPAK_MALIIT_CONTAINER_DBUS") == "" {
-		addr := "unix:path=/nonexistent"
-		if c, a, err := serveContainer(os.Getenv("XDG_RUNTIME_DIR")); err == nil {
-			keyboard, addr = c, a
-		} else {
-			log.Println("keyboard link:", err)
-		}
-		os.Setenv("FLATPAK_MALIIT_CONTAINER_DBUS", addr)
-	}
 	silicaApplication()
 	log.Println("start (silica), pid", os.Getpid())
 	exe, _ := os.Executable()
@@ -73,7 +61,7 @@ func main() {
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM, os.Interrupt)
-	// Out of the event loop at once (silica.cpp: a plain quit loops with Keel).
+	// Out of the event loop at once, as Keel's own SIGTERM does.
 	go func() { log.Println("quit:", <-quit); mainthread.Start(qt.QCoreApplication_Exit) }()
 
 	qt.QGuiApplication_Exec()

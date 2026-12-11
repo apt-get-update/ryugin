@@ -1,5 +1,5 @@
 // Ryūgin: a Navidrome player. The UI, Subsonic calls and playback are QML (qml/); Go adds
-// MPRIS, the stream relay and cache, cover colours and, on Sailfish OS, the keyboard link.
+// MPRIS, the stream relay and cache, cover colours.
 //
 // Bridge: QML sends JSON to Go by setting goBridge.objectName; Go sends JSON to QML by
 // setting the root window's goCommand property.
@@ -150,18 +150,12 @@ func fromQML(player *mpris, send func(map[string]any)) func(string) {
 			systemAsk
 			CoverURL string  `json:"coverUrl"`
 			Side     float64 `json:"side"`
-			Keyboard *struct {
-				Angle  int32 `json:"angle"`
-				Active bool  `json:"active"`
-			} `json:"keyboard"`
 			playerState
 		}
 		if json.Unmarshal([]byte(msg), &req) != nil || req.do() {
 			return
 		}
 		switch {
-		case req.Keyboard != nil:
-			keyboard.set(req.Keyboard.Angle, req.Keyboard.Active)
 		case req.CoverURL != "":
 			go func() {
 				c, w, f, err := coverLook(req.CoverURL, req.Side)

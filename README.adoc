@@ -21,29 +21,28 @@ Every file is in https://github.com/apt-get-update/ryugin/releases[the releases]
 
 [source,sh]
 ----
-sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.0.0/ryugin-2.0.0-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.1.0/ryugin-2.1.0-1-x86_64.pkg.tar.zst
 ----
 
 Or build it: `git clone https://github.com/apt-get-update/ryugin && cd ryugin && make arch-install`.
 
 === Sailfish OS
 
-Ryūgin has a native Sailfish interface, built on https://github.com/patrickjquinn/shipwright-open[Keel] (Silica on Qt 6).
-On the phone, once: install https://reefstore.app[Reef], which adds Keel's repository, and in Settings → Developer tools turn on developer mode (it sets the root password).
-Then, in the Terminal app:
+Turn on developer mode (Settings → Developer tools, it sets the root password), then in the Terminal app:
 
 [source,sh]
 ----
-devel-su    # root: the password set above
-# Chum, the community repo, for Qt 6
-r=$(. /etc/os-release; echo "$VERSION_ID" | cut -d. -f1,2)_aarch64
-ssu ar chum https://repo.sailfishos.org/obs/sailfishos:/chum/$r/
-ssu ar chum-testing https://repo.sailfishos.org/obs/sailfishos:/chum:/testing/$r/
-pkcon refresh
-# Ryūgin (Keel comes with it, from Reef's repository)
-curl -LO https://github.com/apt-get-update/ryugin/releases/download/v2.0.0/ryugin-2.0.0.aarch64.rpm
-pkcon install-local ryugin-*.rpm
+devel-su sh -c "$(curl -fsSL https://raw.githubusercontent.com/apt-get-update/ryugin/master/packaging/sailfish/install.sh)"
 ----
+
+It installs Qt 6 (from Chum), https://github.com/apt-get-update/shipwright-open[our fork of Keel] (upstream: https://github.com/patrickjquinn/shipwright-open[shipwright-open]) and Ryūgin. Read the https://github.com/apt-get-update/ryugin/blob/master/packaging/sailfish/install.sh[script] first if you like.
+
+==== 🎧 Tenrai, optional and experimental
+
+Tenrai swaps the phone's PulseAudio for PipeWire.
+It brings Bluetooth absolute volume (the phone's keys and the headset move together) and better Bluetooth sound (AAC); both are still being tuned.
+
+WARNING: it changes the audio of the whole phone, not only Ryūgin's, and it is highly experimental. Ryūgin plays the same without it.
 
 === Other Linux
 
