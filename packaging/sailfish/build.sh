@@ -57,13 +57,13 @@ export PKG_CONFIG_SYSROOT_DIR="$S" PKG_CONFIG_LIBDIR="$S/usr/lib64/pkgconfig:$S/
     CGO_LDFLAGS="--sysroot=$L -B$L/usr/lib64 -L$L/usr/lib64 -Wl,-rpath-link,$L/usr/lib64 -static-libstdc++ -static-libgcc" \
     GO111MODULE=on GOOS=linux GOARCH=arm64 CGO_ENABLED=1 GOFLAGS=-buildvcs=false
 version=$(awk '/^Version:/ { print $2 }' packaging/sailfish/ryugin.spec)
-# Keel: its SailfishApp (headers, library) from Reef's repo into .keel/ (main_silica.go); the
-# phone takes Keel from the same repo. Built with Chum's Qt 6.8.4, as the SDK target's.
-K=$PWD/.keel KV=0.1.0-17 tags=silica
+# Keel: its SailfishApp (headers, library) from the Keel fork's RPMs into .keel/ (main_silica.go).
+# Built with Chum's Qt 6.8.4, as the SDK target's. Rebuild the RPMs with keel/ (see the fork's notes).
+K=$PWD/.keel KEEL=${KEEL_RPMS:-$HOME/Projects/git.neptune.one/dragon/keel/RPMS/5.2.0.15} tags=silica
 if [ ! -e "$K/usr/lib64/libkeel-sailfishapp.so" ]; then
     rm -rf "$K" && mkdir -p "$K"
-    for p in shipwright-keel-sailfishapp shipwright-keel-sailfishapp-devel; do
-        curl -fsSL "https://reefstore.app/sailfishos/5.2.0.22/aarch64/$p-$KV.aarch64.rpm" | (cd "$K" && rpm2cpio - | cpio -idm --quiet)
+    for rpm in "$KEEL"/shipwright-keel-sailfishapp-0.1.0-17.1.aarch64.rpm "$KEEL"/shipwright-keel-sailfishapp-devel-0.1.0-17.1.aarch64.rpm; do
+        (cd "$K" && rpm2cpio "$rpm" | cpio -idm --quiet)
     done
 fi
 # A bar over the C++ files (Qt's bindings: only the first build compiles them). On an
@@ -99,7 +99,7 @@ echo "built: $rpm"
 
 if [ "$1" = install ]; then
     [ -n "$2" ] || { echo "usage: $0 install PHONE" >&2; exit 1; }
-    # Keel comes from Reef's repo, which Reef's installer adds.
+    # Keel comes from the fork's RPMs: install them on the phone before this package (see the fork's notes).
     scp "$rpm" "defaultuser@$2:"
     # Chum and its testing repo (Qt 6) for the phone's own release, once.
     ssh -t "defaultuser@$2" "devel-su sh -c '. /etc/os-release; r=\$(echo \$VERSION_ID | cut -d. -f1,2)_aarch64
