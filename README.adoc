@@ -48,6 +48,13 @@ curl -LO https://github.com/apt-get-update/ryugin/releases/download/v2.0.0/ryugi
 pkcon install-local ryugin-*.rpm
 ----
 
+==== 🎧 Tenrai, optional and experimental
+
+Tenrai swaps the phone's PulseAudio for PipeWire.
+It brings Bluetooth absolute volume (the phone's keys and the headset move together) and better Bluetooth sound (AAC); both are still being tuned.
+
+WARNING: it changes the audio of the whole phone, not only Ryūgin's, and it is highly experimental. Ryūgin plays the same without it.
+
 === Other Linux
 
 Needs Go 1.27, a C++ compiler and Qt 6: base, declarative, multimedia (FFmpeg backend), imageformats, tools (lrelease).
