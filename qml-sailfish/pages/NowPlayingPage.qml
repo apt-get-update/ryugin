@@ -97,7 +97,8 @@ Page {
             x: page.isLandscape ? cover.width : 0
             y: page.isLandscape ? 0 : cover.height
             width: page.width - x
-            height: page.height - panel.height - y
+            height: page.height - panel.visibleSize - y // above the pull-up menu too, when open
+            clip: true
 
             Row {
                 id: tabs

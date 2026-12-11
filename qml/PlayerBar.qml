@@ -105,7 +105,7 @@ Rectangle {
                 width: parent.width
                 spacing: 6
                 Text { text: bar.t ? bar.t.title : ""; color: Theme.text; font.pixelSize: 14; elide: Text.ElideRight; width: Math.min(implicitWidth, parent.width - 40); anchors.verticalCenter: parent.verticalCenter }
-                IconButton { icon: bar.t && bar.t.starred ? "heart-fill" : "heart"; iconSize: 15; active: bar.t !== null && bar.t.starred; visible: bar.t !== null; onClicked: Player.toggleStar(); anchors.verticalCenter: parent.verticalCenter }
+                IconButton { icon: bar.t && bar.t.starred ? "heart-fill" : "heart"; iconSize: 15; active: !!(bar.t && bar.t.starred); visible: bar.t !== null; onClicked: Player.toggleStar(); anchors.verticalCenter: parent.verticalCenter }
             }
             Text {
                 width: parent.width

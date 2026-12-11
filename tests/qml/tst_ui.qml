@@ -282,6 +282,14 @@ TestCase {
         compare(art.crop, Qt.size(0.5, 1));
     }
 
+    // One that failed, the resized and the original, comes later: tried again.
+    function test_cover_tries_again() {
+        const c = create("Cover.qml", { width: 100, height: 100, coverId: "late" });
+        tryCompare(c, "tries", 1, 5000);
+        verify(!c.ready);
+        tryCompare(c, "ready", true, 10000);
+    }
+
     // ---- Scrollbars: shown on the desktop when there is more, never when there is not.
     function test_scrollbars() {
         const page = create("AlbumsPage.qml", { width: 400, height: 200 });

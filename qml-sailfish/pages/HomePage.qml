@@ -13,6 +13,8 @@ Page {
     property var pick: null
     // Where the rows' labels start (after their icon): the new albums' names line up there.
     readonly property real labelX: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingLarge
+    // Two blocks side by side in landscape, one above the other in portrait.
+    readonly property real cell: isLandscape ? column.width / 2 : column.width
     property var counts: ({}) // Library row -> its count, as Navidrome answers
 
     function load() {
@@ -108,235 +110,258 @@ Page {
                 title: "Ryūgin"
             }
 
-            SectionHeader {
-                visible: page.pick !== null
-                //% "Rediscover"
-                text: qsTrId("ryugin-he-rediscover")
-            }
-            // The one large thing: an album to rediscover; the touch rows below, in the
-            // thumb's reach.
-            Row {
-                id: pickRow
+            // Landscape: two blocks a row, as Jolla's Settings (Rediscover | Play, Library |
+            // New), Resume under them at full width. Portrait: the order as before.
+            Grid {
+                columns: page.isLandscape ? 2 : 1
 
-                visible: page.pick !== null
-                x: Theme.horizontalPageMargin
-                spacing: Theme.paddingLarge
+                Column {
+                    width: page.cell
 
-                R.Cover {
-                    id: art
+                    SectionHeader {
+                        visible: page.pick !== null
+                        //% "Rediscover"
+                        text: qsTrId("ryugin-he-rediscover")
+                    }
+                    // The one large thing: an album to rediscover; the touch rows below, in the
+                    // thumb's reach.
+                    Row {
+                        id: pickRow
 
-                    width: Math.round(Math.min(page.width, page.height) * 0.36)
-                    height: width
-                    radius: Theme.paddingSmall
-                    size: R.Api.albumCover // fetched ahead: at once
-                    coverId: page.pick ? page.pick.cover : ""
+                        visible: page.pick !== null
+                        x: Theme.horizontalPageMargin
+                        spacing: Theme.paddingLarge
 
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: R.Nav.openAlbum(page.pick.id)
+                        R.Cover {
+                            id: art
+
+                            // As tall as the four Play rows beside it in landscape.
+                            width: Math.round(page.isLandscape ? Math.min(4 * Theme.itemSizeMedium, page.cell * 0.45) : page.width * 0.36)
+                            height: width
+                            radius: Theme.paddingSmall
+                            size: R.Api.albumCover // fetched ahead: at once
+                            coverId: page.pick ? page.pick.cover : ""
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: R.Nav.openAlbum(page.pick.id)
+                            }
+                        }
+                        Column {
+                            width: page.cell - 2 * Theme.horizontalPageMargin - art.width - pickRow.spacing
+                            anchors.verticalCenter: art.verticalCenter
+                            spacing: Theme.paddingSmall
+
+                            Label {
+                                width: parent.width
+                                font.pixelSize: Theme.fontSizeLarge
+                                color: palette.highlightColor
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                text: page.pick ? page.pick.title : ""
+                            }
+                            Label {
+                                width: parent.width
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: palette.secondaryHighlightColor
+                                truncationMode: TruncationMode.Fade
+                                text: page.pick ? page.pick.artist + (page.pick.year ? "  ·  " + page.pick.year : "") : ""
+                            }
+                            Item {
+                                width: 1
+                                height: Theme.paddingMedium
+                            }
+                            Row {
+                                spacing: Theme.paddingMedium
+
+                                Button {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    preferredWidth: Theme.buttonWidthExtraSmall
+                                    text: qsTrId("ryugin-me-play_album")
+                                    onClicked: R.Player.playAlbum(page.pick)
+                                }
+                                IconButton {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    icon.source: R.Icons.silica("refresh-cw", Theme.iconSizeMedium, Theme.primaryColor)
+                                    onClicked: page.reroll()
+                                }
+                            }
+                        }
                     }
                 }
                 Column {
-                    width: column.width - 2 * Theme.horizontalPageMargin - art.width - pickRow.spacing
-                    anchors.verticalCenter: art.verticalCenter
-                    spacing: Theme.paddingSmall
+                    width: page.cell
 
-                    Label {
-                        width: parent.width
-                        font.pixelSize: Theme.fontSizeLarge
-                        color: palette.highlightColor
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        text: page.pick ? page.pick.title : ""
+                    SectionHeader {
+                        //% "Play"
+                        text: qsTrId("ryugin-he-play")
                     }
-                    Label {
-                        width: parent.width
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: palette.secondaryHighlightColor
-                        truncationMode: TruncationMode.Fade
-                        text: page.pick ? page.pick.artist + (page.pick.year ? "  ·  " + page.pick.year : "") : ""
-                    }
-                    Item {
-                        width: 1
-                        height: Theme.paddingMedium
-                    }
-                    Row {
-                        spacing: Theme.paddingMedium
+                    Repeater {
+                        model: [
+                            //% "Roll the dice"
+                            { name: qsTrId("ryugin-la-roll_the_dice"),
+                              //% "%n random songs"
+                              hint: qsTrId("ryugin-de-n_random_songs", 50),
+                              icon: R.Icons.silica("dices", Theme.iconSizeMedium, Theme.primaryColor),
+                              what: "lucky",
+                              run: function () { R.Player.lucky() } },
+                            //% "Library radio"
+                            { name: qsTrId("ryugin-la-library_radio"),
+                              //% "%n random songs"
+                              hint: qsTrId("ryugin-de-n_random_songs", 500),
+                              icon: "image://theme/icon-m-media-radio",
+                              what: "radio",
+                              run: function () { R.Player.radio() } },
+                            //% "Heartbeat"
+                            { name: qsTrId("ryugin-la-heartbeat"),
+                              //% "Your favorites, at random"
+                              hint: qsTrId("ryugin-de-favorites_at_random"),
+                              icon: R.Icons.silica("heartbeat", Theme.iconSizeMedium, Theme.primaryColor),
+                              what: "favorites",
+                              run: function () { R.Player.favorites() } },
+                            //% "Karaoke"
+                            { name: qsTrId("ryugin-la-karaoke"),
+                              //% "Songs to sing"
+                              hint: qsTrId("ryugin-de-songs_to_sing"),
+                              icon: "image://theme/icon-m-mic",
+                              what: "karaoke",
+                              // Now playing on the lyrics, as the desktop's
+                              run: function () {
+                                  R.Player.sing(function () {
+                                      R.Nav.layout.upNext = false
+                                      R.Nav.open("NowPlayingPage")
+                                  })
+                              } }
+                        ]
 
-                        Button {
-                            anchors.verticalCenter: parent.verticalCenter
-                            preferredWidth: Theme.buttonWidthExtraSmall
-                            text: qsTrId("ryugin-me-play_album")
-                            onClicked: R.Player.playAlbum(page.pick)
-                        }
-                        IconButton {
-                            anchors.verticalCenter: parent.verticalCenter
-                            icon.source: R.Icons.silica("refresh-cw", Theme.iconSizeMedium, Theme.primaryColor)
-                            onClicked: page.reroll()
-                        }
-                    }
-                }
-            }
+                        delegate: BackgroundItem {
+                            id: action
 
-            SectionHeader {
-                //% "Play"
-                text: qsTrId("ryugin-he-play")
-            }
-            Repeater {
-                model: [
-                    //% "Roll the dice"
-                    { name: qsTrId("ryugin-la-roll_the_dice"),
-                      //% "%n random songs"
-                      hint: qsTrId("ryugin-de-n_random_songs", 50),
-                      icon: R.Icons.silica("dices", Theme.iconSizeMedium, Theme.primaryColor),
-                      what: "lucky",
-                      run: function () { R.Player.lucky() } },
-                    //% "Library radio"
-                    { name: qsTrId("ryugin-la-library_radio"),
-                      //% "%n random songs"
-                      hint: qsTrId("ryugin-de-n_random_songs", 500),
-                      icon: "image://theme/icon-m-media-radio",
-                      what: "radio",
-                      run: function () { R.Player.radio() } },
-                    //% "Heartbeat"
-                    { name: qsTrId("ryugin-la-heartbeat"),
-                      //% "Your favorites, at random"
-                      hint: qsTrId("ryugin-de-favorites_at_random"),
-                      icon: R.Icons.silica("heartbeat", Theme.iconSizeMedium, Theme.primaryColor),
-                      what: "favorites",
-                      run: function () { R.Player.favorites() } },
-                    //% "Karaoke"
-                    { name: qsTrId("ryugin-la-karaoke"),
-                      //% "Songs to sing"
-                      hint: qsTrId("ryugin-de-songs_to_sing"),
-                      icon: "image://theme/icon-m-mic",
-                      what: "karaoke",
-                      // Now playing on the lyrics, as the desktop's
-                      run: function () {
-                          R.Player.sing(function () {
-                              R.Nav.layout.upNext = false
-                              R.Nav.open("NowPlayingPage")
-                          })
-                      } }
-                ]
+                            width: page.cell
+                            height: Theme.itemSizeMedium
+                            enabled: R.Api.configured
+                            onClicked: modelData.run()
 
-                delegate: BackgroundItem {
-                    id: action
+                            // Its songs asked for: busy until they play (karaoke takes seconds on a
+                            // big library).
+                            BusyIndicator {
+                                anchors {
+                                    right: parent.right
+                                    rightMargin: Theme.horizontalPageMargin
+                                    verticalCenter: parent.verticalCenter
+                                }
+                                size: BusyIndicatorSize.ExtraSmall
+                                running: R.Player.starting === modelData.what
+                            }
+                            Icon {
+                                id: actionIcon
 
-                    width: column.width
-                    height: Theme.itemSizeMedium
-                    enabled: R.Api.configured
-                    onClicked: modelData.run()
+                                anchors {
+                                    left: parent.left
+                                    leftMargin: Theme.horizontalPageMargin
+                                    verticalCenter: parent.verticalCenter
+                                }
+                                source: modelData.icon
+                                highlighted: action.highlighted
+                            }
+                            Column {
+                                anchors {
+                                    left: actionIcon.right
+                                    leftMargin: Theme.paddingLarge
+                                    right: parent.right
+                                    rightMargin: Theme.horizontalPageMargin
+                                    verticalCenter: parent.verticalCenter
+                                }
 
-                    // Its songs asked for: busy until they play (karaoke takes seconds on a
-                    // big library).
-                    BusyIndicator {
-                        anchors {
-                            right: parent.right
-                            rightMargin: Theme.horizontalPageMargin
-                            verticalCenter: parent.verticalCenter
-                        }
-                        size: BusyIndicatorSize.ExtraSmall
-                        running: R.Player.starting === modelData.what
-                    }
-                    Icon {
-                        id: actionIcon
-
-                        anchors {
-                            left: parent.left
-                            leftMargin: Theme.horizontalPageMargin
-                            verticalCenter: parent.verticalCenter
-                        }
-                        source: modelData.icon
-                        highlighted: action.highlighted
-                    }
-                    Column {
-                        anchors {
-                            left: actionIcon.right
-                            leftMargin: Theme.paddingLarge
-                            right: parent.right
-                            rightMargin: Theme.horizontalPageMargin
-                            verticalCenter: parent.verticalCenter
-                        }
-
-                        Label {
-                            width: parent.width
-                            truncationMode: TruncationMode.Fade
-                            color: action.highlighted ? palette.highlightColor : palette.primaryColor
-                            text: modelData.name
-                        }
-                        Label {
-                            width: parent.width
-                            truncationMode: TruncationMode.Fade
-                            font.pixelSize: Theme.fontSizeExtraSmall
-                            color: action.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
-                            text: modelData.hint
+                                Label {
+                                    width: parent.width
+                                    truncationMode: TruncationMode.Fade
+                                    color: action.highlighted ? palette.highlightColor : palette.primaryColor
+                                    text: modelData.name
+                                }
+                                Label {
+                                    width: parent.width
+                                    truncationMode: TruncationMode.Fade
+                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    color: action.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
+                                    text: modelData.hint
+                                }
+                            }
                         }
                     }
                 }
-            }
+                Column {
+                    width: page.cell
 
-            SectionHeader {
-                //% "Library"
-                text: qsTrId("ryugin-he-library")
-            }
-
-            Repeater {
-                model: [
-                    //% "Albums"
-                    { name: qsTrId("ryugin-la-albums"), icon: "image://theme/icon-m-media-albums", page: "AlbumsPage", key: "albums" },
-                    //% "Artists"
-                    { name: qsTrId("ryugin-la-artists"), icon: "image://theme/icon-m-media-artists", page: "ArtistsPage", key: "artists" },
-                    //% "Playlists"
-                    { name: qsTrId("ryugin-la-playlists"), icon: "image://theme/icon-m-media-playlists", page: "PlaylistsPage", key: "playlists" },
-                    //% "Favorites"
-                    { name: qsTrId("ryugin-la-favorites"), icon: R.Icons.silica("heart", Theme.iconSizeMedium, Theme.primaryColor), page: "FavoritesPage", key: "favorites" }
-                ]
-
-                delegate: BackgroundItem {
-                    id: section
-
-                    width: column.width
-                    height: Theme.itemSizeSmall
-                    enabled: R.Api.configured
-                    onClicked: R.Nav.open(modelData.page)
-
-                    Icon {
-                        id: icon
-
-                        anchors {
-                            left: parent.left
-                            leftMargin: Theme.horizontalPageMargin
-                            verticalCenter: parent.verticalCenter
-                        }
-                        source: modelData.icon
-                        highlighted: section.highlighted
+                    SectionHeader {
+                        //% "Library"
+                        text: qsTrId("ryugin-he-library")
                     }
-                    Label {
-                        anchors {
-                            left: icon.right
-                            leftMargin: Theme.paddingLarge
-                            right: count.left
-                            rightMargin: Theme.paddingMedium
-                            verticalCenter: parent.verticalCenter
-                        }
-                        truncationMode: TruncationMode.Fade
-                        color: section.highlighted ? palette.highlightColor : palette.primaryColor
-                        text: modelData.name
-                    }
-                    Label {
-                        id: count
 
-                        anchors {
-                            right: parent.right
-                            rightMargin: Theme.horizontalPageMargin
-                            verticalCenter: parent.verticalCenter
+                    Repeater {
+                        model: [
+                            //% "Albums"
+                            { name: qsTrId("ryugin-la-albums"), icon: "image://theme/icon-m-media-albums", page: "AlbumsPage", key: "albums" },
+                            //% "Artists"
+                            { name: qsTrId("ryugin-la-artists"), icon: "image://theme/icon-m-media-artists", page: "ArtistsPage", key: "artists" },
+                            //% "Playlists"
+                            { name: qsTrId("ryugin-la-playlists"), icon: "image://theme/icon-m-media-playlists", page: "PlaylistsPage", key: "playlists" },
+                            //% "Favorites"
+                            { name: qsTrId("ryugin-la-favorites"), icon: R.Icons.silica("heart", Theme.iconSizeMedium, Theme.primaryColor), page: "FavoritesPage", key: "favorites" }
+                        ]
+
+                        delegate: BackgroundItem {
+                            id: section
+
+                            width: page.cell
+                            height: Theme.itemSizeSmall
+                            enabled: R.Api.configured
+                            onClicked: R.Nav.open(modelData.page)
+
+                            Icon {
+                                id: icon
+
+                                anchors {
+                                    left: parent.left
+                                    leftMargin: Theme.horizontalPageMargin
+                                    verticalCenter: parent.verticalCenter
+                                }
+                                source: modelData.icon
+                                highlighted: section.highlighted
+                            }
+                            Label {
+                                anchors {
+                                    left: icon.right
+                                    leftMargin: Theme.paddingLarge
+                                    right: count.left
+                                    rightMargin: Theme.paddingMedium
+                                    verticalCenter: parent.verticalCenter
+                                }
+                                truncationMode: TruncationMode.Fade
+                                color: section.highlighted ? palette.highlightColor : palette.primaryColor
+                                text: modelData.name
+                            }
+                            Label {
+                                id: count
+
+                                anchors {
+                                    right: parent.right
+                                    rightMargin: Theme.horizontalPageMargin
+                                    verticalCenter: parent.verticalCenter
+                                }
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: section.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
+                                text: page.counts[modelData.key] || ""
+                            }
                         }
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: section.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
-                        text: page.counts[modelData.key] || ""
                     }
+                }
+                Loader {
+                    width: page.cell
+                    active: page.isLandscape
+                    visible: active // a Loader keeps its old height when off: out of the layout
+                    sourceComponent: newBlock
                 }
             }
 
@@ -358,73 +383,86 @@ Page {
                 }
             }
 
-            SectionHeader {
-                visible: page.rows.news.length > 0
-                //% "New"
-                text: qsTrId("ryugin-he-new")
+            Loader {
+                width: page.cell
+                active: !page.isLandscape
+                visible: active
+                sourceComponent: newBlock
             }
-            // New in the library: a small cover under the rows' icons, the names under their labels.
-            Repeater {
-                model: page.allNew ? page.rows.news : page.rows.news.slice(0, 4)
 
-                delegate: BackgroundItem {
-                    id: news
+            Component {
+                id: newBlock
 
-                    width: column.width
-                    height: Theme.itemSizeSmall
-                    onClicked: R.Nav.openAlbum(modelData.id)
-
-                    R.Cover {
-                        x: Theme.horizontalPageMargin
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Theme.iconSizeMedium
-                        height: width
-                        radius: Theme.paddingSmall / 2
-                        size: 128
-                        coverId: modelData.cover
+                Column {
+                    SectionHeader {
+                        visible: page.rows.news.length > 0
+                        //% "New"
+                        text: qsTrId("ryugin-he-new")
                     }
-                    Column {
-                        anchors {
-                            left: parent.left
-                            leftMargin: page.labelX
-                            right: parent.right
-                            rightMargin: Theme.horizontalPageMargin
-                            verticalCenter: parent.verticalCenter
+                    // New in the library: a small cover under the rows' icons, the names under their labels.
+                    Repeater {
+                        model: page.allNew ? page.rows.news : page.rows.news.slice(0, 4)
+
+                        delegate: BackgroundItem {
+                            id: news
+
+                            width: page.cell
+                            height: Theme.itemSizeSmall
+                            onClicked: R.Nav.openAlbum(modelData.id)
+
+                            R.Cover {
+                                x: Theme.horizontalPageMargin
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Theme.iconSizeMedium
+                                height: width
+                                radius: Theme.paddingSmall / 2
+                                size: 128
+                                coverId: modelData.cover
+                            }
+                            Column {
+                                anchors {
+                                    left: parent.left
+                                    leftMargin: page.labelX
+                                    right: parent.right
+                                    rightMargin: Theme.horizontalPageMargin
+                                    verticalCenter: parent.verticalCenter
+                                }
+
+                                Label {
+                                    width: parent.width
+                                    truncationMode: TruncationMode.Fade
+                                    color: news.highlighted ? palette.highlightColor : palette.primaryColor
+                                    text: modelData.title
+                                }
+                                Label {
+                                    width: parent.width
+                                    truncationMode: TruncationMode.Fade
+                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    color: news.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
+                                    text: modelData.artist
+                                }
+                            }
                         }
+                    }
+                    BackgroundItem {
+                        id: moreNew
+
+                        readonly property int more: page.rows.news.length - 4
+
+                        visible: more > 0 && !page.allNew
+                        width: page.cell
+                        height: Theme.itemSizeExtraSmall
+                        onClicked: page.allNew = true
 
                         Label {
-                            width: parent.width
-                            truncationMode: TruncationMode.Fade
-                            color: news.highlighted ? palette.highlightColor : palette.primaryColor
-                            text: modelData.title
-                        }
-                        Label {
-                            width: parent.width
-                            truncationMode: TruncationMode.Fade
-                            font.pixelSize: Theme.fontSizeExtraSmall
-                            color: news.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
-                            text: modelData.artist
+                            x: page.labelX
+                            anchors.verticalCenter: parent.verticalCenter
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: moreNew.highlighted ? palette.highlightColor : palette.secondaryColor
+                            //% "and %n more"
+                            text: qsTrId("ryugin-la-and_n_more", moreNew.more)
                         }
                     }
-                }
-            }
-            BackgroundItem {
-                id: moreNew
-
-                readonly property int more: page.rows.news.length - 4
-
-                visible: more > 0 && !page.allNew
-                width: column.width
-                height: Theme.itemSizeExtraSmall
-                onClicked: page.allNew = true
-
-                Label {
-                    x: page.labelX
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: moreNew.highlighted ? palette.highlightColor : palette.secondaryColor
-                    //% "and %n more"
-                    text: qsTrId("ryugin-la-and_n_more", moreNew.more)
                 }
             }
         }

@@ -9,7 +9,16 @@ Item {
     property bool ready: false
     // A picture the server failed to resize (an error or an empty image): the original.
     property bool original: false
-    onCoverIdChanged: original = false
+    // Both failed (the server slow, offline): tried again later, a few times, the wait
+    // growing; the picture may be on disk by then. Until then, the ♪.
+    property int tries: 0
+    property bool waiting: false
+    onCoverIdChanged: { original = false; tries = 0; waiting = false; again.stop(); }
+    Timer {
+        id: again
+        interval: 5000 * Math.pow(3, cover.tries - 1) // 5 s, 15 s, 45 s
+        onTriggered: { cover.original = false; cover.waiting = false; }
+    }
     // Decoded at the size it is drawn (device pixels, in steps of 64: a resize does not
     // decode it again at each pixel), at most size: a card's 124 px kept the 360 px
     // asked of the server, 8 times the memory. Loaded once it has its size.
@@ -28,16 +37,23 @@ Item {
         id: img
         anchors.fill: parent
         visible: false // drawn by art
-        source: cover.px > 0 ? Api.cover(cover.coverId, cover.original ? 0 : cover.size) : ""
+        source: cover.px > 0 && !cover.waiting ? Api.cover(cover.coverId, cover.original ? 0 : cover.size) : ""
         sourceSize: Qt.size(cover.px, cover.px)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         onStatusChanged: {
             const bad = status === Image.Error || (status === Image.Ready && implicitWidth * implicitHeight === 0);
-            if (bad && !cover.original)
+            if (bad && !cover.original) {
                 cover.original = true;
-            else if (status !== Image.Loading)
+                return;
+            }
+            if (status !== Image.Loading)
                 cover.ready = status === Image.Ready && !bad;
+            if (bad && cover.tries < 3) {
+                cover.tries++;
+                cover.waiting = true;
+                again.start();
+            }
         }
     }
     // The picture cropped to fill, its corners rounded (cover.frag): one pass, where a

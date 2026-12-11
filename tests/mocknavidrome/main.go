@@ -60,6 +60,15 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:4533", "listen address")
 	flag.Parse()
 
+	var lateMu sync.Mutex
+	late := 0
+	lateFails := func() bool {
+		lateMu.Lock()
+		defer lateMu.Unlock()
+		late++
+		return late <= 2
+	}
+
 	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
 	for i := range img.Pix {
 		img.Pix[i] = []uint8{40, 90, 200, 255}[i%4]
@@ -190,6 +199,10 @@ func main() {
 		case "getCoverArt":
 			if q.Get("id") == "unresizable" && q.Get("size") != "" { // as some covers on a real server
 				http.Error(w, "resize failed", http.StatusInternalServerError)
+				return
+			}
+			if q.Get("id") == "late" && lateFails() { // the server down at first: both tries fail
+				http.Error(w, "unavailable", http.StatusServiceUnavailable)
 				return
 			}
 			w.Header().Set("Content-Type", "image/png")

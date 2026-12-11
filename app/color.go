@@ -27,10 +27,11 @@ func coverLook(url string, side float64) (string, string, string, error) {
 	if err != nil {
 		return "", "", "", err
 	}
-	if !backdrops {
-		return dominant(img), "", "", nil
+	var washed, flowed string
+	if backdrops {
+		washed, flowed = wash(img, side), flow(img)
 	}
-	return dominant(img), wash(img, side), flow(img), nil
+	return dominant(img), washed, flowed, nil
 }
 
 // dominant is the cover's most present vivid colour as #rrggbb: hues are counted

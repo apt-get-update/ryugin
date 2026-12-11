@@ -3,6 +3,7 @@
 # headless. Usage: tests/run.sh [qmltestrunner args, e.g. -functions]
 set -e
 cd "$(dirname "$0")/.."
+QT_BIN=${QT_BIN:-/usr/lib/qt6/bin} # Arch's Qt, or the Nix shell's (flake.nix)
 tmp=$(mktemp -d)
 trap 'kill "$mock" 2>/dev/null; rm -rf "$tmp"' EXIT
 
@@ -11,7 +12,7 @@ trap 'kill "$mock" 2>/dev/null; rm -rf "$tmp"' EXIT
 # qmldir declares (a qmllint bug); a broken import fails the QML tests anyway.
 golangci-lint run ./...
 golangci-lint run --build-tags silica ./app # the Sailfish OS build too
-/usr/lib/qt6/bin/qmllint -I qml --import disable -W 0 qml/*.qml
+"$QT_BIN/qmllint" -E -I qml --import disable -W 0 qml/*.qml
 echo "PASS   : code quality (golangci-lint, qmllint)"
 # Go's coverage: the unit tests and the real program's runs below, together.
 cov="$tmp/cov"
@@ -23,14 +24,19 @@ DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent go test -covermode=atomic ./app 
 go build -o "$tmp/mock" ./tests/mocknavidrome
 "$tmp/mock" -addr 127.0.0.1:4533 &
 mock=$!
-sleep 0.5
+# Wait until it listens: 127.0.0.1:4533 in /proc/net/tcp (hex), state 0A; 5 s at most.
+i=0
+until grep -q " 0100007F:11B5 00000000:0000 0A " /proc/net/tcp; do
+    i=$((i + 1)); [ $i -le 50 ] || { echo "the mock Navidrome does not start" >&2; exit 1; }
+    sleep 0.1
+done
 
 QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME="$tmp/config" QML_XHR_ALLOW_FILE_READ=1 QT_LOGGING_RULES="qt.multimedia*=false" \
-    /usr/lib/qt6/bin/qmltestrunner -input tests/qml -translation qml/translations/ryugin_eng_en.qm "$@" 2>&1 | tee "$tmp/log"
+    "$QT_BIN/qmltestrunner" -input tests/qml -translation qml/translations/ryugin_eng_en.qm "$@" 2>&1 | tee "$tmp/log"
 grep -q "^Totals: .* 0 failed" "$tmp/log"
 # A QML warning is a bug too (a bad binding, a missing property); only the headless
-# platform's own notes are allowed.
-if grep "^QWARN" "$tmp/log" | grep -v "PulseAudioService\|does not support raise\|does not support propagateSizeHints\|id=unresizable"; then
+# platform's own notes are allowed, and KDE Purpose's (KLocalizedQmlContext, ShareMenu.qml).
+if grep "^QWARN" "$tmp/log" | grep -v "PulseAudioService\|does not support raise\|does not support propagateSizeHints\|id=unresizable\|id=late\|Cannot filter events for objects in a different thread"; then
     echo "QML warnings" >&2
     exit 1
 fi
@@ -56,6 +62,8 @@ echo "$svg" > "$icons/symbolic/actions/edit-find-symbolic.svg"
 echo "$svg" > "$icons/symbolic/actions/go-home-symbolic.svg"
 HOME="$tmp/home" QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME="$tmp/config" RYUGIN_QML="$PWD/qml" DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
     timeout 6 "$tmp/sgd" > "$tmp/run.log" 2>&1 || [ $? -eq 124 ]
+# "quit: terminated" (main_desktop.go): Main.qml loaded and the program ran until timeout's SIGTERM.
+grep -q "quit: terminated" "$tmp/run.log" || { cat "$tmp/run.log"; echo "the program did not start" >&2; exit 1; }
 if grep "qml/.*:[0-9]*:\|TypeError\|ReferenceError\|Binding loop" "$tmp/run.log"; then
     echo "the program logs QML errors" >&2
     exit 1
@@ -76,6 +84,12 @@ HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/config" RYUGIN_BIN="$tmp/sgd" go test -co
 go tool covdata textfmt -i="$cov" -o "$tmp/cov.txt"
 go tool cover -func="$tmp/cov.txt" | awk '$NF != "100.0%"'
 pct=$(go tool cover -func="$tmp/cov.txt" | awk '/^total:/ { print $NF }')
+# In the Nix shell, no desktop theme (qt6ct, KDE's style): its code is not run. The gaps
+# are shown, as a hint of how the app is elsewhere, and the badge is left as it is.
+if [ -n "$IN_NIX_SHELL" ]; then
+    echo "NOTE   : Go coverage $pct in the Nix shell (no desktop theme)"
+    exit 0
+fi
 sed "s/PCT/$pct/g" tests/badge.svg > docs/coverage.svg
 [ "$pct" = "100.0%" ] || { grep " 0$" "$tmp/cov.txt"; echo "Go coverage: $pct" >&2; exit 1; }
 echo "PASS   : Go coverage $pct"

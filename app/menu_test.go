@@ -4,10 +4,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	qt "github.com/mappu/miqt/qt6"
 )
@@ -228,4 +231,181 @@ func TestMuteBeforeStream(t *testing.T) {
 	if v.mute {
 		t.Fatal("a second press does not take it back")
 	}
+}
+
+// Where it goes with no XDG_CONFIG_HOME; the same colours again leave the file alone; a folder
+// it may not write to: nothing written, nothing removed, no crash.
+func TestUmbrielBorderEdges(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "")
+	path := umbrielBorderFile()
+	if path != filepath.Join(home, ".config", "umbriel", "ryugin.toml") {
+		t.Fatal("path", path)
+	}
+	umbrielBorder("#e2b55e", "#1d1f21")
+	stamp := time.Unix(1, 0)
+	os.Chtimes(path, stamp, stamp)
+	umbrielBorder("#e2b55e", "#1d1f21")
+	if fi, err := os.Stat(path); err != nil || !fi.ModTime().Equal(stamp) {
+		t.Fatal("the same rule was written again")
+	}
+	if os.Getuid() == 0 {
+		t.Skip("root writes anywhere")
+	}
+	os.Chmod(path, 0o400)
+	os.Chmod(filepath.Dir(path), 0o500)
+	defer os.Chmod(filepath.Dir(path), 0o755)
+	umbrielBorder("", "")
+	umbrielBorder("#000000", "#111111")
+	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "#e2b55eFF") {
+		t.Fatalf("the rule changed in a folder it may not write to: %q", got)
+	}
+}
+
+// QML's speaker button and border reach their setters.
+func TestSystemAsks(t *testing.T) {
+	done := make(chan string, 2)
+	toggleMute = func() { done <- "mute" }
+	setBorder = func(f, u string) { done <- f + u }
+	defer func() { toggleMute, setBorder = nil, nil }()
+	fromQML(nil, nil)(`{"toggleMute":true,"nonce":1}`)
+	fromQML(nil, nil)(`{"border":{"focused":"#a","unfocused":"#b"},"nonce":2}`)
+	got := map[string]bool{<-done: true, <-done: true}
+	if !got["mute"] || !got["#a#b"] {
+		t.Fatal(got)
+	}
+}
+
+// A pactl of its own, in PATH: this process's stream #7 (client 3), another app's #8. Its
+// level and mute are files, as PipeWire keeps them.
+func fakePactl(t *testing.T) string {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "vol"), []byte("32768\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "mute"), []byte("false\n"), 0o644)
+	script := fmt.Sprintf(`#!/bin/sh
+d=%s
+[ "$1" = -f ] && shift 2
+case "$1 $2" in
+"list clients") echo '[{"index":3,"properties":{"application.process.id":"%d"}},{"index":4,"properties":{}}]' ;;
+"list sink-inputs")
+    if [ -e $d/none ]; then echo '[]'; exit; fi
+    printf '[{"index":7,"client":"3","mute":%%s,"volume":{"front-left":{"value":%%s}}},{"index":8,"client":"4","mute":false,"volume":{}}]' "$(cat $d/mute)" "$(cat $d/vol)" ;;
+set-sink-input-volume*) p=${3%%\%%}; echo $((p * 65536 / 100)) > $d/vol ;;
+set-sink-input-mute*)
+    m=false
+    if [ "$3" = 1 ] || { [ "$3" = toggle ] && [ "$(cat $d/mute)" = false ]; }; then m=true; fi
+    echo $m > $d/mute ;;
+subscribe*) echo "Event 'remove' on client #9"; echo "Event 'change' on sink-input #7" ;;
+esac
+`, dir, os.Getpid())
+	os.WriteFile(filepath.Join(dir, "pactl"), []byte(script), 0o755)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	return dir
+}
+
+// What the volume tells QML, safe from the timers' goroutines.
+type told struct {
+	mu  sync.Mutex
+	got []map[string]any
+}
+
+func (r *told) send(m map[string]any) { r.mu.Lock(); r.got = append(r.got, m); r.mu.Unlock() }
+
+func (r *told) count() int { r.mu.Lock(); defer r.mu.Unlock(); return len(r.got) }
+
+// Waits for a message with that level (about), 2 s at most.
+func (r *told) level(t *testing.T, want float64) {
+	t.Helper()
+	for range 200 {
+		r.mu.Lock()
+		for _, m := range r.got {
+			if v, ok := m["value"].(float64); ok && v > want-0.01 && v < want+0.01 {
+				r.mu.Unlock()
+				return
+			}
+		}
+		r.mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("no level %v in %v", want, r.got)
+}
+
+func readFile(path string) string {
+	b, _ := os.ReadFile(path)
+	return strings.TrimSpace(string(b))
+}
+
+// No pactl: QML is told the volume is not its own.
+func TestVolumeNoPactl(t *testing.T) {
+	t.Setenv("PATH", "")
+	var r told
+	startVolume(r.send)
+	if r.count() != 1 || r.got[0]["available"] != false {
+		t.Fatal(r.got)
+	}
+	(&sysVolume{send: r.send}).watch() // no pactl to watch: it returns
+}
+
+// With PipeWire: the stream's level at start and on the mixer's change, the slider's level
+// set on the stream (and read back after the quiet window), its echo not told back, the mute
+// kept by PipeWire, a slider raised over a mixer's mute, and asks made before a stream.
+func TestVolumeThroughPactl(t *testing.T) {
+	dir := fakePactl(t)
+	var r told
+	startVolume(r.send)
+	if r.got[0]["available"] != true {
+		t.Fatal(r.got)
+	}
+	r.level(t, 0.5)
+	defer func() { setVolume, toggleMute = nil, nil }()
+
+	v := &sysVolume{send: r.send}
+	v.ask(0.8)
+	r.level(t, 0.8) // after the quiet window
+	if readFile(dir+"/vol") != "52428" {
+		t.Fatal("the slider's level is not on the stream:", readFile(dir+"/vol"))
+	}
+
+	v.want = new(0.7)
+	v.work()
+	n := r.count()
+	v.report() // in the quiet window: its own change, not told back
+	if r.count() != n {
+		t.Fatal("an echo was told back:", r.got[n:])
+	}
+
+	v.toggleMute()
+	r.level(t, 0)
+	if readFile(dir+"/mute") != "true" {
+		t.Fatal("not muted in PipeWire")
+	}
+	v.want = new(0.3) // the slider raised while muted in the mixer: unmuted
+	v.work()
+	if readFile(dir+"/mute") != "false" || readFile(dir+"/vol") != "19660" {
+		t.Fatal("not unmuted at 30 %:", readFile(dir+"/mute"), readFile(dir+"/vol"))
+	}
+
+	os.WriteFile(dir+"/none", nil, 0o644) // no stream: the asks wait for the first one
+	v.want = new(0.6)
+	v.work()
+	if !v.before || v.want == nil || *v.want != 0.6 {
+		t.Fatal("the level is not kept for the first stream")
+	}
+	v.report() // still none: nothing to tell
+	os.Remove(dir + "/none")
+	v.report() // the first stream: at 60 %
+	if v.before || readFile(dir+"/vol") != "39321" {
+		t.Fatal("the first stream did not get the level:", readFile(dir+"/vol"))
+	}
+	time.Sleep(600 * time.Millisecond)
+	os.WriteFile(dir+"/none", nil, 0o644)
+	v.toggleMute() // the speaker button, then the first stream: muted
+	os.Remove(dir + "/none")
+	v.report()
+	if readFile(dir+"/mute") != "true" {
+		t.Fatal("the first stream is not muted")
+	}
+	time.Sleep(600 * time.Millisecond) // the last read-back, before the fake pactl goes
 }

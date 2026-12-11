@@ -370,3 +370,15 @@ func TestMPRISCoverFile(t *testing.T) {
 		t.Error("a bad URL has a file:", p)
 	}
 }
+
+// A copy that runs but has no Activate (an older one): it is asked to Raise, and this one
+// does not start.
+func TestRunningOlderCopy(t *testing.T) {
+	other := privateBus(t)
+	if reply, err := other.RequestName(busName, 0); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatal("name", reply, err)
+	}
+	if !running() {
+		t.Fatal("the copy that runs was not seen")
+	}
+}
