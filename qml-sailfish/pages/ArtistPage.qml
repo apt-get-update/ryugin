@@ -37,7 +37,7 @@ Page {
         cellHeight: cellWidth + Theme.itemSizeSmall
         model: page.albums
 
-        Pulley {
+        PullDownMenu {
             enabled: page.albums.length > 0
 
             MenuItem {

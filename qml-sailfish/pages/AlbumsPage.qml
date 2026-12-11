@@ -51,7 +51,7 @@ Page {
         quickScroll: true
         // The keyboard stays while one types and scrolls; its Enter key closes it.
 
-        Pulley {
+        PullDownMenu {
             MenuItem {
                 text: qsTrId("ryugin-me-search")
                 onClicked: grid.headerItem.search()

@@ -61,7 +61,7 @@ Page {
             }
         }
 
-        Pulley {
+        PullDownMenu {
             MenuItem {
                 //% "Search"
                 text: qsTrId("ryugin-me-search")

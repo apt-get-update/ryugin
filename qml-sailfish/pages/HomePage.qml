@@ -85,7 +85,7 @@ Page {
         // With room for the player docked over its end (the pull-down menu owns bottomMargin).
         contentHeight: column.height + Theme.paddingLarge + R.Nav.playerRoom
 
-        Pulley {
+        PullDownMenu {
             MenuItem {
                 //% "Settings"
                 text: qsTrId("ryugin-me-settings")
