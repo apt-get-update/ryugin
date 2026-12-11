@@ -37,6 +37,7 @@ install -Dm755 %{name} %{buildroot}%{_bindir}/%{name}
 install -d %{buildroot}%{_datadir}/%{name}
 cp -r qml qml-sailfish %{buildroot}%{_datadir}/%{name}/ # qml-sailfish/ uses qml/'s Api, Player, Theme
 rm %{buildroot}%{_datadir}/%{name}/qml/translations/*.ts # the .qm only
+find %{buildroot} -name .claude -prune -exec rm -rf {} + # a tool's scratch folders, if any
 install -Dm644 packaging/sailfish/%{name}.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop
 %if !0%{?reef}
 # Settings › Apps › Ryūgin: the cache, its size, clearing it.
