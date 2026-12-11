@@ -28,7 +28,7 @@ Or build it: `git clone https://github.com/apt-get-update/ryugin && cd ryugin &&
 
 === Sailfish OS
 
-Ryūgin has a native Sailfish interface, built on https://github.com/patrickjquinn/shipwright-open[Keel] (Silica on Qt 6).
+Ryūgin has a native Sailfish interface, built on https://github.com/apt-get-update/shipwright-open[our fork of Keel] (Silica on Qt 6; upstream: https://github.com/patrickjquinn/shipwright-open[patrickjquinn/shipwright-open]).
 On the phone, once: in Settings → Developer tools turn on developer mode (it sets the root password).
 Then, in the Terminal app (Qt 6 from Chum, Keel from our fork, all installed in one go):
 
