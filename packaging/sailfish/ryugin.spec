@@ -3,7 +3,7 @@
 # "Sailfish OS". For Reef (build.sh reef): --define "reef 1" leaves out what its review
 # refuses: the Settings › Apps entry (a file outside the app's paths) and the %post move.
 Name:       ryugin
-Version:    2.0.0
+Version:    2.1.0
 Release:    1
 Summary:    Navidrome player with synced lyrics (Go + Qt 6 QML)
 License:    AGPL-3.0-or-later
