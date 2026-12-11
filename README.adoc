@@ -35,7 +35,7 @@ Turn on developer mode (Settings → Developer tools, it sets the root password)
 devel-su sh -c "$(curl -fsSL https://raw.githubusercontent.com/apt-get-update/ryugin/master/packaging/sailfish/install.sh)"
 ----
 
-It installs Qt 6 (from Chum), https://github.com/apt-get-update/shipwright-open[our fork of Keel] (upstream: https://github.com/patrickjquinn/shipwright-open[shipwright-open]) and Ryūgin.
+It installs Qt 6 (from Chum), https://github.com/apt-get-update/shipwright-open[our fork of Keel] (upstream: https://github.com/patrickjquinn/shipwright-open[shipwright-open]) and Ryūgin. Read the https://github.com/apt-get-update/ryugin/blob/master/packaging/sailfish/install.sh[script] first if you like.
 
 ==== 🎧 Tenrai, optional and experimental
 
