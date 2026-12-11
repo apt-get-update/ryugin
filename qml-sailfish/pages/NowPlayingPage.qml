@@ -29,7 +29,7 @@ Page {
 
         ShareLink { id: shareLink }
 
-        Pulley {
+        PullDownMenu {
             MenuItem {
                 visible: R.Api.canShare && page.track !== null
                 //% "Share"

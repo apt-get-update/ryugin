@@ -44,7 +44,7 @@ Page {
         anchors.fill: parent
         model: page.playlists
 
-        Pulley {
+        PullDownMenu {
             MenuItem {
                 //% "New playlist"
                 text: qsTrId("ryugin-me-new_playlist")

@@ -63,10 +63,6 @@ ApplicationWindow {
         }
     }
 
-    // The keyboard's link (Go, container.go): which way the pages face, and the app in front.
-    readonly property string keyboardLink: JSON.stringify({ keyboard: { angle: backdrops.angle, active: Qt.application.state === Qt.ApplicationActive } })
-    onKeyboardLinkChanged: if (R.Player.bridge) R.Player.bridge.objectName = keyboardLink
-
     // Opens a page (its name in pages/), or goes back to it when it is open already (the
     // same album, artist, Now playing...: the first property names it): each page once in
     // the stack, so the way home stays a few swipes, as Jolla's apps keep theirs
@@ -132,7 +128,6 @@ ApplicationWindow {
         // Context properties from Go: unknown to qmllint.
         if (typeof goBridge !== "undefined") {
             R.Player.bridge = goBridge // qmllint disable unqualified
-            R.Player.bridge.objectName = keyboardLink
         }
         if (typeof goStreamProxy !== "undefined") {
             R.Api.streamProxy = goStreamProxy // qmllint disable unqualified
@@ -255,22 +250,6 @@ ApplicationWindow {
         z: 1000
         active: typeof goStartPage !== "undefined" && goStartPage === "cover" // qmllint disable unqualified
         source: app.cover
-    }
-
-    // The keyboard closed (a swipe down) takes the field's focus with it, as Silica's fields
-    // do under Qt 5 (Keel's kept it): the next tap on the field opens it again.
-    Connections {
-        target: Qt.inputMethod
-
-        function onVisibleChanged() {
-            var item = app.Window.activeFocusItem
-            while (!Qt.inputMethod.visible && item && item.focusOutBehavior === undefined) {
-                item = item.parent
-            }
-            if (!Qt.inputMethod.visible && item) {
-                item.focus = false
-            }
-        }
     }
 
     // tests/silica.sh, SCROLL=1: the page's view, where it is each frame it moves (60 s),
