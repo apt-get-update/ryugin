@@ -29,7 +29,7 @@ Or build it: `git clone https://github.com/apt-get-update/ryugin && cd ryugin &&
 === Sailfish OS
 
 Ryūgin has a native Sailfish interface, built on https://github.com/patrickjquinn/shipwright-open[Keel] (Silica on Qt 6).
-On the phone, once: install https://reefstore.app[Reef], which adds Keel's repository, and in Settings → Developer tools turn on developer mode (it sets the root password).
+On the phone, once: in Settings → Developer tools turn on developer mode (it sets the root password).
 Then, in the Terminal app:
 
 [source,sh]
@@ -40,7 +40,10 @@ r=$(. /etc/os-release; echo "$VERSION_ID" | cut -d. -f1,2)_aarch64
 ssu ar chum https://repo.sailfishos.org/obs/sailfishos:/chum/$r/
 ssu ar chum-testing https://repo.sailfishos.org/obs/sailfishos:/chum:/testing/$r/
 pkcon refresh
-# Ryūgin (Keel comes with it, from Reef's repository)
+# Keel (our fork): all its packages in one folder, installed together
+curl -L https://github.com/apt-get-update/shipwright-open/releases/download/keel-fork-36.2/keel-fork-36.2.tar | tar x
+pkcon install-local keel-fork-36.2/*.rpm
+# Ryūgin
 curl -LO https://github.com/apt-get-update/ryugin/releases/download/v2.0.0/ryugin-2.0.0.aarch64.rpm
 pkcon install-local ryugin-*.rpm
 ----
