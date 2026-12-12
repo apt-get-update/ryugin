@@ -5,7 +5,6 @@ Comment=Navidrome player with synced lyrics
 Icon=ryugin
 Exec=/usr/bin/ryugin
 X-Nemo-Application-Type=no-invoker
-X-Nemo-Single-Instance=no
 
 [X-Sailjail]
 OrganizationName=dragon

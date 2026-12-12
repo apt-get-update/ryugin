@@ -3,7 +3,7 @@
 # Build: make arch-git-install (or cd packaging/arch && makepkg -sip PKGBUILD-git)
 
 pkgname=ryugin-git
-pkgver=2.0.0.r33.ab3cb7b
+pkgver=2.1.0.r3.1b4e9c6
 pkgrel=1
 pkgdesc="Navidrome player with synced lyrics (Go + QML)"
 arch=('x86_64')
