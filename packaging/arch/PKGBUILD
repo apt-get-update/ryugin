@@ -3,7 +3,7 @@
 # The latest commit, uncommitted changes included: PKGBUILD-git (ryugin-git).
 
 pkgname=ryugin
-pkgver=2.1.0
+pkgver=2.1.1
 pkgrel=1
 pkgdesc="Navidrome player with synced lyrics (Go + QML)"
 arch=('x86_64')
