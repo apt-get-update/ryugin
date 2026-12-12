@@ -15,6 +15,8 @@ BuildRequires: qt6-qtmultimedia-devel
 BuildRequires: qt6-qtshadertools
 Requires:   shipwright-keel-silica >= 0.1.0-36.2
 Requires:   shipwright-keel-sailfishapp >= 0.1.0-17.1
+# Nemo.Ngf: the haptics (Silica's pulley, the player's tick); without it they are silently gone.
+Requires:   shipwright-keel-nemo-compat
 Requires:   qt6-qtdeclarative
 Requires:   qt6-qtmultimedia
 Requires:   qt6-qtimageformats
