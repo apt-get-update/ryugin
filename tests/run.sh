@@ -10,7 +10,7 @@ trap 'kill "$mock" 2>/dev/null; rm -rf "$tmp"' EXIT
 # Code quality: Go (.golangci.yml: vet, staticcheck, errors, complexity, length, copies)
 # and QML, with no warning. qmllint's import check is off: it reports singletons that the
 # qmldir declares (a qmllint bug); a broken import fails the QML tests anyway.
-golangci-lint run ./...
+golangci-lint run ./app/... ./tests/... # not ./...: makepkg's packaging/arch/pkg is unreadable while it builds
 golangci-lint run --build-tags silica ./app # the Sailfish OS build too
 "$QT_BIN/qmllint" -E -I qml --import disable -W 0 qml/*.qml
 echo "PASS   : code quality (golangci-lint, qmllint)"
