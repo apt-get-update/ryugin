@@ -62,6 +62,7 @@ Page {
         }
 
         PullDownMenu {
+            visible: R.Api.configured // no server: nothing to search
             MenuItem {
                 //% "Search"
                 text: qsTrId("ryugin-me-search")

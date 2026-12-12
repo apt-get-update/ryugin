@@ -52,6 +52,7 @@ Page {
         // The keyboard stays while one types and scrolls; its Enter key closes it.
 
         PullDownMenu {
+            visible: R.Api.configured // no server: nothing to search
             MenuItem {
                 text: qsTrId("ryugin-me-search")
                 onClicked: grid.headerItem.search()

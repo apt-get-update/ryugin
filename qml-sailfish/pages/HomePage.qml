@@ -94,6 +94,7 @@ Page {
                 onClicked: R.Nav.open("SettingsPage")
             }
             MenuItem {
+                visible: R.Api.configured // no server: nothing to search
                 //% "Search"
                 text: qsTrId("ryugin-me-search")
                 onClicked: R.Nav.open("SearchPage")
