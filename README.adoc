@@ -21,7 +21,7 @@ Every file is in https://github.com/apt-get-update/ryugin/releases[the releases]
 
 [source,sh]
 ----
-sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.1.0/ryugin-2.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.1.1/ryugin-2.1.1-1-x86_64.pkg.tar.zst
 ----
 
 Or build it: `git clone https://github.com/apt-get-update/ryugin && cd ryugin && make arch-install`.

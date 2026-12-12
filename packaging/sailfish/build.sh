@@ -2,7 +2,7 @@
 # Builds the Sailfish OS package (aarch64) with the Sailfish SDK, and installs it on a phone.
 #
 #   build.sh                 build RPMS/ryugin-*.aarch64.rpm
-#   build.sh install PHONE   build, then install on the phone at PHONE (IP or name):
+#   build.sh install PHONE   build, then install on the phone at PHONE (its ssh name):
 #                                 developer mode and SSH on, Chum with its testing repo
 #   build.sh reef TESTED     build for Reef, check it as its review does, then sign it
 #                                 (REEF_KEY: your gpg key id) and upload it (REEF_API_KEY);
@@ -100,14 +100,15 @@ echo "built: $rpm"
 if [ "$1" = install ]; then
     [ -n "$2" ] || { echo "usage: $0 install PHONE" >&2; exit 1; }
     # Keel comes from the fork's RPMs: install them on the phone before this package (see the fork's notes).
-    scp "$rpm" "defaultuser@$2:"
-    # Chum and its testing repo (Qt 6) for the phone's own release, once.
-    ssh -t "defaultuser@$2" "devel-su sh -c '. /etc/os-release; r=\$(echo \$VERSION_ID | cut -d. -f1,2)_aarch64
-        ssu lr | grep -q chum:/testing/\$r/ || { ssu ar chum https://repo.sailfishos.org/obs/sailfishos:/chum/\$r/
-            ssu ar chum-testing https://repo.sailfishos.org/obs/sailfishos:/chum:/testing/\$r/; pkcon -y refresh; }
+    scp "$rpm" "$2:"
+    # Closing it by signal crashes the home screen: the user swipes it away first.
+    ! ssh "$2" pgrep -f "'^/usr/bin/ryugin( |\$)'" >/dev/null || { echo "Ryūgin is open on $2: swipe it away, then install again" >&2; exit 1; }
+    # Chum's repos, as install.sh adds them.
+    ssh -t "$2" "devel-su sh -c 'new=; repo() { ssu lr | grep -q \" - \$1 \" || { ssu ar \$1 \"https://repo.sailfishos.org/obs/sailfishos:/\$2/%(releaseMajorMinor)_%(arch)/\"; new=1; }; }
+        repo sailfishos-chum chum; repo sailfishos-chum-testing chum:/testing; [ -z \"\$new\" ] || pkcon refresh
         pkcon -y install-local $(basename "$rpm")'"
-    # A running copy is the old one, and only one runs: close it, the next start is new.
-    ssh "defaultuser@$2" 'pkill -f "^/usr/bin/ryugin"' || true
+    ssh "$2" "rm $(basename "$rpm")"
+    echo "installed on $2: start Ryūgin from the app grid"
 fi
 
 if [ "$1" = reef ]; then

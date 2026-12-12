@@ -12,7 +12,7 @@ LRELEASE ?= /usr/lib/qt6/bin/lrelease
 ARCH = packaging/arch
 SAILFISH = packaging/sailfish/build.sh
 
-.PHONY: help all arch arch-install arch-git arch-git-install phone phone-install phone-test test test-car bench shaders ts qm clean need-phone
+.PHONY: help all arch arch-install arch-git arch-git-install phone phone-install phone-test test test-car bench shaders ts qm clean
 
 help:
 	@echo "make arch            Arch package of the release ($(ARCH)/*.pkg.tar.zst)"
@@ -29,7 +29,7 @@ help:
 	@echo "make ts              update the translations (qml/translations/*.ts) from the code"
 	@echo "make qm              compile them for the app (build, packages and tests do it)"
 	@echo "make shaders         compile qml/ shaders to .qsb"
-	@echo "make clean           remove the build leftovers"
+	@echo "make clean           remove the build leftovers (the packages in RPMS/ stay)"
 
 all: arch phone
 
@@ -48,7 +48,7 @@ arch-git-install:
 phone:
 	$(SAILFISH)
 
-phone-install: need-phone
+phone-install:
 	$(SAILFISH) install $(PHONE)
 
 test:
@@ -57,12 +57,12 @@ test:
 test-car:
 	tests/car/run.sh
 
-phone-test: need-phone
+phone-test:
 	PLAY=1 tests/silica.sh $(PHONE) home AlbumsPage ArtistsPage PlaylistsPage FavoritesPage SettingsPage QueuePage NowPlayingPage LyricsPage
 	NOBUILD=1 KEYBOARD=1 tests/silica.sh $(PHONE) SearchPage LoginDialog
 	NOBUILD=1 PLAY=1 LANDSCAPE=1 tests/silica.sh $(PHONE) home NowPlayingPage LyricsPage
 
-bench: need-phone
+bench:
 	PERF=1 PLAY=1 tests/silica.sh $(PHONE)
 
 # The texts (qsTrId in QML, qtTrId in Go, //% for the English) into the .ts files: ryugin.ts
@@ -89,5 +89,3 @@ shaders:
 clean:
 	rm -rf $(ARCH)/src $(ARCH)/pkg $(ARCH)/ryugin .rpmbuild ryugin
 
-need-phone:
-	@[ -n "$(PHONE)" ] || { echo "set PHONE, e.g. make $(MAKECMDGOALS) PHONE=10.0.0.5" >&2; exit 1; }

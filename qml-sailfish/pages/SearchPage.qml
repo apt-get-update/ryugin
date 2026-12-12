@@ -14,11 +14,10 @@ Page {
     readonly property bool empty: result.artists.length + result.albums.length + result.songs.length === 0
 
     onQueryChanged: _wait.restart()
-    // The pulley's Search: the field and the keyboard ready (Keel's field alone opens no keyboard).
+    // The pulley's Search: the field and the keyboard ready (its focus opens the keyboard).
     onStatusChanged: {
         if (status === PageStatus.Active && !query) {
             list.headerItem.field.forceActiveFocus()
-            Qt.inputMethod.show()
         }
     }
 
