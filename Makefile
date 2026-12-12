@@ -40,10 +40,10 @@ arch-install:
 	cd $(ARCH) && makepkg -fsi
 
 arch-git:
-	cd $(ARCH) && makepkg -f -p PKGBUILD-git
+	cd $(ARCH) && { makepkg -f -p PKGBUILD-git; s=$$?; git checkout -- PKGBUILD-git; exit $$s; }
 
 arch-git-install:
-	cd $(ARCH) && makepkg -fsi -p PKGBUILD-git
+	cd $(ARCH) && { makepkg -fsi -p PKGBUILD-git; s=$$?; git checkout -- PKGBUILD-git; exit $$s; }
 
 phone:
 	$(SAILFISH)
