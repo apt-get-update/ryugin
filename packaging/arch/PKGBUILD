@@ -1,3 +1,4 @@
+# Maintainer: apt-get-update <spam@neptune.one>
 # Ryūgin: Navidrome player in Go + QML, the release tagged v$pkgver in this repo.
 # Build: make arch-install (or cd packaging/arch && makepkg -si)
 # The latest commit, uncommitted changes included: PKGBUILD-git (ryugin-git).
@@ -6,9 +7,10 @@ pkgname=ryugin
 pkgver=2.1.3
 pkgrel=1
 pkgdesc="Navidrome player with synced lyrics (Go + QML)"
+url='https://github.com/apt-get-update/ryugin'
 arch=('x86_64')
 license=('AGPL-3.0-or-later')
-depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'qt6-imageformats')
+depends=('glibc' 'libgcc' 'libstdc++' 'hicolor-icon-theme' 'qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'qt6-imageformats')
 optdepends=('qqc2-desktop-style: controls in the desktop style (Kvantum, Breeze)'
             'purpose: the KDE share menu (KDE Connect, email...) for share links')
 makedepends=('go' 'git' 'qt6-tools')
@@ -16,20 +18,31 @@ options=('!lto') # cgo with LTO: a slow link of the Qt bindings at each build, f
 source=("$pkgname::git+file://${startdir%/packaging/arch}#tag=v${pkgver/beta/-beta}") # 2.0.0: v2.0.0, 2.0.0beta3: v2.0.0-beta3
 sha256sums=('SKIP')
 
+prepare() {
+  cd "$pkgname"
+  export GOPATH="$srcdir/gopath"
+  go mod download -modcacherw # here, not in ~/go: makepkg keeps the build in $srcdir
+}
+
 build() {
   cd "$pkgname"
-  export GO111MODULE=on GOFLAGS=
+  export GOPATH="$srcdir/gopath" GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw"
   export CGO_CPPFLAGS="$CPPFLAGS" CGO_CFLAGS="$CFLAGS" CGO_CXXFLAGS="$CXXFLAGS" CGO_LDFLAGS="$LDFLAGS"
   make -s qm # the translations
-  go build -trimpath -buildmode=pie -mod=readonly -ldflags "-s -w -X main.version=$pkgver" -o "$pkgname" ./app
+  go build -ldflags "-linkmode=external -X main.version=$pkgver" -o "$pkgname" ./app
+}
+
+check() {
+  cd "$pkgname"
+  export GOPATH="$srcdir/gopath" GOFLAGS="-mod=readonly -modcacherw"
+  DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent go test ./app # no session bus: no tray, no other player
 }
 
 package() {
   cd "$pkgname"
   install -Dm755 "$pkgname" "$pkgdir/usr/bin/$pkgname"
-  install -d "$pkgdir/usr/share/$pkgname"
-  cp -r qml "$pkgdir/usr/share/$pkgname/"
-  rm "$pkgdir/usr/share/$pkgname"/qml/translations/*.ts # the .qm only
+  install -Dm644 -t "$pkgdir/usr/share/$pkgname/qml" qml/*.qml qml/*.qsb qml/*.png qml/qmldir # no shader sources
+  install -Dm644 -t "$pkgdir/usr/share/$pkgname/qml/translations" qml/translations/*.qm # the .qm only
   install -Dm644 "packaging/arch/$pkgname.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
   install -Dm644 qml/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/$pkgname.png"
   install -Dm644 art/icon-tray-symbolic.svg "$pkgdir/usr/share/icons/hicolor/scalable/status/$pkgname-tray-symbolic.svg"
