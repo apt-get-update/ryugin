@@ -75,7 +75,6 @@ Page {
             function search() {
                 field.active = true
                 field.forceActiveFocus()
-                Qt.inputMethod.show() // Keel's field alone opens no keyboard
             }
 
             width: list.width

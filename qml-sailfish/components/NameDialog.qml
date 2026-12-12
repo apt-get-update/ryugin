@@ -10,12 +10,10 @@ Dialog {
 
     canAccept: name.text.trim() !== ""
     onAccepted: named(name.text.trim())
-    // The field and the keyboard ready to type in (Keel's field alone opens no keyboard), as
-    // on the Search page.
+    // The field ready to type in (its focus opens the keyboard), as on the Search page.
     onStatusChanged: {
         if (status === PageStatus.Active) {
             name.forceActiveFocus()
-            Qt.inputMethod.show()
         }
     }
 

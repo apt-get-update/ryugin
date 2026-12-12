@@ -277,7 +277,6 @@ ApplicationWindow {
             var field = pageStack.currentPage ? input(pageStack.currentPage) : null
             if (field) {
                 field.forceActiveFocus()
-                Qt.inputMethod.show()
             }
             console.log("keyboard:", field !== null, Qt.inputMethod.visible)
         }
