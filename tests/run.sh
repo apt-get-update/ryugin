@@ -80,6 +80,12 @@ if QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME="$tmp/config" RYUGIN_QML="$tmp/bad"
 # and as on Sailfish OS (container_test.go).
 HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/config" RYUGIN_BIN="$tmp/sgd" go test -count=1 -run 'TestProgramOn' ./app
 
+# Every test passed: the README's badges (Go tests counted in the source, QML from Totals).
+go=$(cat app/*_test.go | grep -c '^func Test')
+qml=$(sed -n 's/^Totals: \([0-9]*\) passed.*/\1/p' "$tmp/log")
+tests/badge.sh tests "$((go + qml)) pass" > docs/tests.svg
+tests/badge.sh lint clean > docs/lint.svg
+
 # 100 % of the Go code is run by the tests; the badge in the README says so.
 go tool covdata textfmt -i="$cov" -o "$tmp/cov.txt"
 go tool cover -func="$tmp/cov.txt" | awk '$NF != "100.0%"'
@@ -90,6 +96,6 @@ if [ -n "$IN_NIX_SHELL" ]; then
     echo "NOTE   : Go coverage $pct in the Nix shell (no desktop theme)"
     exit 0
 fi
-sed "s/PCT/$pct/g" tests/badge.svg > docs/coverage.svg
+tests/badge.sh coverage "$pct" > docs/coverage.svg
 [ "$pct" = "100.0%" ] || { grep " 0$" "$tmp/cov.txt"; echo "Go coverage: $pct" >&2; exit 1; }
 echo "PASS   : Go coverage $pct"
