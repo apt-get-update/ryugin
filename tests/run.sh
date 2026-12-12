@@ -5,14 +5,33 @@ set -e
 cd "$(dirname "$0")/.."
 QT_BIN=${QT_BIN:-/usr/lib/qt6/bin} # Arch's Qt, or the Nix shell's (flake.nix)
 tmp=$(mktemp -d)
-trap 'kill "$mock" 2>/dev/null; rm -rf "$tmp"' EXIT
+# A whole run (no arguments) that fails after the lint: the tests badge turns red.
+nargs=$# linted='' tested=''
+failbadge() {
+    [ "$1" -ne 0 ] && [ -n "$linted" ] && [ -z "$tested" ] && [ "$nargs" -eq 0 ] || return 0
+    n=$(sed -n 's/^Totals: [0-9]* passed, \([0-9]*\) failed.*/\1/p' "$tmp/log" 2>/dev/null)
+    if [ "${n:-0}" -gt 0 ]; then v="$n failed"; else v=failed; fi
+    tests/badge.sh tests "$v" fail > docs/tests.svg
+}
+trap 'failbadge $?; kill "$mock" 2>/dev/null; rm -rf "$tmp"' EXIT
 
 # Code quality: Go (.golangci.yml: vet, staticcheck, errors, complexity, length, copies)
 # and QML, with no warning. qmllint's import check is off: it reports singletons that the
 # qmldir declares (a qmllint bug); a broken import fails the QML tests anyway.
-golangci-lint run ./...
-golangci-lint run --build-tags silica ./app # the Sailfish OS build too
-"$QT_BIN/qmllint" -E -I qml --import disable -W 0 qml/*.qml
+# Every tool runs; the lint badge counts their findings (file:line:col lines, qmllint's Warning).
+rc=0
+golangci-lint run ./app/... ./tests/... > "$tmp/lint" 2>&1 || rc=1 # not ./...: makepkg's packaging/arch/pkg is unreadable while it builds
+golangci-lint run --build-tags silica ./app >> "$tmp/lint" 2>&1 || rc=1 # the Sailfish OS build too
+"$QT_BIN/qmllint" -E -I qml --import disable -W 0 qml/*.qml >> "$tmp/lint" 2>&1 || rc=1
+cat "$tmp/lint"
+if [ $rc -ne 0 ]; then
+    n=$(grep -cE '^[^ :]+:[0-9]+:[0-9]+: |^Warning' "$tmp/lint" || true)
+    if [ "$n" -gt 0 ]; then v="$n issues"; else v=failed; fi
+    tests/badge.sh lint "$v" fail > docs/lint.svg
+    exit 1
+fi
+tests/badge.sh lint clean > docs/lint.svg
+linted=1
 echo "PASS   : code quality (golangci-lint, qmllint)"
 # Go's coverage: the unit tests and the real program's runs below, together.
 cov="$tmp/cov"
@@ -80,6 +99,12 @@ if QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME="$tmp/config" RYUGIN_QML="$tmp/bad"
 # and as on Sailfish OS (container_test.go).
 HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/config" RYUGIN_BIN="$tmp/sgd" go test -count=1 -run 'TestProgramOn' ./app
 
+# Every test passed: the README's badges (Go tests counted in the source, QML from Totals).
+go=$(cat app/*_test.go | grep -c '^func Test')
+qml=$(sed -n 's/^Totals: \([0-9]*\) passed.*/\1/p' "$tmp/log")
+[ "$nargs" -gt 0 ] || tests/badge.sh tests "$((go + qml)) pass" > docs/tests.svg
+tested=1
+
 # 100 % of the Go code is run by the tests; the badge in the README says so.
 go tool covdata textfmt -i="$cov" -o "$tmp/cov.txt"
 go tool cover -func="$tmp/cov.txt" | awk '$NF != "100.0%"'
@@ -90,6 +115,6 @@ if [ -n "$IN_NIX_SHELL" ]; then
     echo "NOTE   : Go coverage $pct in the Nix shell (no desktop theme)"
     exit 0
 fi
-sed "s/PCT/$pct/g" tests/badge.svg > docs/coverage.svg
+tests/badge.sh coverage "$pct" "$pct" > docs/coverage.svg
 [ "$pct" = "100.0%" ] || { grep " 0$" "$tmp/cov.txt"; echo "Go coverage: $pct" >&2; exit 1; }
 echo "PASS   : Go coverage $pct"

@@ -2,7 +2,7 @@
 
 image::art/icon.png[Ryūgin,160]
 
-image:docs/coverage.svg[Go coverage]
+image:docs/tests.svg[Tests] image:docs/lint.svg[Lint] image:docs/coverage.svg[Go coverage]
 
 A Navidrome player for Linux and Sailfish OS, focused on your Navidrome collection: a fork of https://github.com/imsyy/SPlayer[SPlayer] rewritten in Go + QML.
 Ryūgin, "the dragon's song", is the Zen word for a deep, resonant sound.
@@ -21,7 +21,7 @@ Every file is in https://github.com/apt-get-update/ryugin/releases[the releases]
 
 [source,sh]
 ----
-sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.1.2/ryugin-2.1.2-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.1.3/ryugin-2.1.3-1-x86_64.pkg.tar.zst
 ----
 
 Or build it: `git clone https://github.com/apt-get-update/ryugin && cd ryugin && make arch-install`.

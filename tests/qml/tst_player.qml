@@ -337,6 +337,9 @@ TestCase {
     }
     // On mobile data, no sweep: tried again later, on Wi-Fi.
     function test_sweep_waits_for_wifi() {
+        // init()'s song loads its lyrics (getLyricsBySongId): wait for them before the call
+        // log is reset, or that late call reads as the sweep's.
+        tryCompare(Player, "lyricsSynced", true, 5000);
         forget();
         mock.calls(true);
         try {
