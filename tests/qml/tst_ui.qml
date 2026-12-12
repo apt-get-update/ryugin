@@ -457,6 +457,12 @@ TestCase {
         mouseClick(findChild(np, "layoutButton"));
         verify(switcher.open);
         verify(!findChild(np, "layout-controls"), "Controls: a phone's only");
+        Player.lyrics = [];
+        verify(!findChild(np, "layout-fullLyric").enabled, "no lyrics: Full lyric can't be picked");
+        Player.settings.layout = "fullLyric";
+        compare(np.layout, "classic", "no lyrics: Classic");
+        Player.lyrics = [{ time: 0, text: "a" }];
+        compare(np.layout, "fullLyric", "lyrics: the setting again");
         for (const id of ["fullCover", "fullLyric", "classic"]) {
             switcher.open = true;
             wait(200);
@@ -469,6 +475,7 @@ TestCase {
         Player.settings.layout = "fullLyric";
         verify(!np.centered, "the lyric layouts never centre a cover");
         Player.settings.layout = "classic";
+        Player.lyrics = [];
 
         // The background: SPlayer's still blur or its moving flow.
         const blur = findChild(np, "blurBackdrop"), flow = findChild(np, "flowBackdrop");

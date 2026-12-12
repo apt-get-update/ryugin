@@ -10,7 +10,8 @@ Rectangle {
     color: "#14141c"
     clip: true
     readonly property var t: Player.current
-    readonly property string layout: Nav.phone ? "controls" : ["fullCover", "fullLyric"].indexOf(Player.settings.layout) >= 0 ? Player.settings.layout : "classic"
+    // Full lyric with no lyrics: Classic (the setting stays for the next song with lyrics).
+    readonly property string layout: Nav.phone ? "controls" : Player.settings.layout === "fullCover" || Player.settings.layout === "fullLyric" && hasLyrics ? Player.settings.layout : "classic"
     readonly property bool hasLyrics: Player.lyrics.length > 0
     property bool showLyrics: !Nav.phone // a phone opens on the cover
     property bool showQueue: false
@@ -666,7 +667,7 @@ Rectangle {
             visible: !Nav.phone // a phone: its own toggles, at the bottom
             Btn {
                 icon: "text-quote"
-                enabled: view.hasLyrics
+                visible: view.hasLyrics
                 dim: !view.lyricVisible
                 onClicked: { view.showQueue = false; view.showLyrics = !view.lyricVisible; }
             }
@@ -761,6 +762,8 @@ Rectangle {
                     required property var modelData
                     readonly property bool chosen: view.layout === modelData.id
                     objectName: "layout-" + modelData.id
+                    enabled: modelData.id !== "fullLyric" || view.hasLyrics
+                    opacity: enabled ? 1 : 0.35
                     width: 124
                     height: preview.height + label.height + 18
                     radius: 12
@@ -907,7 +910,7 @@ Rectangle {
             iconSize: 22
             secondary: true
             dim: !view.lyricVisible
-            enabled: view.hasLyrics
+            visible: view.hasLyrics
             onClicked: { view.showQueue = false; view.showLyrics = !view.lyricVisible; }
         }
         Btn { icon: "list-music"; size: 44; iconSize: 22; secondary: true; dim: !view.showQueue; onClicked: view.showQueue = !view.showQueue }
