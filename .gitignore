@@ -10,3 +10,6 @@
 /graft/
 /.keel/
 /qml/translations/*.qm
+
+# nix-direnv's cached shell (the .envrc's `use flake`).
+/.direnv/
