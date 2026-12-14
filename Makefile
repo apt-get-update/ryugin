@@ -12,7 +12,7 @@ LRELEASE ?= /usr/lib/qt6/bin/lrelease
 ARCH = packaging/arch
 SAILFISH = packaging/sailfish/build.sh
 
-.PHONY: help all arch arch-install arch-git arch-git-install phone phone-install phone-test test test-car bench shaders ts qm clean
+.PHONY: help all arch arch-install arch-git arch-git-install phone phone-install phone-test test secrets vulns test-car bench shaders ts qm clean
 
 help:
 	@echo "make arch            Arch package of the release ($(ARCH)/*.pkg.tar.zst)"
@@ -22,7 +22,9 @@ help:
 	@echo "make phone           Sailfish OS package (RPMS/*.aarch64.rpm)"
 	@echo "make phone-install   build and install it on PHONE"
 	@echo "make all             both packages"
-	@echo "make test            lint and every test (tests/run.sh)"
+	@echo "make test            lint and every test (tests/run.sh), then make secrets and make vulns"
+	@echo "make secrets         gitleaks: the git history, the changes and the new files (.gitleaksignore)"
+	@echo "make vulns           govulncheck: known vulnerabilities the code reaches, desktop and Sailfish builds"
 	@echo "make phone-test      every page on PHONE, the keyboard, landscape, quitting"
 	@echo "make test-car        Ryūgin played to a car over Bluetooth, in a VM: the volumes (tests/car)"
 	@echo "make bench           page switches on PHONE, slow frames (PERF=1 tests/silica.sh)"
@@ -52,7 +54,13 @@ phone-install:
 	$(SAILFISH) install $(PHONE)
 
 test:
-	tests/run.sh
+	@rc=0; tests/run.sh || rc=1; tests/secrets.sh || rc=1; tests/vulns.sh || rc=1; exit $$rc
+
+secrets:
+	tests/secrets.sh
+
+vulns:
+	tests/vulns.sh
 
 test-car:
 	tests/car/run.sh
