@@ -9,7 +9,7 @@
       qt6 = pkgs.qt6;
     in {
       devShells.x86_64-linux.default = pkgs.mkShell {
-        packages = with pkgs; [ go golangci-lint pkg-config gcc dbus pulseaudio qt6.qttools qt6.qtshadertools gitleaks govulncheck ] ++ qt;
+        packages = with pkgs; [ go golangci-lint pkg-config gcc dbus pulseaudio qt6.qttools qt6.qtshadertools ] ++ qt;
         # Nix's Qt, its plugins and QML modules only: never Arch's /usr/lib/qt6.
         QT_PLUGIN_PATH = pkgs.lib.makeSearchPath "lib/qt-6/plugins" qt;
         QML_IMPORT_PATH = pkgs.lib.makeSearchPath "lib/qt-6/qml" qt;
