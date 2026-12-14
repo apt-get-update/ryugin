@@ -37,6 +37,8 @@ devel-su sh -c "$(curl -fsSL https://raw.githubusercontent.com/apt-get-update/ry
 
 It installs Qt 6 (from Chum), https://github.com/apt-get-update/shipwright-open[our fork of Keel] (upstream: https://github.com/patrickjquinn/shipwright-open[shipwright-open]) and Ryūgin. Read the https://github.com/apt-get-update/ryugin/blob/master/packaging/sailfish/install.sh[script] first if you like.
 
+The Chum testing repo stays on afterwards: Qt 6 is only there. To remove Ryūgin: `devel-su pkcon remove ryugin`.
+
 ==== 🎧 Tenrai, optional and experimental
 
 https://github.com/apt-get-update/tenrai[Tenrai] swaps the phone's PulseAudio for PipeWire.
