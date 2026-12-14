@@ -1,9 +1,9 @@
-# Ryūgin for Sailfish OS (aarch64): a native Silica UI on Keel (Silica on Qt 6, from Reef's
-# repo), Qt 6 (6.8) from the Chum testing repo. Built by make phone: see README.adoc,
+# Ryūgin for Sailfish OS (aarch64): a native Silica UI on Keel (Silica on Qt 6, our fork),
+# Qt 6 (6.8) from the Chum testing repo. Built by make phone: see README.adoc,
 # "Sailfish OS". For Reef (build.sh reef): --define "reef 1" leaves out what its review
-# refuses: the Settings › Apps entry (a file outside the app's paths) and the %post move.
+# refuses: the Settings › Apps entry (a file outside the app's paths).
 Name:       ryugin
-Version:    2.1.3
+Version:    2.1.4
 Release:    1
 Summary:    Navidrome player with synced lyrics (Go + Qt 6 QML)
 License:    AGPL-3.0-or-later
@@ -27,6 +27,26 @@ Requires:   qt6-sfos-maliit-platforminputcontext
 A Navidrome player after SPlayer-Next: library, fullscreen player with synced lyrics,
 colours from the cover, MPRIS for the lock screen.
 
+# This description section includes metadata for SailfishOS:Chum, see
+# https://github.com/sailfishos-chum/main/blob/main/Metadata.md
+%if 0%{?_chum}
+Title: Ryūgin
+Type: desktop-application
+DeveloperName: apt-get-update
+Categories:
+ - AudioVideo
+ - Audio
+ - Player
+Custom:
+  Repo: https://github.com/apt-get-update/ryugin
+PackageIcon: https://github.com/apt-get-update/ryugin/raw/master/packaging/sailfish/icons/172.png
+Screenshots:
+ - https://github.com/apt-get-update/ryugin/raw/master/docs/screenshots/phone-home.webp
+ - https://github.com/apt-get-update/ryugin/raw/master/docs/screenshots/phone-album.webp
+ - https://github.com/apt-get-update/ryugin/raw/master/docs/screenshots/phone-playing.webp
+ - https://github.com/apt-get-update/ryugin/raw/master/docs/screenshots/phone-lyrics.webp
+%endif
+
 %prep
 # Built by packaging/sailfish/build.sh on the build machine, from the source tree (%{src}).
 
@@ -49,21 +69,6 @@ install -Dm644 packaging/sailfish/settings/settings.qml %{buildroot}%{_datadir}/
 for n in 86 108 128 172; do
     install -Dm644 packaging/sailfish/icons/$n.png %{buildroot}%{_datadir}/icons/hicolor/${n}x${n}/apps/%{name}.png
 done
-
-%if !0%{?reef}
-%post
-# Sailjail: the caches and the settings (2.0.0 beta 1's) move to the app's own folders.
-for h in /home/*; do
-    for d in .cache .config; do
-        if [ -d "$h/$d/ryugin" ] && [ ! -e "$h/$d/dragon/ryugin/ryugin" ]; then
-            mkdir -p "$h/$d/dragon/ryugin"
-            mv "$h/$d/ryugin" "$h/$d/dragon/ryugin/ryugin"
-            chown -R "$(stat -c %u:%g "$h")" "$h/$d/dragon"
-        fi
-    done
-done
-exit 0
-%endif
 
 %files
 %{_bindir}/%{name}
