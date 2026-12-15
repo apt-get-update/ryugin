@@ -83,9 +83,11 @@ Page {
             id: dice
             anchors.fill: parent
             visible: g.kind === "dices"
+            opacity: 0
+            Behavior on opacity { NumberAnimation { duration: Theme.md; easing.type: Theme.curve } }
             property int face: 2 // the lower die's, 1 to 6
             property int upperFace: 3
-            property real leftTo: 0 // the turns go on from where they stopped: a face keeps its side
+            property real leftTo: 0
             property real rightTo: 0
             readonly property real u: g.width / 29
             Part { color: g.color; name: "die-" + dice.face; transform: [Rotation { id: leftTurn; origin.x: g.at(6.25); origin.y: g.at(14.75) }, Translate { id: leftHop }] }
@@ -95,26 +97,26 @@ Page {
                 ParallelAnimation {
                     SequentialAnimation {
                         ParallelAnimation {
-                            NumberAnimation { target: leftHop; property: "y"; to: -6 * dice.u; duration: 240; easing.type: Easing.OutQuad }
-                            NumberAnimation { target: leftTurn; property: "angle"; to: dice.leftTo; duration: 240; easing.type: Easing.OutQuad }
+                            NumberAnimation { target: leftHop; property: "y"; to: -6 * dice.u; duration: Theme.md; easing.type: Theme.curve }
+                            NumberAnimation { target: leftTurn; property: "angle"; to: dice.leftTo; duration: Theme.md; easing.type: Theme.curve }
                             SequentialAnimation {
-                                PauseAnimation { duration: 90 }
+                                PauseAnimation { duration: Theme.ms }
                                 ScriptAction { script: dice.face = 1 + Math.floor(Math.random() * 6) }
                             }
                         }
-                        NumberAnimation { target: leftHop; property: "y"; to: 0; duration: 300; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+                        NumberAnimation { target: leftHop; property: "y"; to: 0; duration: Theme.xl; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
                     }
                     SequentialAnimation {
-                        PauseAnimation { duration: 80 }
+                        PauseAnimation { duration: Theme.ms }
                         ParallelAnimation {
-                            NumberAnimation { target: rightHop; property: "y"; to: -6 * dice.u; duration: 240; easing.type: Easing.OutQuad }
-                            NumberAnimation { target: rightTurn; property: "angle"; to: dice.rightTo; duration: 240; easing.type: Easing.OutQuad }
+                            NumberAnimation { target: rightHop; property: "y"; to: -6 * dice.u; duration: Theme.md; easing.type: Theme.curve }
+                            NumberAnimation { target: rightTurn; property: "angle"; to: dice.rightTo; duration: Theme.md; easing.type: Theme.curve }
                             SequentialAnimation {
-                                PauseAnimation { duration: 90 }
+                                PauseAnimation { duration: Theme.ms }
                                 ScriptAction { script: dice.upperFace = 1 + Math.floor(Math.random() * 6) }
                             }
                         }
-                        NumberAnimation { target: rightHop; property: "y"; to: 0; duration: 300; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+                        NumberAnimation { target: rightHop; property: "y"; to: 0; duration: Theme.xl; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
                     }
                 }
             }
@@ -122,8 +124,11 @@ Page {
 
         // The radio: the dot pulses, the near waves, then the far ones go out; again while hovered.
         Item {
+            id: radio
             anchors.fill: parent
             visible: g.kind === "radio"
+            opacity: 0
+            Behavior on opacity { NumberAnimation { duration: Theme.md; easing.type: Theme.curve } }
             Part { color: g.color; id: dot; name: "radio-dot" }
             Part { color: g.color; id: near; name: "radio-in" }
             Part { color: g.color; id: far; name: "radio-out" }
@@ -131,14 +136,14 @@ Page {
                 id: broadcast
                 loops: Animation.Infinite
                 PropertyAction { targets: [near, far]; property: "opacity"; value: 0.2 }
-                NumberAnimation { target: dot; property: "scale"; to: 1.4; duration: 140 }
-                NumberAnimation { target: dot; property: "scale"; to: 1; duration: 140 }
-                NumberAnimation { target: near; property: "opacity"; to: 1; duration: 180 }
-                NumberAnimation { target: far; property: "opacity"; to: 1; duration: 180 }
-                PauseAnimation { duration: 260 }
+                NumberAnimation { target: dot; property: "scale"; to: 1.4; duration: Theme.ms }
+                NumberAnimation { target: dot; property: "scale"; to: 1; duration: Theme.ms }
+                NumberAnimation { target: near; property: "opacity"; to: 1; duration: Theme.ms }
+                NumberAnimation { target: far; property: "opacity"; to: 1; duration: Theme.ms }
+                PauseAnimation { duration: Theme.md }
                 ParallelAnimation {
-                    NumberAnimation { target: near; property: "opacity"; to: 0.2; duration: 300 }
-                    NumberAnimation { target: far; property: "opacity"; to: 0.2; duration: 400 }
+                    NumberAnimation { target: near; property: "opacity"; to: 0.2; duration: Theme.md }
+                    NumberAnimation { target: far; property: "opacity"; to: 0.2; duration: Theme.xl }
                 }
             }
         }
@@ -151,6 +156,8 @@ Page {
             anchors.fill: parent
             visible: g.kind === "heartbeat"
             readonly property real u: g.width / 29
+            opacity: 0
+            Behavior on opacity { NumberAnimation { duration: Theme.md; easing.type: Theme.curve } }
             transform: Translate { id: shake }
             Rectangle {
                 id: flash
@@ -171,7 +178,7 @@ Page {
                 PropertyAction { target: boltFly; property: "x"; value: 3 * foudre.u }
                 PropertyAction { target: boltFly; property: "y"; value: -8 * foudre.u }
                 PropertyAction { targets: [topBeat, bottomBeat]; properties: "xScale,yScale"; value: 0 }
-                NumberAnimation { target: boltFly; properties: "x,y"; to: 0; duration: 90; easing.type: Easing.InCubic }
+                NumberAnimation { target: boltFly; properties: "x,y"; to: 0; duration: Theme.ms; easing.type: Easing.InCubic }
                 ParallelAnimation {
                     SequentialAnimation {
                         NumberAnimation { target: shake; property: "y"; to: foudre.u; duration: 40 }
@@ -183,18 +190,18 @@ Page {
                     }
                     SequentialAnimation {
                         PauseAnimation { duration: 40 }
-                        NumberAnimation { target: topBeat; properties: "xScale,yScale"; to: 1.15; duration: 160; easing.type: Easing.OutQuad }
-                        NumberAnimation { target: topBeat; properties: "xScale,yScale"; to: 1; duration: 140; easing.type: Easing.InOutQuad }
+                        NumberAnimation { target: topBeat; properties: "xScale,yScale"; to: 1.15; duration: Theme.md; easing.type: Theme.curve }
+                        NumberAnimation { target: topBeat; properties: "xScale,yScale"; to: 1; duration: Theme.md; easing.type: Easing.InOutQuad }
                     }
                     SequentialAnimation {
-                        PauseAnimation { duration: 120 }
-                        NumberAnimation { target: bottomBeat; properties: "xScale,yScale"; to: 1.15; duration: 160; easing.type: Easing.OutQuad }
-                        NumberAnimation { target: bottomBeat; properties: "xScale,yScale"; to: 1; duration: 140; easing.type: Easing.InOutQuad }
+                        PauseAnimation { duration: Theme.ms }
+                        NumberAnimation { target: bottomBeat; properties: "xScale,yScale"; to: 1.15; duration: Theme.md; easing.type: Theme.curve }
+                        NumberAnimation { target: bottomBeat; properties: "xScale,yScale"; to: 1; duration: Theme.md; easing.type: Easing.InOutQuad }
                     }
                     SequentialAnimation {
                         PauseAnimation { duration: 40 }
                         ParallelAnimation {
-                            NumberAnimation { targets: [spark1, spark2]; property: "t"; from: 0.01; to: 1; duration: 400; easing.type: Easing.OutQuad }
+                            NumberAnimation { targets: [spark1, spark2]; property: "t"; from: 0.01; to: 1; duration: Theme.xl; easing.type: Theme.curve }
                         }
                     }
                 }
@@ -204,8 +211,11 @@ Page {
         // The microphone stays still; its note drifts up and away, tilting, and fades; a new one
         // comes back from beside it; twice.
         Item {
+            id: karaoke
             anchors.fill: parent
             visible: g.kind === "karaoke"
+            opacity: 0
+            Behavior on opacity { NumberAnimation { duration: Theme.md; easing.type: Theme.curve } }
             readonly property real u: g.width / 29
             Part { color: g.color; name: "karaoke-mic" }
             Part { color: g.color; id: note; name: "note"; transform: [Rotation { id: noteTilt; origin.x: g.at(20.5); origin.y: g.at(6) }, Translate { id: noteRise }] }
@@ -213,35 +223,40 @@ Page {
                 id: sing
                 loops: 2
                 ParallelAnimation {
-                    NumberAnimation { target: noteRise; property: "y"; to: -6 * g.width / 29; duration: 800; easing.type: Easing.OutSine }
-                    NumberAnimation { target: noteRise; property: "x"; to: 2 * g.width / 29; duration: 800; easing.type: Easing.OutSine }
-                    NumberAnimation { target: noteTilt; property: "angle"; to: 12; duration: 800; easing.type: Easing.OutSine }
+                    NumberAnimation { target: noteRise; property: "y"; to: -6 * g.width / 29; duration: Theme.xl; easing.type: Easing.OutSine }
+                    NumberAnimation { target: noteRise; property: "x"; to: 2 * g.width / 29; duration: Theme.xl; easing.type: Easing.OutSine }
+                    NumberAnimation { target: noteTilt; property: "angle"; to: 12; duration: Theme.xl; easing.type: Easing.OutSine }
                     SequentialAnimation {
-                        PauseAnimation { duration: 320 }
-                        NumberAnimation { target: note; property: "opacity"; to: 0; duration: 480; easing.type: Easing.InCubic }
+                        PauseAnimation { duration: Theme.md }
+                        NumberAnimation { target: note; property: "opacity"; to: 0; duration: Theme.xl; easing.type: Easing.InCubic }
                     }
                 }
-                PropertyAction { target: noteRise; property: "x"; value: 2 * g.width / 29 } // back from beside, off the mic
+                PropertyAction { target: noteRise; property: "x"; value: 2 * g.width / 29 }
                 PropertyAction { target: noteRise; property: "y"; value: g.width / 29 }
                 PropertyAction { target: noteTilt; property: "angle"; value: 0 }
                 ParallelAnimation {
-                    NumberAnimation { target: noteRise; properties: "x,y"; to: 0; duration: 250; easing.type: Easing.OutQuad }
-                    NumberAnimation { target: note; property: "opacity"; to: 1; duration: 250; easing.type: Easing.OutQuad }
+                    NumberAnimation { target: noteRise; properties: "x,y"; to: 0; duration: Theme.md; easing.type: Theme.curve }
+                    NumberAnimation { target: note; property: "opacity"; to: 1; duration: Theme.md; easing.type: Theme.curve }
                 }
             }
         }
 
         onOnChanged: {
             if (kind === "dices" && on && !roll.running) {
-                dice.leftTo = leftTurn.angle + 90; // set before the throw: its animations read them as it starts
+                dice.leftTo = leftTurn.angle + 90;
                 dice.rightTo = rightTurn.angle + 90;
+                dice.opacity = 1;
                 roll.start();
             }
-            if (kind === "heartbeat" && on && !strike.running) strike.start();
-            if (kind === "karaoke" && on && !sing.running) sing.start();
+            if (!on && kind === "dices") dice.opacity = 0;
+            if (kind === "heartbeat" && on && !strike.running) { foudre.opacity = 1; strike.start(); }
+            if (!on && kind === "heartbeat") foudre.opacity = 0;
+            if (kind === "karaoke" && on && !sing.running) { karaoke.opacity = 1; sing.start(); }
+            if (!on && kind === "karaoke") karaoke.opacity = 0;
             if (kind === "radio") {
                 broadcast.running = on;
-                if (!on) { near.opacity = 1; far.opacity = 1; dot.scale = 1; }
+                if (on) radio.opacity = 1;
+                else { radio.opacity = 0; near.opacity = 1; far.opacity = 1; dot.scale = 1; }
             }
         }
     }
@@ -252,25 +267,79 @@ Page {
         property string label
         property string hint
         property bool busy: false // its songs asked for: the glyph moves until they play
+        property int order: 0 // entrance stagger: its place in the column
+        property bool entered: false
         signal clicked()
         width: 300
         height: 52
+        opacity: entered ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Theme.md; easing.type: Theme.curve } }
+        // A hover slides the row a breath to its medallion; the entrance rises into place.
+        transform: Translate {
+            id: slide
+            x: actArea.containsMouse ? 3 : 0
+            y: 14
+            Behavior on x { NumberAnimation { duration: Theme.md; easing.type: Theme.curve } }
+        }
+        SequentialAnimation {
+            running: true
+            PauseAnimation { duration: 90 + act.order * (Theme.md / 3) }
+            ScriptAction { script: act.entered = true }
+            NumberAnimation { target: slide; property: "y"; to: 0; duration: Theme.xl; easing.type: Theme.curve }
+        }
         Rectangle {
+            id: medallion
             width: 36
             height: 36
             radius: 18
             anchors.verticalCenter: parent.verticalCenter
+            scale: actArea.pressed ? 0.92 : actArea.containsMouse ? 1.06 : 1
+            Behavior on scale { NumberAnimation { duration: Theme.ms; easing.type: Theme.curve } }
             color: actArea.containsMouse ? Theme.gold : "transparent"
             border.width: 1.5
             border.color: Theme.alpha(Theme.gold, actArea.containsMouse ? 1 : 0.6)
+            Behavior on color { ColorAnimation { duration: Theme.md; easing.type: Theme.curve } }
+            Behavior on border.color { ColorAnimation { duration: Theme.md; easing.type: Theme.curve } }
+            // Busy: a ring breathes out from the medallion, seamless (it starts and ends unseen).
+            Rectangle {
+                id: ring
+                anchors.fill: parent
+                radius: width / 2
+                color: "transparent"
+                border.width: 1.5
+                border.color: Theme.gold
+                opacity: 0
+                SequentialAnimation {
+                    running: act.busy
+                    loops: Animation.Infinite
+                    onStopped: ring.opacity = 0
+                    ParallelAnimation {
+                        SequentialAnimation {
+                            NumberAnimation { target: ring; property: "opacity"; to: 0.5; duration: 250 }
+                            NumberAnimation { target: ring; property: "opacity"; to: 0; duration: 1350; easing.type: Easing.OutQuad }
+                        }
+                        NumberAnimation { target: ring; property: "scale"; from: 1; to: 1.5; duration: 1600; easing.type: Easing.OutQuad }
+                    }
+                }
+            }
             Glyph { anchors.centerIn: parent; kind: act.icon; on: actArea.containsMouse || act.busy; color: actArea.containsMouse ? Theme.goldInk : Theme.gold }
         }
         Column {
             x: 52
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
-            Text { text: act.label; color: actArea.containsMouse ? Theme.text : Theme.dim; font.pixelSize: 14 }
-            Text { text: act.hint; color: Theme.dim; font.pixelSize: 11 }
+            Text {
+                text: act.label
+                color: actArea.containsMouse ? Theme.text : Theme.dim
+                font.pixelSize: 14
+                Behavior on color { ColorAnimation { duration: Theme.md; easing.type: Theme.curve } }
+            }
+            Text {
+                text: act.hint
+                color: Theme.dim
+                font.pixelSize: 11
+                Behavior on color { ColorAnimation { duration: Theme.md; easing.type: Theme.curve } }
+            }
         }
         MouseArea { id: actArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: act.clicked() }
     }
@@ -318,10 +387,10 @@ Page {
             x: stage.side ? pickRow.x + pickRow.width + 56 : pickRow.x
             y: stage.side ? pickRow.y : pickRow.y + pickRow.height + 40
             spacing: 6
-            Action { objectName: "lucky"; busy: Player.starting === "lucky"; icon: "dices"; label: qsTrId("ryugin-la-roll_the_dice"); hint: qsTrId("ryugin-de-n_random_songs", 50); onClicked: Player.lucky() }
-            Action { objectName: "radio"; busy: Player.starting === "radio"; icon: "radio"; label: qsTrId("ryugin-la-library_radio"); hint: qsTrId("ryugin-de-n_random_songs", 500); onClicked: Player.radio() }
-            Action { objectName: "playFavorites"; busy: Player.starting === "favorites"; icon: "heartbeat"; label: qsTrId("ryugin-la-heartbeat"); hint: qsTrId("ryugin-de-favorites_at_random"); onClicked: Player.favorites() }
-            Action { objectName: "karaoke"; busy: Player.starting === "karaoke"; icon: "karaoke"; label: qsTrId("ryugin-la-karaoke"); hint: qsTrId("ryugin-de-songs_to_sing"); onClicked: Player.sing(function () { Nav.lyrics = true; }) }
+            Action { objectName: "lucky"; order: 0; busy: Player.starting === "lucky"; icon: "dices"; label: qsTrId("ryugin-la-roll_the_dice"); hint: qsTrId("ryugin-de-n_random_songs", 50); onClicked: Player.lucky() }
+            Action { objectName: "radio"; order: 1; busy: Player.starting === "radio"; icon: "radio"; label: qsTrId("ryugin-la-library_radio"); hint: qsTrId("ryugin-de-n_random_songs", 500); onClicked: Player.radio() }
+            Action { objectName: "playFavorites"; order: 2; busy: Player.starting === "favorites"; icon: "heartbeat"; label: qsTrId("ryugin-la-heartbeat"); hint: qsTrId("ryugin-de-favorites_at_random"); onClicked: Player.favorites() }
+            Action { objectName: "karaoke"; order: 3; busy: Player.starting === "karaoke"; icon: "karaoke"; label: qsTrId("ryugin-la-karaoke"); hint: qsTrId("ryugin-de-songs_to_sing"); onClicked: Player.sing(function () { Nav.lyrics = true; }) }
             // A play that found nothing says so, for a while.
             Text {
                 id: nothingNote

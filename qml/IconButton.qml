@@ -12,6 +12,10 @@ Item {
     signal clicked()
     implicitWidth: iconSize + 16
     implicitHeight: iconSize + 16
+    // The same hands as the rest: hover lifts a breath, press takes it back (Theme's tokens).
+    scale: btn.pressed ? 0.9 : btn.hovered ? 1.08 : 1
+    Behavior on scale { NumberAnimation { duration: Theme.ms; easing.type: Theme.curve } }
+    Behavior on iconColor { ColorAnimation { duration: Theme.md; easing.type: Theme.curve } }
     Button {
         id: btn
         anchors.fill: parent
