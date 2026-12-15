@@ -254,14 +254,29 @@ QtObject {
             scout();
     }
 
-    // Bind the device, don't capture it: AudioOutput {} resolves the default
-    // sink once at construction and Qt pins the stream to that sink name, so
-    // it never follows a later default change (speaker -> Bluetooth car) until
-    // the app restarts. A MediaDevices object re-emits defaultAudioOutput on
-    // change (it is a type to create, not a singleton).
-    readonly property MediaDevices devices: MediaDevices {}
-    readonly property AudioOutput output: AudioOutput {
-        device: p.devices.defaultAudioOutput
+    // Follow the default output, don't capture it: AudioOutput {} resolves the
+    // default sink once at construction and Qt pins the stream to that sink
+    // name, so it never followed a later change (speaker -> Bluetooth car)
+    // until the app restarted. A MediaDevices object (a type to create, not a
+    // singleton) tells each change; followOutput takes it.
+    property string outputName: ""
+    readonly property MediaDevices devices: MediaDevices {
+        onDefaultAudioOutputChanged: p.followOutput(defaultAudioOutput,
+            audioOutputs.map(function (d) { return d.description; }))
+    }
+    readonly property AudioOutput output: AudioOutput {}
+    // The output we played on is gone (headset off, car out of reach): pause,
+    // as a phone does, rather than go on through the speaker. A new output
+    // that takes over (a headset connects) is followed, still playing.
+    function outputLost(was, outputs) {
+        return was !== "" && outputs.indexOf(was) < 0;
+    }
+    function followOutput(device, outputs) {
+        const was = outputName;
+        outputName = device.description;
+        if (outputLost(was, outputs) && playing)
+            media.pause(); // first, so no note goes out of the speaker
+        output.device = device;
     }
     readonly property MediaPlayer media: MediaPlayer {
         audioOutput: p.output
@@ -289,7 +304,10 @@ QtObject {
     onQueueChanged: settings.queue = JSON.stringify(queue)
     onOriginalChanged: settings.original = original ? JSON.stringify(original) : ""
     onIndexChanged: settings.index = index
-    Component.onCompleted: restore()
+    Component.onCompleted: {
+        outputName = devices.defaultAudioOutput.description;
+        restore();
+    }
     function restore() {
         let q = [];
         try {

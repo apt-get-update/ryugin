@@ -44,6 +44,18 @@ TestCase {
         compare(Player.history[0].id, "s24");
     }
 
+    // ---- Output: the one we played on gone (headset off) pauses; a new one is followed.
+    function test_output_lost() {
+        compare(Player.outputLost("Q.1513", ["Speaker"]), true);
+        compare(Player.outputLost("Speaker", ["Speaker", "Q.1513"]), false);
+        compare(Player.outputLost("", ["Speaker"]), false);
+        const d = Player.devices.defaultAudioOutput;
+        Player.outputName = "Q.1513";
+        Player.followOutput(d, [d.description]);
+        compare(Player.outputName, d.description);
+        verify(!Player.playing);
+    }
+
     function test_play_copies_the_list() {
         const l = tracks(3);
         Player.play(l, 1);
