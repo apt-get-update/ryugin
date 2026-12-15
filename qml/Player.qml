@@ -254,7 +254,13 @@ QtObject {
             scout();
     }
 
-    readonly property AudioOutput output: AudioOutput {}
+    // Bind the device, don't capture it: AudioOutput {} resolves the default
+    // sink once at construction and Qt pins the stream to that sink name, so
+    // it never follows a later default change (speaker -> Bluetooth car) until
+    // the app restarts. MediaDevices.defaultAudioOutput re-emits on change.
+    readonly property AudioOutput output: AudioOutput {
+        device: MediaDevices.defaultAudioOutput
+    }
     readonly property MediaPlayer media: MediaPlayer {
         audioOutput: p.output
         onMediaStatusChanged: {
