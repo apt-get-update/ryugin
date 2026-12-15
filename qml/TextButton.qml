@@ -10,6 +10,9 @@ Item {
     signal clicked()
     implicitWidth: btn.implicitWidth
     implicitHeight: btn.implicitHeight
+    // Press: the whole button takes a finger's dip, like the icon buttons (Theme's tokens).
+    scale: btn.pressed ? 0.97 : 1
+    Behavior on scale { NumberAnimation { duration: Theme.ms; easing.type: Theme.curve } }
     Button {
         id: btn
         anchors.fill: parent

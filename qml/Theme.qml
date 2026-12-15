@@ -38,6 +38,12 @@ QtObject {
         fade.restart();
     }
     function ease(x) { return x * x * (3 - 2 * x); }
+    // Motion: one source for timing, like the colours. ms: press feedback, md: hover and
+    // colour, xl: entrances; QT_NO_ANIMATION (or a compositor's reduce-motion) kills them all.
+    readonly property int ms: 150
+    readonly property int md: 260
+    readonly property int xl: 520
+    readonly property int curve: Easing.OutCubic
     readonly property real dh: {
         const d = th - fh;
         return d > 0.5 ? d - 1 : d < -0.5 ? d + 1 : d;

@@ -3,10 +3,12 @@
 # The dragon: "Chinese black dragon.svg", Wikimedia Commons, CC BY-SA 3.0 (chinese-dragon.svg).
 # Run from this folder (needs rsvg-convert): python3 icon.py ->
 #   icon.png (1024 px), icon-sailfish.png (the sleeve alone, filling a Sailfish OS launcher
-#   shape), icon-tray.png (龍 in white, for the tray; needs Noto Sans CJK) and
+#   shape) and its launcher sizes in ../packaging/sailfish/icons/, icon-tray.png (龍 in white,
+#   for the tray; needs Noto Sans CJK) and
 #   icon-tray-symbolic.svg (the same 龍 as a symbolic icon: the panel paints it in its own
 #   text colour, as its other icons; needs fontTools).
 import io
+import os
 import subprocess
 
 import numpy as np
@@ -73,11 +75,15 @@ def glow(color):
     return Image.fromarray(np.dstack([rgb, np.full((S, S), 255.0)]).astype("uint8"), "RGBA")
 
 
-def mark():
-    """The dragon and its note, white."""
+def mark(s=1.0, c=(512, 512), dx=0.0, dy=0.0):
+    """The dragon and its note, white; scaled by s around c, then moved by (dx, dy)."""
+    def at(x, y):
+        return c[0] + s * (x - c[0]) + dx, c[1] + s * (y - c[1]) + dy
     lay = Image.new("RGBA", (S, S))
-    lay.alpha_composite(dragon(550), (150, 290))
-    lay.alpha_composite(white(supersampled(lambda d: note(d, 680, 430, 0.4))))
+    x, y = at(150, 290)
+    lay.alpha_composite(dragon(round(550 * s)), (round(x), round(y)))
+    nx, ny = at(680, 430)
+    lay.alpha_composite(white(supersampled(lambda d: note(d, nx, ny, 0.4 * s))))
     return lay
 
 
@@ -99,6 +105,7 @@ frost.alpha_composite(tint)
 lines = supersampled(lambda d: [d.line(curve(p), fill=80, width=7 * A, joint="curve") for p in (
     [(40, 700), (300, 560), (560, 900), (990, 620)], [(40, 780), (320, 640), (600, 980), (990, 700)])])
 frost.alpha_composite(white(lines))
+back = frost.copy()
 frost.alpha_composite(mark())
 
 icon = Image.new("RGBA", (S, S))
@@ -107,11 +114,18 @@ icon.alpha_composite(clip(frost, sleeve))
 icon.save("icon.png")
 
 # Sailfish OS: no padding, the art fills a base shape of its launcher (Jolla's "Apps icon
-# story"): here the media player's, round but for a near-square top-right corner.
+# story"): here the media player's, round but for a square top-right corner (r 1.423 of 86,
+# as Jolla's; the sleeve's own round corner left out).
+# The dragon a little smaller and higher: its tail touched the shape's edge (now 4.5 px of 86).
+SAILFISH_MARK = dict(s=0.85, c=(395.2, 538.2), dx=20.0, dy=-20.0)
 shape = supersampled(lambda d: (d.rounded_rectangle([0, 0, S * A - 1, S * A - 1], S * A // 2, fill=255),
-                                d.rounded_rectangle([S * A // 2, 0, S * A - 1, S * A // 2], S * A * 3 // 86, fill=255)))
-sailfish = clip(frost, sleeve).crop((70, 150, 800, 880)).resize((S, S), Image.LANCZOS)
-clip(sailfish, shape).save("icon-sailfish.png")
+                                d.rounded_rectangle([S * A // 2, 0, S * A - 1, S * A // 2], round(1.423 / 86 * S * A), fill=255)))
+back.alpha_composite(mark(**SAILFISH_MARK))
+sailfish = clip(back.crop((70, 150, 800, 880)).resize((S, S), Image.LANCZOS), shape)
+sailfish.save("icon-sailfish.png")
+os.makedirs("../packaging/sailfish/icons", exist_ok=True)
+for n in (86, 108, 128, 172):  # the launcher sizes the RPM installs
+    sailfish.resize((n, n), Image.LANCZOS).save(f"../packaging/sailfish/icons/{n}.png")
 
 # Tray: 龍 (ryū, dragon, the first kanji of 龍吟) in white, as the other tray icons: the
 # dragon's fine lines were a smudge at 22 px.
