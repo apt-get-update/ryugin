@@ -17,6 +17,26 @@ Page {
     readonly property real cell: isLandscape ? column.width / 2 : column.width
     property var counts: ({}) // Library row -> its count, as Navidrome answers
 
+    // Now Playing is the pane to the right while there is something to play: a swipe
+    // left on Home opens it, and from there the queue. Attached only while Home is the
+    // top page (pushAttached attaches to the top), and never twice.
+    function syncPlaying() {
+        if (pageStack.currentPage !== page || pageStack.busy)
+            return;
+        const next = pageStack.nextPage(page);
+        if (R.Player.queue.length > 0) {
+            if (next === null)
+                pageStack.pushAttached(Qt.resolvedUrl("NowPlayingPage.qml"), { objectName: "NowPlayingPage" });
+        } else if (next !== null) {
+            pageStack.popAttached();
+        }
+    }
+
+    onStatusChanged: {
+        if (status === PageStatus.Active)
+            syncPlaying();
+    }
+
     function load() {
         R.Api.albumList("recent", 20, 0, function (l) { if (page) page.recent = l })
         R.Api.albumList("newest", 20, 0, function (l) { if (page) page.newest = l })
@@ -64,6 +84,7 @@ Page {
         // Scrobbles change the recent albums: refresh after a song starts, as
         // the desktop's Home.
         function onIndexChanged() { refresh.restart() }
+        function onQueueChanged() { page.syncPlaying() }
         function onLiked() { R.Api.starredSongs(function (l) { page.add({ favorites: l.length }) }) }
         // A play that found nothing says so.
         function onNothing(what) {

@@ -5,12 +5,13 @@ import "../../qml" as R
 
 // The song's cover as the app's wallpaper (ryugin.qml: under every page), treated as
 // Sailfish treats the ambience's behind an app (Keel's ApplicationWindow and its
-// keelambience image provider): at an eighth of the window, blurred about 7.5% of its
-// width, toned to the scheme (black 62%, or white 45%), tinted with the highlight
-// dimmer, dithered as glass. Shown while the app follows the song's colours. A new cover
-// fades in over the last. Made at an eighth of the window, as Lipstick does, then drawn
-// 8 times as large (at the window's size, its pictures took 43 MB); kept as one picture
-// until the cover changes (not blurred again each frame).
+// keelambience image provider): at an eighth of the window, blurred into the colour
+// wash Jolla's ambience leaves (no cover detail), toned to the scheme (black 62%, or
+// white 45%), tinted with the highlight dimmer, dithered as glass. Shown while the app
+// follows the song's colours. A new cover fades in over the last. Made at an eighth of
+// the window, as Lipstick does, then drawn 8 times as large (at the window's size, its
+// pictures took 43 MB); kept as one picture until the cover changes (not blurred again
+// each frame).
 SilicaItem {
     id: backdrop
 
@@ -78,7 +79,7 @@ SilicaItem {
             autoPaddingEnabled: false
             blurEnabled: true
             blur: 1.0
-            blurMax: 12 // as 64 at the window's size (the closest picture)
+            blurMax: 24 // as 192 at the window's size: the ambience's wash, twice the compositor's fit
         }
 
         Rectangle {

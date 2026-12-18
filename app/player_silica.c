@@ -1,0 +1,458 @@
+//go:build silica
+
+// Plain-C GStreamer playbin3 gapless engine. See player_silica.h for the contract.
+// Readable like Go: small flat functions, early returns, explicit ownership.
+//
+// Ownership: the Player owns one ref on playbin3 (ref_sink at creation, unref at
+// free), the GMainContext/GMainLoop/GThread, the bus and position GSources, and
+// the g_strdup'd strings. playbin owns the audio-sink ref we hand it. Commands
+// are marshalled to the loop thread so all shared state lives on one thread;
+// next_uri is the one field the streaming thread touches, under lock.
+#include <gst/gst.h>
+#include <string.h>
+
+#include "player_silica.h"
+
+// Audio-only: audio | soft-volume. Never the 0x717 default — its video sinks
+// crash on FLAC cover art (Player.qml:298). soft-volume keeps playbin's volume
+// element so volume control needs no separate gain stage.
+#define AUDIO_FLAGS (0x2 | 0x10)
+
+struct Player {
+	GstElement *playbin; // owned ref
+	GMainContext *ctx;   // owned; dedicated, so sources never leak into Qt's loop
+	GMainLoop *loop;     // owned
+	GThread *thread;     // owned, joined on free
+	GSource *bus_source; // owned watch on ctx
+	GSource *pos_source; // owned 100 ms timeout on ctx
+
+	GMutex lock;       // guards next_uri (streaming thread vs loop thread)
+	char *next_uri;    // owned; NULL or "" = none
+	char *sink_factory; // owned; "pulsesink" on the phone
+	char *device;      // owned; "" = server default (no pin)
+
+	PlayerStateFn on_state;
+	PlayerTrackFn on_track;
+	PlayerErrorFn on_error;
+	void *ud;
+
+	GstState cur_state; // last playbin state from the bus
+	int status;         // MediaStatus
+	long pos_ms, dur_ms;
+	long last_pos, last_dur; // last emitted, to emit on change only
+	int last_state, last_status;
+};
+
+// One command marshalled to the loop thread. str/ms owned by the Cmd.
+typedef struct {
+	Player *p;
+	char *str;
+	long ms;
+} Cmd;
+
+static Cmd *cmd_new(Player *p, const char *str, long ms)
+{
+	Cmd *c = g_new0(Cmd, 1);
+	c->p = p;
+	c->str = g_strdup(str);
+	c->ms = ms;
+	return c;
+}
+
+static void cmd_free(gpointer d)
+{
+	Cmd *c = d;
+	g_free(c->str);
+	g_free(c);
+}
+
+// Post a command to the loop thread. The destroy notify frees the Cmd even if
+// the source is never dispatched (e.g. torn down during player_free).
+static void post(Player *p, GSourceFunc fn, Cmd *c)
+{
+	g_main_context_invoke_full(p->ctx, G_PRIORITY_DEFAULT, fn, c, cmd_free);
+}
+
+static int state_to_playback(GstState s)
+{
+	switch (s) {
+	case GST_STATE_PLAYING:
+		return PlayerPlaying;
+	case GST_STATE_PAUSED:
+		return PlayerPaused;
+	default:
+		return PlayerStopped;
+	}
+}
+
+// Emit the state callback only when something changed. Loop thread only.
+static void emit_if_changed(Player *p)
+{
+	int state = p->status == PlayerEndOfMedia ? PlayerStopped : state_to_playback(p->cur_state);
+	if (p->pos_ms == p->last_pos && p->dur_ms == p->last_dur &&
+	    state == p->last_state && p->status == p->last_status)
+		return;
+	p->last_pos = p->pos_ms;
+	p->last_dur = p->dur_ms;
+	p->last_state = state;
+	p->last_status = p->status;
+	if (p->on_state)
+		p->on_state(p->ud, p->pos_ms, p->dur_ms, state, p->status);
+}
+
+// Build the audio sink. pulsesink carries media.role=music (Tenrai music sink);
+// the device is pinned only when one was asked for. The host proof swaps the
+// factory to fakesink so this same path runs without a sound server.
+static GstElement *make_sink(Player *p)
+{
+	GstElement *sink = gst_element_factory_make(p->sink_factory, "audio-sink");
+	if (!sink)
+		return NULL;
+	gst_object_ref_sink(sink);
+	if (g_strcmp0(p->sink_factory, "pulsesink") == 0) {
+		GstStructure *props = gst_structure_new("props", "media.role", G_TYPE_STRING, "music", NULL);
+		g_object_set(sink, "stream-properties", props, NULL);
+		gst_structure_free(props);
+	}
+	if (p->device && *p->device &&
+	    g_object_class_find_property(G_OBJECT_GET_CLASS(sink), "device"))
+		g_object_set(sink, "device", p->device, NULL);
+	return sink;
+}
+
+// Hand playbin a ref, then drop ours: playbin owns the sink and unrefs the old
+// one when replaced.
+static void install_sink(Player *p, GstElement *sink)
+{
+	g_object_set(p->playbin, "audio-sink", sink, NULL);
+	gst_object_unref(sink);
+}
+
+// --- streaming thread: the one pure-C gapless handler ---------------------
+
+typedef struct {
+	Player *p;
+	char *uri; // owned
+} TrackEvent;
+
+static gboolean fire_track(gpointer d)
+{
+	TrackEvent *t = d;
+	if (t->p->on_track)
+		t->p->on_track(t->p->ud, t->uri);
+	return G_SOURCE_REMOVE;
+}
+
+static void track_event_free(gpointer d)
+{
+	TrackEvent *t = d;
+	g_free(t->uri);
+	g_free(t);
+}
+
+// about-to-finish runs on the streaming thread. Set the next uri here in pure C
+// (no Go, no mainthread.Wait), then post an idle so the track callback fires on
+// the loop thread. Consume next_uri: QML recomputes it on trackChanged.
+static void on_about_to_finish(GstElement *playbin, gpointer d)
+{
+	Player *p = d;
+	g_mutex_lock(&p->lock);
+	char *next = p->next_uri;
+	p->next_uri = NULL;
+	g_mutex_unlock(&p->lock);
+	if (!next || !*next) {
+		g_free(next);
+		return; // empty: let playbin reach EOS
+	}
+	g_object_set(playbin, "uri", next, NULL);
+	TrackEvent *t = g_new0(TrackEvent, 1);
+	t->p = p;
+	t->uri = next;
+	g_main_context_invoke_full(p->ctx, G_PRIORITY_DEFAULT, fire_track, t, track_event_free);
+}
+
+// --- loop thread: bus, position, commands ---------------------------------
+
+static gboolean on_bus(GstBus *bus, GstMessage *msg, gpointer d)
+{
+	Player *p = d;
+	(void)bus;
+	switch (GST_MESSAGE_TYPE(msg)) {
+	case GST_MESSAGE_STATE_CHANGED: {
+		if (GST_MESSAGE_SRC(msg) != GST_OBJECT(p->playbin))
+			break;
+		GstState old_state, new_state;
+		gst_message_parse_state_changed(msg, &old_state, &new_state, NULL);
+		p->cur_state = new_state;
+		if (new_state == GST_STATE_PLAYING && (p->status == PlayerLoading || p->status == PlayerBuffering))
+			p->status = PlayerBuffered;
+		if (new_state == GST_STATE_PAUSED && p->status == PlayerLoading)
+			p->status = PlayerLoaded;
+		emit_if_changed(p);
+		break;
+	}
+	case GST_MESSAGE_BUFFERING: {
+		gint pct = 0;
+		gst_message_parse_buffering(msg, &pct);
+		p->status = pct < 100 ? PlayerBuffering : PlayerBuffered;
+		emit_if_changed(p);
+		break;
+	}
+	case GST_MESSAGE_EOS:
+		// With a next uri set, about-to-finish already swapped it and playbin
+		// suppresses this EOS. Reaching here means the queue truly ended.
+		p->status = PlayerEndOfMedia;
+		p->pos_ms = p->dur_ms;
+		emit_if_changed(p);
+		break;
+	case GST_MESSAGE_ERROR: {
+		GError *err = NULL;
+		gchar *dbg = NULL;
+		gst_message_parse_error(msg, &err, &dbg);
+		p->status = PlayerInvalid;
+		emit_if_changed(p);
+		if (p->on_error)
+			p->on_error(p->ud, err ? err->code : 0, err ? err->message : "unknown");
+		g_clear_error(&err);
+		g_free(dbg);
+		break;
+	}
+	default:
+		break;
+	}
+	return G_SOURCE_CONTINUE;
+}
+
+// 100 ms position push. Query only while playing; emit on change.
+static gboolean on_position(gpointer d)
+{
+	Player *p = d;
+	if (p->cur_state != GST_STATE_PLAYING || p->status == PlayerEndOfMedia)
+		return G_SOURCE_CONTINUE;
+	gint64 pos = 0, dur = 0;
+	if (gst_element_query_position(p->playbin, GST_FORMAT_TIME, &pos))
+		p->pos_ms = (long)(pos / GST_MSECOND);
+	if (gst_element_query_duration(p->playbin, GST_FORMAT_TIME, &dur))
+		p->dur_ms = (long)(dur / GST_MSECOND);
+	emit_if_changed(p);
+	return G_SOURCE_CONTINUE;
+}
+
+static gboolean do_set_uri(gpointer d)
+{
+	Cmd *c = d;
+	Player *p = c->p;
+	gst_element_set_state(p->playbin, GST_STATE_READY); // stop current, async preroll next
+	g_object_set(p->playbin, "uri", c->str, NULL);
+	p->status = PlayerLoading;
+	p->pos_ms = 0;
+	gst_element_set_state(p->playbin, GST_STATE_PLAYING);
+	emit_if_changed(p);
+	return G_SOURCE_REMOVE;
+}
+
+static gboolean do_set_next_uri(gpointer d)
+{
+	Cmd *c = d;
+	Player *p = c->p;
+	g_mutex_lock(&p->lock);
+	g_free(p->next_uri);
+	p->next_uri = g_strdup(c->str && *c->str ? c->str : NULL);
+	g_mutex_unlock(&p->lock);
+	return G_SOURCE_REMOVE;
+}
+
+static gboolean do_play(gpointer d)
+{
+	Cmd *c = d;
+	Player *p = c->p;
+	if (p->status == PlayerEndOfMedia || p->status == PlayerInvalid)
+		p->status = PlayerBuffered;
+	gst_element_set_state(p->playbin, GST_STATE_PLAYING);
+	emit_if_changed(p);
+	return G_SOURCE_REMOVE;
+}
+
+static gboolean do_pause(gpointer d)
+{
+	Cmd *c = d;
+	gst_element_set_state(c->p->playbin, GST_STATE_PAUSED);
+	return G_SOURCE_REMOVE;
+}
+
+static gboolean do_stop(gpointer d)
+{
+	Cmd *c = d;
+	Player *p = c->p;
+	gst_element_set_state(p->playbin, GST_STATE_READY);
+	p->status = PlayerLoaded;
+	p->pos_ms = 0;
+	emit_if_changed(p);
+	return G_SOURCE_REMOVE;
+}
+
+static gboolean do_seek(gpointer d)
+{
+	Cmd *c = d;
+	Player *p = c->p;
+	if (p->status == PlayerEndOfMedia)
+		p->status = PlayerBuffered;
+	gst_element_seek_simple(p->playbin, GST_FORMAT_TIME,
+		GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT, (gint64)c->ms * GST_MSECOND);
+	emit_if_changed(p);
+	return G_SOURCE_REMOVE;
+}
+
+// Recreate the sink (Qt's followOutput pattern: setting the device property on a
+// live sink can stall, a fresh element re-attaches cleanly).
+static gboolean do_set_device(gpointer d)
+{
+	Cmd *c = d;
+	Player *p = c->p;
+	g_free(p->device);
+	p->device = g_strdup(c->str ? c->str : "");
+	GstElement *sink = make_sink(p);
+	if (sink)
+		install_sink(p, sink);
+	return G_SOURCE_REMOVE;
+}
+
+// --- public API (any thread; commands run on the loop thread) ---------------
+
+void player_set_uri(Player *p, const char *uri)
+{
+	post(p, do_set_uri, cmd_new(p, uri, 0));
+}
+
+void player_set_next_uri(Player *p, const char *uri)
+{
+	post(p, do_set_next_uri, cmd_new(p, uri, 0));
+}
+
+void player_play(Player *p)
+{
+	post(p, do_play, cmd_new(p, NULL, 0));
+}
+
+void player_pause(Player *p)
+{
+	post(p, do_pause, cmd_new(p, NULL, 0));
+}
+
+void player_stop(Player *p)
+{
+	post(p, do_stop, cmd_new(p, NULL, 0));
+}
+
+void player_seek(Player *p, long ms)
+{
+	post(p, do_seek, cmd_new(p, NULL, ms));
+}
+
+void player_set_device(Player *p, const char *sink_name)
+{
+	post(p, do_set_device, cmd_new(p, sink_name, 0));
+}
+
+// --- lifecycle -------------------------------------------------------------
+
+static gpointer engine_thread(gpointer d)
+{
+	Player *p = d;
+	g_main_context_push_thread_default(p->ctx);
+
+	GstBus *bus = gst_element_get_bus(p->playbin);
+	p->bus_source = gst_bus_create_watch(bus);
+	g_source_set_callback(p->bus_source, (GSourceFunc)on_bus, p, NULL);
+	g_source_attach(p->bus_source, p->ctx);
+	gst_object_unref(bus);
+
+	p->pos_source = g_timeout_source_new(100);
+	g_source_set_callback(p->pos_source, on_position, p, NULL);
+	g_source_attach(p->pos_source, p->ctx);
+
+	g_main_loop_run(p->loop);
+	g_main_context_pop_thread_default(p->ctx);
+	return NULL;
+}
+
+Player *player_new(PlayerStateFn sf, PlayerTrackFn tf, PlayerErrorFn ef, void *ud)
+{
+	gst_init(NULL, NULL);
+	Player *p = g_new0(Player, 1);
+	p->on_state = sf;
+	p->on_track = tf;
+	p->on_error = ef;
+	p->ud = ud;
+	g_mutex_init(&p->lock);
+	p->sink_factory = g_strdup("pulsesink");
+	p->device = g_strdup("");
+	p->status = PlayerNoMedia;
+	p->cur_state = GST_STATE_NULL;
+	p->last_state = -1; // force the first emit
+	p->last_status = -1;
+
+	p->ctx = g_main_context_new();
+	p->loop = g_main_loop_new(p->ctx, FALSE);
+	p->playbin = gst_element_factory_make("playbin3", "ryugin-player");
+	gst_object_ref_sink(p->playbin);
+	g_object_set(p->playbin, "flags", AUDIO_FLAGS, NULL);
+	GstElement *sink = make_sink(p);
+	if (sink)
+		install_sink(p, sink);
+	g_signal_connect(p->playbin, "about-to-finish", G_CALLBACK(on_about_to_finish), p);
+
+	p->thread = g_thread_new("ryugin-engine", engine_thread, p);
+	return p;
+}
+
+void player_free(Player *p)
+{
+	if (!p)
+		return;
+	g_main_loop_quit(p->loop);
+	g_thread_join(p->thread); // loop thread stopped: no concurrent access below
+
+	p->on_state = NULL; // teardown must not call back into the app
+	p->on_track = NULL;
+	p->on_error = NULL;
+
+	if (p->bus_source) {
+		g_source_destroy(p->bus_source);
+		g_source_unref(p->bus_source);
+	}
+	if (p->pos_source) {
+		g_source_destroy(p->pos_source);
+		g_source_unref(p->pos_source);
+	}
+	// Dispatch any command idles still queued so their Cmd is freed and they
+	// drop their ref on the context (a live source would keep the context alive).
+	while (g_main_context_iteration(p->ctx, FALSE)) {
+	}
+
+	gst_element_set_state(p->playbin, GST_STATE_NULL);
+	gst_object_unref(p->playbin);
+	g_free(p->next_uri);
+	g_free(p->sink_factory);
+	g_free(p->device);
+	g_mutex_clear(&p->lock);
+	g_main_loop_unref(p->loop);
+	g_main_context_unref(p->ctx);
+	g_free(p);
+}
+
+#ifdef PLAYER_ENGINE_TEST
+// Host-proof seam only; compiled out of the phone build. Reach the real playbin
+// to attach a silent sink / pad probe, and pick the sink factory so the
+// device-recreate path runs without a sound server.
+GstElement *player_test_playbin(Player *p)
+{
+	return p->playbin;
+}
+
+void player_test_set_sink_factory(Player *p, const char *factory)
+{
+	g_free(p->sink_factory);
+	p->sink_factory = g_strdup(factory);
+}
+#endif

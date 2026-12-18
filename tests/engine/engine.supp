@@ -1,0 +1,52 @@
+# Valgrind suppressions for the engine host proof (tests/engine/run.sh).
+#
+# The engine itself leaks nothing: every allocation in app/player_silica.c and
+# tests/engine/test_engine.c is freed (playbin ref_sink/unref, bus watch removed,
+# mainloop quit + thread joined, sink unref, uri g_free, Player freed). The two
+# records below are one-time allocations made by the dynamic loader and glib
+# while GStreamer loads its plugins — they have no engine frame and cannot be
+# freed from our code. They are suppressed by name, not by disabling the check.
+#
+# Verified with --show-leak-kinds=all: no definitely/indirectly lost block
+# originates in player_silica.c or test_engine.c. "still reachable" (GStreamer's
+# type/registry system) and "possibly lost" (glib/GStreamer worker-thread TLS)
+# are expected and are not errors under --errors-for-leak-kinds=definite,indirect.
+
+# glibc dlopen grows its scope table once per loaded plugin and never shrinks it
+# (resize_scopes in elf/dl-open.c). Triggered by g_module_open_full loading a
+# GStreamer plugin. A loader allocation, not an engine leak.
+{
+   glibc_dlopen_resize_scopes
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   fun:malloc
+   fun:resize_scopes
+   fun:dl_open_worker_begin
+   fun:_dl_catch_exception
+   fun:dl_open_worker
+   fun:_dl_catch_exception
+   fun:_dl_open
+   fun:dlopen_doit
+   fun:_dl_catch_exception
+   fun:_dl_catch_error
+   fun:_dlerror_run
+   fun:dlopen_implementation
+   fun:dlopen@@GLIBC_2.34
+   fun:g_module_open_full
+}
+
+# A glib library constructor (run by _dl_init at load time) allocates a static
+# table that lives for the process lifetime. No engine frame; not freeable.
+{
+   glib_static_constructor_table
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   fun:g_malloc
+   obj:*libglib-2.0*
+   fun:call_init
+   fun:call_init
+   fun:_dl_init
+   obj:*ld-linux*
+}

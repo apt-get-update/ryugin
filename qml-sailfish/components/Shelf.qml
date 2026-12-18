@@ -21,6 +21,7 @@ Column {
     SilicaListView {
         width: parent.width
         height: Theme.itemSizeHuge * 1.4 + Theme.itemSizeSmall
+        cacheBuffer: 3000 // the off-screen items stay built: scrolling back is instant
         // Its albums past the page's edge stay hidden (they showed over the next page as
         // pages slid).
         clip: true

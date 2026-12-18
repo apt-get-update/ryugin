@@ -12,7 +12,8 @@
 # app's memory before it quits ("mem:"). KEYBOARD=1 opens the keyboard on the page's first text field.
 # LOCALE (e.g. en_GB.utf8): the app's language, else the phone's.
 # Each run then checks the app still runs and quits when asked (as closing its card asks),
-# and fails on a crash; the script exits 1 if any page failed.
+# and fails on a crash or a QML error (a broken assignment, a binding loop); the script
+# exits 1 if any page failed.
 set -e
 cd "$(dirname "$0")/.."
 phone=${1:?usage: tests/silica.sh PHONE [PAGE...]}
@@ -60,5 +61,9 @@ EOF
     scp -q "$phone:/tmp/ryugin-shot.png" "tests/phone/$page.png" || echo "FAIL   : no picture of $page"
     scp -q "$phone:.cache/dragon/ryugin/ryugin/ryugin.log" "tests/phone/$page.log"
     grep -E "\[W\]|\[C\]|qml:.*rror" "tests/phone/$page.log" | grep -v "swap buffers\|libGLES_mali\|mapper.mediatek" || true
+    # A broken assignment or a binding loop is a bug, not noise: the run fails on it.
+    if grep -E "non-existent property|TypeError|ReferenceError|Binding loop|is not defined" "tests/phone/$page.log" >/dev/null; then
+        echo "FAIL   : a QML error on $page"
+    fi
 done 2>&1 | tee "$out"
 ! grep -q "^FAIL" "$out"

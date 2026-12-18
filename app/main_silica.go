@@ -44,6 +44,10 @@ func main() {
 	translate(filepath.Join(filepath.Dir(dir), "qml", "translations")) // qml-sailfish/ uses qml/'s
 	ctx := qml.UnsafeNewQQmlContext(C.silica_view())
 	bridge := setContext(ctx)
+	// The phone engine marker: Player.qml's seam picks the playbin3 mirror over QMediaPlayer.
+	marker := qt.NewQVariant14("playbin3")
+	ctx.SetContextProperty2("goEngine", marker)
+	marker.Delete()
 	// tests/silica.sh's RYUGIN_* switches, as context properties.
 	for name, env := range map[string]string{"goStartPage": "RYUGIN_PAGE", "goShot": "RYUGIN_SHOT", "goScroll": "RYUGIN_SCROLL", "goLandscape": "RYUGIN_LANDSCAPE", "goPerf": "RYUGIN_PERF", "goKeyboard": "RYUGIN_KEYBOARD"} {
 		if v := os.Getenv(env); v != "" {
@@ -57,7 +61,15 @@ func main() {
 		log.Fatal("QML failed to load (set RYUGIN_QML to the qml-sailfish folder)")
 	}
 	send := sender(root)
-	bridge.OnObjectNameChanged(fromQML(startMpris(send), send))
+	eng := newEngine(send)
+	handle := fromQML(startMpris(send), send)
+	bridge.OnObjectNameChanged(func(msg string) {
+		if cmd, ok := parsePlayerCmd(msg); ok { // player commands go to the engine, not MPRIS
+			eng.do(cmd)
+			return
+		}
+		handle(msg)
+	})
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM, os.Interrupt)
@@ -65,6 +77,7 @@ func main() {
 	go func() { log.Println("quit:", <-quit); mainthread.Start(qt.QCoreApplication_Exit) }()
 
 	qt.QGuiApplication_Exec()
+	eng.free()
 	log.Println("exit")
 }
 

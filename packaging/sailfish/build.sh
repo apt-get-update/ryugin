@@ -11,7 +11,10 @@
 #
 # Needs go, aarch64-linux-gnu-gcc and rpm-tools here. Everything builds on this machine; the
 # SDK's engine (VirtualBox) only runs the first time, to set its target up (Chum's Qt 6) and
-# copy the phone's libraries into .sysroot/ (rm -rf .sysroot to do it again).
+# copy the phone's libraries into .sysroot/ (rm -rf .sysroot to do it again). A new
+# BuildRequires in the spec (gstreamer-1.0 for the gapless C engine) needs that reset too:
+# the pull and the library copy below run only on that first run. The engine is plain C
+# (no QObject, no moc): nothing extra to generate.
 # Env: SFOS (the SDK target's release, 5.1.0.11), SDK (~/SailfishOS). The UI is the native
 # Silica one (qml-sailfish/, Keel: Silica on Qt 6).
 # A package built for an older release runs on newer phones (5.1 target, 5.2 phone); the
@@ -39,7 +42,7 @@ if ! target ssu lr 2>/dev/null | grep -q "sailfishos:/chum:/testing/$R/"; then
     target zypper ref -f
 fi
 
-sfdk -c target="$T" build-requires pull || true # Qt 6 (devel) into the target
+sfdk -c target="$T" build-requires pull || true # the spec's BuildRequires (Qt 6, gstreamer devel) into the target
 
 # The Go binary is cross-built on this machine: the SDK's engine is 32-bit, too small for
 # Go's compiler on Qt's bindings. The C/C++ parts compile with Arch's aarch64 compiler

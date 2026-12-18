@@ -39,6 +39,7 @@ QtObject {
     onRepeatChanged: {
         settings.repeat = repeat;
         report(false, false);
+        refreshNext();
     }
     // The last run's queue is back and its song shows, paused, but is not loaded (nothing
     // downloads) nor told to MPRIS: Sailfish OS's cover keeps its album split, and play
@@ -95,6 +96,7 @@ QtObject {
     // What each song has is learnt as it plays, and the next ones are looked up meanwhile, so
     // a song without is passed over at once.
     readonly property bool karaoke: settings.karaoke
+    onKaraokeChanged: refreshNext()
     property var sung: {
         try {
             const m = JSON.parse(settings.sung);
@@ -107,6 +109,7 @@ QtObject {
             return m;
         } catch (e) { return {}; }
     }
+    onSungChanged: refreshNext()
     property string scouting: "" // the song being looked up
     property var early: null // its synced lyrics { id, lines }, for when it plays
     function learn(id, kind) {
@@ -140,6 +143,15 @@ QtObject {
         while (karaoke && i < queue.length && unsung(queue[i].id))
             i++;
         return i;
+    }
+    // The song after this one (karaoke passes over those without synced lyrics); at the
+    // end, repeat all wraps — but not shuffled: next() draws a new order at the wrap, so
+    // the next song is not known yet (the prefetch has always held the same rule).
+    function nextSong() {
+        const i = ahead(index + 1);
+        if (i < queue.length)
+            return queue[i];
+        return repeat === "all" && !settings.shuffle && queue.length > 0 ? queue[0] : null;
     }
     function scout() {
         const i = ahead(index + 1);
@@ -276,9 +288,18 @@ QtObject {
         outputName = device.description;
         if (outputLost(was, outputs) && playing)
             media.pause(); // first, so no note goes out of the speaker
+        if (phoneEngine) {
+            playerCmd({ action: "setDevice", sink: device.id });
+            return;
+        }
         output.device = device;
     }
-    readonly property MediaPlayer media: MediaPlayer {
+    // The phone (the silica build) plays through Go's C engine; goEngine is its marker,
+    // set only there. The mirror keeps MediaPlayer's face, so every binding and call on
+    // media works on both; the desktop keeps the real player, unchanged.
+    readonly property bool phoneEngine: typeof goEngine !== "undefined" // qmllint disable unqualified
+    readonly property var media: phoneEngine ? phoneMedia : desktopMedia
+    readonly property MediaPlayer desktopMedia: MediaPlayer {
         audioOutput: p.output
         onMediaStatusChanged: {
             if (mediaStatus === MediaPlayer.EndOfMedia)
@@ -300,10 +321,77 @@ QtObject {
         onErrorOccurred: { p.going = false; p.failed(); }
         onTracksChanged: if (activeVideoTrack !== -1) activeVideoTrack = -1
     }
+    // The phone's player, mirrored: commands go to Go as JSON (playerCmd), state comes
+    // back through command() (playerState/playerTrack/playerError). The enum ints are
+    // QMediaPlayer's (miqt qt6/multimedia: Stopped0/Playing1/Paused2; NoMedia0/Loading1/
+    // Loaded2/Stalled3/Buffering4/Buffered5/EndOfMedia6/Invalid7), so both read the same.
+    readonly property QtObject phoneMedia: QtObject {
+        property string source: ""
+        property string nextUri: ""
+        property int position: 0
+        property int duration: 0
+        property int playbackState: MediaPlayer.StoppedState
+        property int mediaStatus: MediaPlayer.NoMedia
+        property int activeVideoTrack: -1 // audio only: never the FLAC cover's video stream
+        // The engine took the next song on its own: its uri becomes ours without asking
+        // the engine to load it again (onTrackChanged).
+        property bool adopting: false
+        // A seek in flight: the engine's next push may still carry the pre-seek position (sent
+        // before the seek took). Hold the seeked position until a push lands near it.
+        property int seekTarget: -1
+        property real seekAt: 0
+        signal errorOccurred(int error, string errorString)
+        signal trackChanged(string uri) // the gapless splice happened
 
-    onQueueChanged: settings.queue = JSON.stringify(queue)
+        function play() { p.playerCmd({ action: "play" }); }
+        function pause() { p.playerCmd({ action: "pause" }); }
+        function stop() { p.playerCmd({ action: "stop" }); }
+        function setPosition(ms) {
+            const to = Math.round(ms); // the bridge's ms is an integer; the slider's value is a real
+            position = to; // shows at once, as the desktop's seek; the engine confirms
+            seekTarget = to;
+            seekAt = Date.now();
+            p.playerCmd({ action: "seek", ms: to });
+        }
+        onSourceChanged: {
+            seekTarget = -1; // a new song: any seek in flight is gone
+            if (adopting)
+                return;
+            p.playerCmd(source === "" ? { action: "stop" } : { action: "setUri", uri: source });
+        }
+        onPositionChanged: p.tick()
+        onDurationChanged: p.albumLyrics()
+        onPlaybackStateChanged: {
+            if (playbackState === MediaPlayer.PausedState)
+                p.settings.position = position;
+            p.report(false, false);
+        }
+        onMediaStatusChanged: {
+            if (mediaStatus === MediaPlayer.EndOfMedia)
+                p.ended();
+            else if (p.resumeAt > 0 && (mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia)) {
+                setPosition(p.resumeAt);
+                p.resumeAt = 0;
+            }
+        }
+        onErrorOccurred: { p.going = false; p.failed(); }
+        onTrackChanged: function (uri) {
+            adopting = true;
+            source = uri;
+            adopting = false;
+            p.spliced(uri);
+        }
+    }
+
+    onQueueChanged: {
+        settings.queue = JSON.stringify(queue);
+        refreshNext();
+    }
     onOriginalChanged: settings.original = original ? JSON.stringify(original) : ""
-    onIndexChanged: settings.index = index
+    onIndexChanged: {
+        settings.index = index;
+        refreshNext();
+    }
     Component.onCompleted: {
         outputName = devices.defaultAudioOutput.description;
         restore();
@@ -459,6 +547,12 @@ QtObject {
         going = true;
         media.source = Api.stream(current.id);
         media.play();
+        welcome();
+        refreshNext();
+    }
+    // What each song gets once it plays: history, scrobble, lyrics, MPRIS, cover, and the
+    // next song downloaded (load: asked for; spliced: the engine already plays it).
+    function welcome() {
         remember(current);
         scrobbled = false;
         Api.scrobble(current.id, false); // now playing
@@ -484,13 +578,53 @@ QtObject {
             });
         report(true, false);
         lookCover();
-        const i = ahead(index + 1); // the next song, downloaded once this one is there
-        const next = i < queue.length ? queue[i] : (repeat === "all" && !settings.shuffle ? queue[0] : null);
+        const next = nextSong(); // the next song, downloaded once this one is there
         if (next && next.id !== id)
             cheap(function (ok) {
                 if (ok)
                     Api.ahead(next.id, id);
             });
+    }
+    // The engine spliced to the next song at this one's true end (about-to-finish): the
+    // queue advances here, not at EndOfMedia — that comes only at the queue's end now.
+    function spliced(uri) {
+        if (!current)
+            return;
+        if (!scrobbled)
+            Api.scrobble(current.id, true);
+        // The uri may repeat an earlier id (queue [A,B,A]): take the first occurrence
+        // AFTER the current index, then wrap to the start — not the first ever, which
+        // would loop the queue and never reach its end.
+        let i = -1;
+        for (let k = index + 1; k < queue.length && i < 0; k++)
+            if (Api.stream(queue[k].id) === uri)
+                i = k;
+        for (let k = 0; k <= index && i < 0; k++)
+            if (Api.stream(queue[k].id) === uri)
+                i = k;
+        if (i < 0)
+            i = ahead(index + 1);
+        if (i < 0 || i >= queue.length)
+            return;
+        index = i;
+        settings.position = 0; // the new song starts at its beginning
+        welcome();
+    }
+    // The song to splice to when this one ends ("" = none: the engine stops, or repeat
+    // one replays). Always sent: a new load re-arms it even when the uri is unchanged.
+    function refreshNext() {
+        // Repeat one replays this song at its end (seek 0); it does not splice forward.
+        const next = repeat === "one" ? null : nextSong();
+        const uri = next && current && next.id !== current.id ? Api.stream(next.id) : "";
+        phoneMedia.nextUri = uri; // the mirror keeps it on both, so the host tests read it
+        if (phoneEngine)
+            playerCmd({ action: "setNextUri", uri: uri });
+    }
+    // A command to the phone's engine (Go routes cmd "player"); nonce: a new value each
+    // time, so the bridge always sees a change (as report and the volume commands).
+    function playerCmd(a) {
+        if (bridge)
+            bridge.objectName = JSON.stringify(Object.assign({ cmd: "player", nonce: Math.random() }, a));
     }
 
     property real backdropSide: 1000
@@ -574,7 +708,11 @@ QtObject {
             settings.position = Math.max(0, Math.min(ms, duration));
             return;
         }
-        media.position = Math.max(0, Math.min(ms, duration));
+        const to = Math.max(0, Math.min(ms, duration));
+        if (phoneEngine)
+            media.setPosition(to); // the mirror seeks by command; the desktop assigns
+        else
+            media.position = to;
         report(false, true);
     }
     // The speaker button: the stream's own mute (Go), which keeps the level.
@@ -752,6 +890,26 @@ QtObject {
             }
             break;
         case "karaoke": sing(); break;
+        // The phone engine's state (Go): the mirror shows it; its signals do the rest.
+        case "playerState":
+            phoneMedia.duration = c.duration;
+            // A stale push (the pre-seek position, still in flight) must not snap the bar back:
+            // keep the seeked position until a push lands near it, or a moment passes.
+            if (phoneMedia.seekTarget < 0
+                    || Math.abs(c.position - phoneMedia.seekTarget) <= 1000
+                    || Date.now() - phoneMedia.seekAt > 1000) {
+                phoneMedia.seekTarget = -1;
+                phoneMedia.position = c.position;
+            }
+            phoneMedia.mediaStatus = c.mediaStatus;
+            phoneMedia.playbackState = c.playbackState;
+            break;
+        case "playerTrack": // the gapless splice: the engine plays the next song already
+            phoneMedia.trackChanged(c.uri);
+            break;
+        case "playerError":
+            phoneMedia.errorOccurred(c.code, c.errorString);
+            break;
         }
     }
 }

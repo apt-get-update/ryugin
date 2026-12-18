@@ -83,6 +83,7 @@ CoverBackground {
             height: height
         }
         fillMode: Image.PreserveAspectCrop
+        opacity: 0.4 // the art dissolves into the ambience
         asynchronous: true
         source: !cover.idle && cover.track ? R.Api.cover(cover.track.cover, 512) : ""
     }
@@ -108,14 +109,34 @@ CoverBackground {
         visible: !cover.idle
         opacity: R.Player.playing ? 1.0 : Theme.opacityHigh
 
-        // The time played, large at the top, as Jolla's Media cover.
-        Label {
-            anchors.horizontalCenter: parent.horizontalCenter
-            font.pixelSize: R.Player.duration >= 3600000 ? Theme.fontSizeExtraLarge : Theme.fontSizeHuge
-            color: art.visible && Theme.colorScheme === Theme.DarkOnLight
-                   ? Theme.highlightFromColor(Theme.highlightColor, Theme.LightOnDark)
-                   : Theme.highlightColor
-            text: R.Theme.time(R.Player.seconds / 1000)
+        // The part played, a thin line where Jolla's Media cover shows the time:
+        // the song's progress seen at a glance, no numbers.
+        Item {
+            width: parent.width
+            height: Theme.paddingLarge
+
+            Rectangle {
+                id: groove
+
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width
+                height: Math.max(2, Theme.paddingSmall / 2)
+                radius: height / 2
+                opacity: Theme.opacityLow
+                color: art.visible && Theme.colorScheme === Theme.DarkOnLight
+                       ? Theme.highlightFromColor(Theme.highlightColor, Theme.LightOnDark)
+                       : Theme.highlightColor
+            }
+            Rectangle {
+                anchors {
+                    left: groove.left
+                    verticalCenter: groove.verticalCenter
+                }
+                width: groove.width * (R.Player.duration > 0 ? Math.min(1, R.Player.seconds / R.Player.duration) : 0)
+                height: groove.height
+                radius: height / 2
+                color: groove.color
+            }
         }
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -123,7 +144,7 @@ CoverBackground {
             visible: text !== ""
             truncationMode: TruncationMode.Fade
             maximumLineCount: 1
-            font.pixelSize: Theme.fontSizeLarge
+            font.pixelSize: Theme.fontSizeSmall // a step below the title
             lineHeightMode: Text.FixedHeight
             lineHeight: Theme.itemSizeMedium / 2 // aligned with the clock cover's text
             color: art.visible && Theme.colorScheme === Theme.DarkOnLight
@@ -137,7 +158,7 @@ CoverBackground {
             wrapMode: Text.WordWrap
             maximumLineCount: 3
             truncationMode: TruncationMode.Fade
-            font.pixelSize: Theme.fontSizeLarge
+            font.pixelSize: Theme.fontSizeMedium
             lineHeightMode: Text.FixedHeight
             lineHeight: Theme.itemSizeMedium / 2
             color: art.visible && Theme.colorScheme === Theme.DarkOnLight ? Theme.lightPrimaryColor : Theme.primaryColor
@@ -149,6 +170,10 @@ CoverBackground {
         enabled: !cover.idle
         iconBackground: art.visible
 
+        CoverAction {
+            iconSource: "image://theme/icon-cover-previous-song"
+            onTriggered: R.Player.previous()
+        }
         CoverAction {
             iconSource: R.Player.playing ? "image://theme/icon-cover-pause" : "image://theme/icon-cover-play"
             onTriggered: R.Player.toggle()

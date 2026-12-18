@@ -74,8 +74,13 @@ ApplicationWindow {
             return page.objectName === name && (!key || page[key] === props[key])
         })
         props.objectName = name
-        if (found === null) pageStack.animatorPush(Qt.resolvedUrl("pages/" + name + ".qml"), props)
-        else if (found !== pageStack.currentPage) pageStack.pop(found)
+        if (found === null) {
+            // An attached page (Home's Now Playing) is not in the stack until entered:
+            // turn to it rather than push a second copy.
+            var next = pageStack.currentPage ? pageStack.nextPage(pageStack.currentPage) : null
+            if (next && next.objectName === name) pageStack.navigateForward()
+            else pageStack.animatorPush(Qt.resolvedUrl("pages/" + name + ".qml"), props)
+        } else if (found !== pageStack.currentPage) pageStack.pop(found)
     }
 
     Connections {
@@ -360,13 +365,16 @@ ApplicationWindow {
         }
     }
 
-    // tests/silica.sh: the window's picture, saved to goShot 8 s after the start.
+    // tests/silica.sh: the window's picture, saved to goShot 8 s after the start; the
+    // pane a swipe would turn to is logged beside it ("attached:").
     Timer {
         id: _shot
 
         interval: 8000
         onTriggered: app.grabToImage(function (r) {
             console.log("shot:", r.saveToFile(goShot), goShot) // qmllint disable unqualified
+            var next = pageStack.currentPage ? pageStack.nextPage(pageStack.currentPage) : null
+            console.log("attached:", next ? next.objectName : "none")
         })
     }
 }

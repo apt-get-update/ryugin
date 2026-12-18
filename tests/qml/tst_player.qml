@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import QtMultimedia
 import "../../qml"
 
 TestCase {
@@ -24,6 +25,7 @@ TestCase {
         Player.repeat = "off";
         Player.settings.karaoke = false;
         Player.bridge = null;
+        Player.phoneMedia.seekTarget = -1; // a seek in flight must not leak into the next test
         Player.systemVolume = true; // the desktop with pactl (Go)
         Player.play(tracks(3), 0);
     }
@@ -586,6 +588,208 @@ TestCase {
         } finally {
             Player.bridge = null;
             Player.repeat = "off";
+        }
+    }
+
+    // ---- The phone's engine mirror (silica): commands go to Go as JSON on the bridge,
+    // state comes back through command(); the gapless splice advances the queue at the
+    // song's true end. goEngine is a context property of the silica build only, so here
+    // the mirror is driven directly: the same calls and signals the phone's seam uses.
+    function phoneCmd() {
+        return JSON.parse(fakeBridge.objectName);
+    }
+    function test_phone_mirror_commands() {
+        Player.bridge = fakeBridge;
+        try {
+            Player.phoneMedia.play();
+            compare(phoneCmd().cmd, "player");
+            compare(phoneCmd().action, "play");
+            Player.phoneMedia.pause();
+            compare(phoneCmd().action, "pause");
+            Player.phoneMedia.stop();
+            compare(phoneCmd().action, "stop");
+            Player.phoneMedia.setPosition(42000);
+            compare(phoneCmd().action, "seek");
+            compare(phoneCmd().ms, 42000);
+            compare(Player.phoneMedia.position, 42000, "the seek shows at once");
+            Player.phoneMedia.source = "file:///cache/s9";
+            compare(phoneCmd().action, "setUri");
+            compare(phoneCmd().uri, "file:///cache/s9");
+            Player.phoneMedia.source = "";
+            compare(phoneCmd().action, "stop", "an empty source stops the engine");
+        } finally {
+            Player.bridge = null;
+            Player.phoneMedia.source = "";
+        }
+    }
+    function test_phone_seek_rounds_fractional_ms() {
+        // The Silica slider's value is a real; the bridge's ms is an int64, so a fractional ms
+        // fails its JSON parse and the seek is silently dropped. The seam sends whole ms.
+        Player.bridge = fakeBridge;
+        try {
+            Player.phoneMedia.setPosition(42000.7);
+            compare(phoneCmd().action, "seek");
+            compare(phoneCmd().ms, 42001, "a fractional seek is rounded to whole ms");
+            compare(Player.phoneMedia.position, 42001);
+            verify(Number.isInteger(phoneCmd().ms), "the bridge ms is an integer");
+        } finally {
+            Player.bridge = null;
+            Player.phoneMedia.source = "";
+        }
+    }
+    function test_phone_seek_holds_against_stale_push() {
+        // The engine's push right after a seek may still carry the pre-seek position; it must
+        // not snap the bar back. Hold until a push lands near the target.
+        Player.bridge = fakeBridge;
+        try {
+            Player.phoneMedia.setPosition(135000);
+            compare(Player.phoneMedia.position, 135000);
+            Player.command({ cmd: "playerState", position: 79000, duration: 165000, playbackState: MediaPlayer.PlayingState, mediaStatus: MediaPlayer.BufferedMedia });
+            compare(Player.phoneMedia.position, 135000, "a stale push does not undo the seek");
+            Player.command({ cmd: "playerState", position: 135100, duration: 165000, playbackState: MediaPlayer.PlayingState, mediaStatus: MediaPlayer.BufferedMedia });
+            compare(Player.phoneMedia.position, 135100, "the confirmed position is followed");
+        } finally {
+            Player.bridge = null;
+            Player.phoneMedia.source = "";
+        }
+    }
+    function test_phone_mirror_state() {
+        Player.bridge = fakeBridge;
+        try {
+            // The ints are QMediaPlayer's (miqt qt6/multimedia), so both engines read the same.
+            Player.command({ cmd: "playerState", position: 90000, duration: 200000, playbackState: MediaPlayer.PlayingState, mediaStatus: MediaPlayer.BufferedMedia });
+            compare(Player.phoneMedia.position, 90000);
+            compare(Player.phoneMedia.duration, 200000);
+            compare(Player.phoneMedia.playbackState, MediaPlayer.PlayingState);
+            compare(Player.phoneMedia.mediaStatus, MediaPlayer.BufferedMedia);
+            Player.command({ cmd: "playerState", position: 90000, duration: 200000, playbackState: MediaPlayer.PausedState, mediaStatus: MediaPlayer.BufferedMedia });
+            compare(Player.phoneMedia.playbackState, MediaPlayer.PausedState);
+            compare(Player.settings.position, 90000, "a pause saves where it stopped");
+        } finally {
+            Player.bridge = null;
+        }
+    }
+    function test_phone_error_fails_the_song() {
+        Player.bridge = fakeBridge;
+        Player.going = true;
+        const spy = Qt.createQmlObject("import QtTest; SignalSpy { signalName: 'failed' }", this);
+        spy.target = Player;
+        try {
+            Player.command({ cmd: "playerError", code: 1, errorString: "gone" });
+            compare(spy.count, 1);
+            verify(!Player.going);
+        } finally {
+            spy.destroy();
+            Player.bridge = null;
+        }
+    }
+    function test_phone_gapless_advance() {
+        mock.calls(true);
+        Player.play(tracks(3), 0);
+        Player.bridge = fakeBridge;
+        try {
+            Player.phoneMedia.trackChanged(Api.stream("s1"));
+            compare(Player.index, 1, "the splice advances the queue");
+            compare(Player.current.id, "s1");
+            compare(Player.phoneMedia.source, Api.stream("s1"), "the mirror's source follows");
+            compare(Player.phoneMedia.nextUri, Api.stream("s2"), "the next is armed at once");
+            compare(Player.history[0].id, "s1");
+            tryVerify(function () { return mock.called("scrobble", "id=s0&submission=true"); }, 5000);
+            tryVerify(function () { return mock.called("scrobble", "id=s1&submission=false"); }, 5000);
+            verify(phoneCmd().coverUrl.indexOf("getCoverArt") > 0, "the cover asked for the new song");
+        } finally {
+            Player.bridge = null;
+        }
+    }
+    function test_phone_splice_sends_no_reload() {
+        Player.play(tracks(3), 0);
+        Player.bridge = fakeBridge;
+        const seen = [];
+        const rec = function () { seen.push(JSON.parse(fakeBridge.objectName)); };
+        fakeBridge.objectNameChanged.connect(rec);
+        try {
+            Player.phoneMedia.trackChanged(Api.stream("s1"));
+            verify(!seen.some(function (c) { return c.cmd === "player"; }), "the engine plays already: no command sent");
+        } finally {
+            fakeBridge.objectNameChanged.disconnect(rec);
+            Player.bridge = null;
+        }
+    }
+    function test_phone_next_uri_rules() {
+        Player.play(tracks(3), 0);
+        compare(Player.phoneMedia.nextUri, Api.stream("s1"));
+        Player.jump(2);
+        compare(Player.phoneMedia.nextUri, "", "the end, repeat off: the engine stops");
+        Player.repeat = "all";
+        compare(Player.phoneMedia.nextUri, Api.stream("s0"), "repeat all wraps");
+        Player.repeat = "one";
+        compare(Player.phoneMedia.nextUri, "", "repeat one replays itself, no splice");
+        Player.repeat = "all";
+        Player.toggleShuffle();
+        try {
+            Player.jump(Player.queue.length - 1);
+            compare(Player.phoneMedia.nextUri, "", "shuffled wrap: next() draws a new order, not known yet");
+        } finally {
+            Player.toggleShuffle();
+            Player.repeat = "off";
+        }
+        Player.play(tracks(1), 0);
+        Player.repeat = "all";
+        compare(Player.phoneMedia.nextUri, "", "one song: no splice to itself");
+        Player.repeat = "off";
+    }
+    function test_phone_next_uri_karaoke() {
+        forget();
+        Player.play(tracks(3), 0);
+        Player.settings.karaoke = true;
+        Player.learn("s1", "none"); // known without synced lyrics: passed over
+        compare(Player.phoneMedia.nextUri, Api.stream("s2"));
+        Player.settings.karaoke = false;
+    }
+    function test_phone_next_uri_fresh_after_queue_edits() {
+        Player.play(tracks(4), 0);
+        compare(Player.phoneMedia.nextUri, Api.stream("s1"));
+        Player.removeAt(1); // s1 gone: the next is s2 now
+        compare(Player.phoneMedia.nextUri, Api.stream("s2"));
+        Player.move(2, 1); // queue [s0, s3, s2]
+        compare(Player.phoneMedia.nextUri, Api.stream("s3"));
+        Player.enqueue([{ id: "x", title: "X", artist: "A", album: "Green", albumId: "a", artistId: "ar1", cover: "c", duration: 200, starred: false, number: 9 }]);
+        compare(Player.phoneMedia.nextUri, Api.stream("s3"), "appended at the end: the next unchanged");
+        Player.jump(2); // s2, now the last of the original: the next is the appended x
+        compare(Player.phoneMedia.nextUri, Api.stream("x"));
+    }
+    function test_phone_end_of_media() {
+        Player.play(tracks(3), 2); // the last song, repeat off: no next armed
+        compare(Player.phoneMedia.nextUri, "");
+        Player.command({ cmd: "playerState", position: 200000, duration: 200000, playbackState: MediaPlayer.StoppedState, mediaStatus: MediaPlayer.EndOfMedia });
+        compare(Player.index, 2, "the queue's end: stopped, as today");
+        verify(!Player.going);
+        Player.repeat = "one";
+        Player.jump(1);
+        Player.command({ cmd: "playerState", position: 200000, duration: 200000, playbackState: MediaPlayer.StoppedState, mediaStatus: MediaPlayer.EndOfMedia });
+        compare(Player.index, 1, "repeat one replays itself");
+        Player.repeat = "off";
+    }
+    function test_phone_repeat_one_mid_queue() {
+        Player.play(tracks(3), 0);
+        Player.repeat = "one";
+        compare(Player.phoneMedia.nextUri, "", "repeat one mid-queue: replays itself, no splice forward");
+        Player.repeat = "off";
+        compare(Player.phoneMedia.nextUri, Api.stream("s1"), "repeat off: the next is armed again");
+    }
+    function test_phone_splice_duplicate_id() {
+        mock.calls(true);
+        const t = tracks(2);
+        Player.play([t[0], t[1], t[0]], 0); // queue [s0, s1, s0]
+        Player.bridge = fakeBridge;
+        try {
+            Player.phoneMedia.trackChanged(Api.stream("s1"));
+            compare(Player.index, 1);
+            Player.phoneMedia.trackChanged(Api.stream("s0"));
+            compare(Player.index, 2, "the later duplicate, not the first: the queue reaches its end");
+            compare(Player.phoneMedia.nextUri, "", "the end, repeat off: no splice");
+        } finally {
+            Player.bridge = null;
         }
     }
 }

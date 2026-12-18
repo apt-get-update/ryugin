@@ -9,11 +9,16 @@ Page {
 
     readonly property var track: R.Player.current
 
+    // Opening the pull-up menu pushes the whole content up by the menu's height: the cover
+    // (full-width) slides out of the top, as the reference does, instead of staying put.
+    property real push: page.isLandscape ? 0 : panel.menuExtra
+    Behavior on push { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+
     allowedOrientations: Orientation.All
     // While the finger seeks on the bar, no page swipe either way, as Jolla's busy pages
-    // hold theirs.
-    backNavigation: !panel.seeking
-    forwardNavigation: !panel.seeking
+    // hold theirs; a drag on the cover is a song change, never a page turn (only off it).
+    backNavigation: !panel.seeking && !cover.moving
+    forwardNavigation: !panel.seeking && !cover.moving
 
     onStatusChanged: {
         // Once: attached again on the way back (a quick swipe left then right), it replaced
@@ -58,7 +63,10 @@ Page {
 
         // Edge to edge: the page's width (its height in landscape, at the left), smaller only
         // when the lyrics would have no room.
-        Image {
+        // The queue's covers in a row: a swipe on them changes the song, the
+        // cover that lands in the middle plays. A swipe anywhere else on the page turns to
+        // Home (left) or the queue (right), the page stack's own.
+        PathView {
             id: cover
 
             readonly property real room: page.isLandscape ? page.height : page.height - panel.height - Theme.itemSizeHuge
@@ -66,12 +74,63 @@ Page {
             width: Math.min(page.isLandscape ? page.height : page.width, room)
             height: width
             x: page.isLandscape ? 0 : (page.width - width) / 2
-            sourceSize {
-                width: width
-                height: height
+            y: -page.push
+            clip: true
+
+            model: R.Player.queue
+            pathItemCount: 3
+            snapMode: PathView.SnapOneItem
+            highlightRangeMode: PathView.StrictlyEnforceRange
+            preferredHighlightBegin: 0.5
+            preferredHighlightEnd: 0.5
+
+            path: Path {
+                startX: -cover.width
+                startY: cover.height / 2
+                PathLine { x: cover.width; y: cover.height / 2 }
+                PathLine { x: cover.width * 2; y: cover.height / 2 }
             }
-            fillMode: Image.PreserveAspectCrop
-            source: page.track ? R.Api.cover(page.track.cover, 720) : ""
+
+            delegate: Image {
+                width: cover.width
+                height: cover.height
+                sourceSize {
+                    width: width
+                    height: height
+                }
+                fillMode: Image.PreserveAspectCrop
+                // Decode off the GUI thread, and keep the neighbours alive: a swipe
+                // must not wait on a picture (the smoothness of a local-thumbnail player).
+                asynchronous: true
+                source: R.Api.cover(modelData.cover, 720)
+            }
+
+            // The song changed elsewhere (the panel's buttons, the end of a song, shuffle,
+            // a tap in the queue): the covers follow, unless the finger is on them. Late,
+            // so a new queue has settled in the view first (it starts again at its first).
+            function settle() {
+                Qt.callLater(cover.align);
+            }
+            function align() {
+                if (dragging || flicking || R.Player.queue.length === 0)
+                    return;
+                const i = Math.max(0, R.Player.index);
+                if (currentIndex !== i)
+                    positionViewAtIndex(i, PathView.Center);
+            }
+
+            Connections {
+                target: R.Player
+                function onIndexChanged() { cover.settle() }
+                function onQueueChanged() { cover.settle() }
+            }
+
+            onMovementEnded: {
+                if (currentIndex >= 0 && currentIndex < R.Player.queue.length && currentIndex !== R.Player.index)
+                    R.Player.jump(currentIndex);
+            }
+
+            Component.onCompleted: settle()
         }
 
         // Between the cover and the controls (at its right in landscape): the synced lyrics,
@@ -95,7 +154,7 @@ Page {
             }
 
             x: page.isLandscape ? cover.width : 0
-            y: page.isLandscape ? 0 : cover.height
+            y: (page.isLandscape ? 0 : cover.height) - page.push
             width: page.width - x
             height: page.height - panel.visibleSize - y // above the pull-up menu too, when open
             clip: true
