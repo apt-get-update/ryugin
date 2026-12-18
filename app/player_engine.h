@@ -1,15 +1,13 @@
-//go:build silica
-
-// Plain-C GStreamer playbin3 gapless engine for the phone (silica build).
-// No Qt, no QObject, no moc: the Go bridge (player_silica.go) calls this through
+// Plain-C GStreamer playbin3 gapless engine, on the desktop and the phone.
+// No Qt, no QObject, no moc: the Go bridge (player_engine.go) calls this through
 // cgo. playbin3 does the decode/format/device work; we only steer it.
 //
 // Threading: the engine owns one GMainLoop on its own GThread. Every callback
 // (state/track/error) fires on that loop thread, never on GStreamer's streaming
 // thread. about-to-finish is the one streaming-thread handler: it sets the next
 // uri in pure C and posts an idle to the loop to fire the track callback.
-#ifndef PLAYER_SILICA_H
-#define PLAYER_SILICA_H
+#ifndef PLAYER_ENGINE_H
+#define PLAYER_ENGINE_H
 
 #ifdef __cplusplus
 extern "C" {

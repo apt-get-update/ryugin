@@ -754,5 +754,13 @@
         <source>This song could not play</source>
         <translation>Impossible de lire ce morceau</translation>
     </message>
+    <message id="ryugin-la-sync_queue">
+        <source>Same queue on every device</source>
+        <translation>La même file d’attente sur tous les appareils</translation>
+    </message>
+    <message id="ryugin-de-sync_queue">
+        <source>Pause here, play on: your other device takes the queue, the song and the second (through Navidrome)</source>
+        <translation>Mettez en pause ici, reprenez ailleurs : votre autre appareil reprend la file d’attente, le morceau et la seconde (via Navidrome)</translation>
+    </message>
 </context>
 </TS>

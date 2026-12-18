@@ -183,11 +183,9 @@ TestCase {
         const was = Player.settings.volume;
         try {
             Player.setVolume(0.3);
-            compare(Player.output.volume, 1, "always full");
             Player.systemVolume = false;
             Player.command({ cmd: "volume", value: 0.9 });
             compare(Player.settings.volume, 0.3, "MPRIS: ignored");
-            compare(Player.output.volume, 1);
         } finally {
             Player.systemVolume = true;
             Player.setVolume(was);
@@ -608,7 +606,6 @@ TestCase {
             Player.bridge = bridge;
             Player.command({ cmd: "systemVolume", available: true });
             verify(Player.systemVolume);
-            compare(Player.output.volume, 1);
             Player.setVolume(0.3);
             compare(JSON.parse(bridge.objectName).volume, 0.3, "MPRIS: the stream's");
             Player.command({ cmd: "systemVolume", value: 0.6 }); // changed in the mixer

@@ -1,15 +1,14 @@
-//go:build silica
-
-// The phone's gapless engine (kdab's player_silica.c, plain C playbin3) wired to the JSON
-// bridge. Commands arrive on the Qt main thread from QML; the engine's callbacks fire on its
-// GMainLoop thread, so every bridge call goes through mainthread.Start (never Wait).
+// The gapless engine (kdab's player_engine.c, plain C playbin3) wired to the JSON bridge, on
+// the desktop and the phone. Commands arrive on the Qt main thread from QML; the engine's
+// callbacks fire on its GMainLoop thread, so every bridge call goes through post
+// (mainthread.Start, never Wait).
 package main
 
 /*
 #cgo pkg-config: gstreamer-1.0
 #include <stdlib.h>
 #include <stdint.h>
-#include "player_silica.h"
+#include "player_engine.h"
 
 // The Go callbacks below, exported to C. player_new_go hands them to the engine with the
 // handle as userdata; the callbacks turn it back into the *engine.
@@ -29,8 +28,6 @@ import "C"
 import (
 	"runtime/cgo"
 	"unsafe"
-
-	"github.com/mappu/miqt/qt6/mainthread"
 )
 
 // engine owns the C player and the bridge sender. The handle, not the Go pointer, is what C
@@ -39,10 +36,11 @@ type engine struct {
 	p    *C.Player
 	h    cgo.Handle
 	send func(map[string]any)
+	post func(func()) // onto the Qt main thread: mainthread.Start
 }
 
-func newEngine(send func(map[string]any)) *engine {
-	e := &engine{send: send}
+func newEngine(send func(map[string]any), post func(func())) *engine {
+	e := &engine{send: send, post: post}
 	e.h = cgo.NewHandle(e)
 	e.p = C.player_new_go(C.uintptr_t(e.h))
 	return e
@@ -52,6 +50,17 @@ func newEngine(send func(map[string]any)) *engine {
 func (e *engine) free() {
 	C.player_free(e.p)
 	e.h.Delete()
+}
+
+// route sends the player commands to the engine, every other message to handle.
+func (e *engine) route(handle func(string)) func(string) {
+	return func(msg string) {
+		if cmd, ok := parsePlayerCmd(msg); ok { // not an MPRIS state update
+			e.do(cmd)
+			return
+		}
+		handle(msg)
+	}
 }
 
 // do runs a QML command. Called on the Qt main thread; the engine guards its own loop.
@@ -87,7 +96,7 @@ func cString(s string, f func(*C.char)) {
 //export goPlayerState
 func goPlayerState(ud unsafe.Pointer, posMs, durMs C.long, state, status C.int) {
 	e := cgo.Handle(uintptr(ud)).Value().(*engine)
-	mainthread.Start(func() {
+	e.post(func() {
 		e.send(playerStateMsg(int64(posMs), int64(durMs), int(state), int(status)))
 	})
 }
@@ -96,12 +105,12 @@ func goPlayerState(ud unsafe.Pointer, posMs, durMs C.long, state, status C.int) 
 func goPlayerTrack(ud unsafe.Pointer, newURI *C.char) {
 	e := cgo.Handle(uintptr(ud)).Value().(*engine)
 	uri := C.GoString(newURI)
-	mainthread.Start(func() { e.send(playerTrackMsg(uri)) })
+	e.post(func() { e.send(playerTrackMsg(uri)) })
 }
 
 //export goPlayerError
 func goPlayerError(ud unsafe.Pointer, code C.int, msg *C.char) {
 	e := cgo.Handle(uintptr(ud)).Value().(*engine)
 	s := C.GoString(msg)
-	mainthread.Start(func() { e.send(playerErrorMsg(int(code), s)) })
+	e.post(func() { e.send(playerErrorMsg(int(code), s)) })
 }

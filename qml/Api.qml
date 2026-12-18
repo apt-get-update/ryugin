@@ -116,6 +116,7 @@ QtObject {
         settings.token = Qt.md5(password + salt);
         known.albums = ""; // maybe another server
         known.nextPick = "";
+        extensions = null;
         get("ping", {}, function (e, r) {
             if (!e)
                 askShares(); // maybe another server
@@ -123,16 +124,25 @@ QtObject {
         });
     }
 
-    function url(method, params) {
+    // Navidrome's name for this device (its players, the play queue's changedBy): the
+    // phone's UI sets its own, so each device knows the queues the other saved.
+    property string client: "ryugin"
+    function query(params) {
         let q = "u=" + encodeURIComponent(settings.user) + "&t=" + settings.token + "&s=" + settings.salt
-            + "&v=1.16.1&c=ryugin&f=json";
+            + "&v=1.16.1&c=" + encodeURIComponent(client) + "&f=json";
         for (const k in params)
             if (params[k] !== undefined)
                 q += [].concat(params[k]).map(function (v) { return "&" + k + "=" + encodeURIComponent(v); }).join("");
-        return settings.url + "/rest/" + method + "?" + q;
+        return q;
+    }
+    function url(method, params) {
+        return settings.url + "/rest/" + method + "?" + query(params);
     }
 
-    function get(method, params, cb) {
+    // post: the parameters go in a form body (OpenSubsonic formPost), for long lists a
+    // proxy would refuse in a URL.
+    // wait: a sync request.
+    function get(method, params, cb, post, wait) {
         const xhr = new XMLHttpRequest();
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE)
@@ -154,8 +164,82 @@ QtObject {
             if (cb)
                 cb(r ? null : api.error, r);
         };
-        xhr.open("GET", url(method, params || {}));
-        xhr.send();
+        if (post) {
+            xhr.open("POST", settings.url + "/rest/" + method, !wait);
+            xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+            xhr.send(query(params || {}));
+        } else {
+            xhr.open("GET", url(method, params || {}), !wait);
+            xhr.send();
+        }
+    }
+
+    // The server's OpenSubsonic extensions, by name (e.g. indexBasedQueue, formPost): asked
+    // once per server. cb(map); null: no answer.
+    property var extensions: null
+    function features(cb) {
+        if (extensions)
+            return cb(extensions);
+        get("getOpenSubsonicExtensions", {}, function (e, r) {
+            if (e && !api.online)
+                return cb(null);
+            const m = {}; // a refusal: a plain Subsonic server, none
+            for (const x of ((r && r.openSubsonicExtensions) || []))
+                if (x && typeof x.name === "string")
+                    m[x.name] = true;
+            api.extensions = m;
+            cb(m);
+        });
+    }
+
+    // Navidrome's play queue, one per user, shared by all their devices: by index when the
+    // server can (the same song twice in a queue), by the current song's id otherwise.
+    // cb(q): { tracks, index, position (ms), changed, changedBy }, tracks [] when none;
+    // null: no answer.
+    function playQueue(cb) {
+        features(function (f) {
+            if (!f)
+                return cb(null);
+            const byIndex = !!f.indexBasedQueue;
+            get(byIndex ? "getPlayQueueByIndex" : "getPlayQueue", {}, function (e, r) {
+                if (e)
+                    return cb(null);
+                const q = (byIndex ? r.playQueueByIndex : r.playQueue) || {};
+                const tracks = (Array.isArray(q.entry) ? q.entry : []).filter(function (s) { return s && s.id; }).map(track);
+                const index = byIndex ? Number(q.currentIndex)
+                                      : tracks.findIndex(function (t) { return t.id === q.current; });
+                cb({
+                    tracks: tracks, index: Number.isInteger(index) ? index : -1,
+                    position: Math.max(0, Math.round(Number(q.position) || 0)),
+                    changed: String(q.changed || ""), changedBy: String(q.changedBy || "")
+                });
+            });
+        });
+    }
+    // ids in the play order, index the song in it, position in ms. Never an empty queue:
+    // Navidrome would delete the one saved. cb(error): "" saved. now: at quit, sent before
+    // this returns (the event loop stops after, an async request never leaves), and only
+    // when the server answered last time, so a dead one does not hold the quit.
+    function savePlayQueue(ids, index, position, cb, now) {
+        if (!ids.length || index < 0 || index >= ids.length)
+            return cb && cb("empty");
+        const send = function (f) {
+            if (!f)
+                return cb && cb(api.error || "no answer");
+            const params = { id: ids, position: Math.max(0, Math.round(position)) }; // < 0 fails the save
+            if (f.indexBasedQueue)
+                params.currentIndex = index;
+            else
+                params.current = ids[index];
+            get(f.indexBasedQueue ? "savePlayQueueByIndex" : "savePlayQueue", params, function (e) {
+                if (cb)
+                    cb(e || "");
+            }, !!f.formPost, now);
+        };
+        if (!now)
+            features(send);
+        else if (online && extensions)
+            send(extensions);
     }
 
     function cover(id, size) {
@@ -627,7 +711,10 @@ QtObject {
     property int songTotal: 0
     signal libraryChanged()
     signal scanned() // a scan done: songs added (or gone)
-    onConfiguredChanged: lastScan = ""
+    onConfiguredChanged: {
+        lastScan = "";
+        extensions = null;
+    }
     readonly property Timer scanWait: Timer { interval: 30000; onTriggered: api.checkLibrary() }
     // Both UIs: back to the app, and every 10 minutes while it is in front.
     readonly property Timer libraryWatch: Timer { running: Qt.application.state === Qt.ApplicationActive; interval: 600000; repeat: true; triggeredOnStart: true; onTriggered: api.checkLibrary() }

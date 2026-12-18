@@ -19,7 +19,7 @@ bin="$tmp/test_engine"
 echo "== build =="
 # shellcheck disable=SC2086
 gcc $CFLAGS -Iapp $(pkg-config --cflags $PKG) \
-	app/player_silica.c tests/engine/test_engine.c \
+	app/player_engine.c tests/engine/test_engine.c \
 	$(pkg-config --libs $PKG) -o "$bin"
 echo "built $bin"
 

@@ -56,7 +56,7 @@ WARNING: it changes the audio of the whole phone, not only Ryūgin's, and it is 
 
 === Other Linux
 
-Needs Go 1.27, a C++ compiler and Qt 6: base, declarative, multimedia (FFmpeg backend), imageformats, tools (lrelease).
+Needs Go 1.27, a C++ compiler, Qt 6 (base, declarative, multimedia, imageformats, tools for lrelease) and GStreamer 1.x with its base, good and libav plugins (PulseAudio or PipeWire's pulse server for the sound).
 
 [source,sh]
 ----

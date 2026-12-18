@@ -15,6 +15,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -26,7 +29,19 @@ var (
 	scanning bool
 	lastScan = "2026-11-21T12:00:00Z"
 	paid     bool // on mobile data (Go's relay: network)
+	// The user's play queue (savePlayQueue*), and the extensions turned off (GET /features?off=a,b).
+	pq          playQueue
+	saves       int
+	featuresOff = map[string]bool{}
 )
+
+type playQueue struct {
+	ids       []string
+	current   int
+	position  int64
+	changed   string
+	changedBy string
+}
 
 func ok(w http.ResponseWriter, body map[string]any) {
 	body["status"] = "ok"
@@ -54,6 +69,58 @@ func albums(prefix string) []map[string]any {
 			"coverArt": "c", "year": 1986 + i, "songCount": 3, "duration": 735})
 	}
 	return out
+}
+
+// Navidrome's play queue answer: its songs by id (any id is a song here), the current one by
+// index (byIndex) or by id. No queue saved: no entry.
+func queueBody(byIndex bool) map[string]any {
+	mu.Lock()
+	defer mu.Unlock()
+	body := map[string]any{"username": "u"}
+	if len(pq.ids) > 0 {
+		entry := []any{}
+		for _, id := range pq.ids {
+			entry = append(entry, map[string]any{"id": id, "title": "Song " + id, "artist": "Hiroshi Yoshimura", "album": "Green",
+				"albumId": "a", "coverArt": "c", "duration": 200})
+		}
+		body["entry"], body["position"], body["changed"], body["changedBy"] = entry, pq.position, pq.changed, pq.changedBy
+		if byIndex {
+			body["currentIndex"] = pq.current
+		} else {
+			body["current"] = pq.ids[pq.current]
+		}
+	}
+	if byIndex {
+		return map[string]any{"playQueueByIndex": body}
+	}
+	return map[string]any{"playQueue": body}
+}
+
+// Saves the play queue as Navidrome does: by index, or by the current song's id (its first
+// place). A negative position fails the save; no id deletes the queue.
+func saveQueue(w http.ResponseWriter, q url.Values, byIndex bool) {
+	ids := q["id"]
+	position, err := strconv.ParseInt(q.Get("position"), 10, 64)
+	current := 0
+	if byIndex && len(ids) > 0 {
+		current, err = strconv.Atoi(q.Get("currentIndex"))
+		if err != nil || current < 0 || current >= len(ids) {
+			fail(w)
+			return
+		}
+	} else if !byIndex {
+		current = max(0, slices.Index(ids, q.Get("current")))
+	}
+	if err != nil || position < 0 {
+		fail(w)
+		return
+	}
+	mu.Lock()
+	saves++
+	pq = playQueue{ids: ids, current: current, position: position,
+		changed: fmt.Sprintf("2026-12-18T10:00:%02d.000000000Z", saves%60), changedBy: q.Get("c")}
+	mu.Unlock()
+	ok(w, map[string]any{})
 }
 
 func main() {
@@ -94,6 +161,20 @@ func main() {
 		if !scanning {
 			scans++
 			lastScan = fmt.Sprintf("2026-11-21T12:%02d:00Z", scans)
+		}
+		mu.Unlock()
+	})
+	// Clears the play queue; turns OpenSubsonic extensions off (?off=formPost,indexBasedQueue; none: all on).
+	http.HandleFunc("/queue", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		pq = playQueue{}
+		mu.Unlock()
+	})
+	http.HandleFunc("/features", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		featuresOff = map[string]bool{}
+		for _, name := range strings.Split(r.URL.Query().Get("off"), ",") {
+			featuresOff[name] = true
 		}
 		mu.Unlock()
 	})
@@ -192,8 +273,14 @@ func main() {
 	http.HandleFunc("/rest/", func(w http.ResponseWriter, r *http.Request) {
 		m := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/rest/"), ".view")
 		q := r.URL.Query()
+		call := m + "?" + r.URL.RawQuery
+		if r.Method == http.MethodPost { // OpenSubsonic formPost: the parameters in the body
+			body, _ := io.ReadAll(r.Body)
+			q, _ = url.ParseQuery(string(body))
+			call = "POST " + m + "?" + string(body)
+		}
 		mu.Lock()
-		calls = append(calls, m+"?"+r.URL.RawQuery)
+		calls = append(calls, call)
 		mu.Unlock()
 		switch m {
 		case "getCoverArt":
@@ -302,6 +389,20 @@ func main() {
 				return
 			}
 			ok(w, map[string]any{"shares": map[string]any{"share": []any{map[string]any{"id": "s1", "url": "http://127.0.0.1:4533/share/s1"}}}})
+		case "getOpenSubsonicExtensions":
+			list := []any{}
+			mu.Lock()
+			for _, name := range []string{"formPost", "indexBasedQueue", "songLyrics"} {
+				if !featuresOff[name] {
+					list = append(list, map[string]any{"name": name, "versions": []int{1}})
+				}
+			}
+			mu.Unlock()
+			ok(w, map[string]any{"openSubsonicExtensions": list})
+		case "getPlayQueue", "getPlayQueueByIndex":
+			ok(w, queueBody(m == "getPlayQueueByIndex"))
+		case "savePlayQueue", "savePlayQueueByIndex":
+			saveQueue(w, q, m == "savePlayQueueByIndex")
 		case "fail":
 			fail(w)
 		default: // ping, scrobble, star, unstar...

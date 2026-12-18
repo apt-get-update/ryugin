@@ -185,6 +185,16 @@ Item {
                     }
                 }
                 Option {
+                    visible: Api.configured
+                    title: /*% "Same queue on every device" */ qsTrId("ryugin-la-sync_queue")
+                    desc: /*% "Pause here, play on: your other device takes the queue, the song and the second (through Navidrome)" */ qsTrId("ryugin-de-sync_queue")
+                    Toggle {
+                        objectName: "syncToggle"
+                        checked: Player.settings.syncQueue
+                        onToggled: function (on) { Player.settings.syncQueue = on; }
+                    }
+                }
+                Option {
                     objectName: "scan"
                     visible: Api.configured
                     title: /*% "Library" */ qsTrId("ryugin-la-library")

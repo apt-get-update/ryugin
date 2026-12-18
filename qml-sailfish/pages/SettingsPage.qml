@@ -159,6 +159,14 @@ Page {
                 checked: R.Player.settings.mobileData
                 onCheckedChanged: R.Player.settings.mobileData = checked
             }
+            TextSwitch {
+                //% "Same queue on every device"
+                text: qsTrId("ryugin-la-sync_queue")
+                //% "Pause here, play on: your other device takes the queue, the song and the second (through Navidrome)"
+                description: qsTrId("ryugin-de-sync_queue")
+                checked: R.Player.settings.syncQueue
+                onCheckedChanged: R.Player.settings.syncQueue = checked
+            }
             Slider {
                 width: parent.width
                 //% "Cache size"

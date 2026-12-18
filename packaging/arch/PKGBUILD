@@ -10,7 +10,8 @@ pkgdesc="Navidrome player with synced lyrics (Go + QML)"
 url='https://github.com/apt-get-update/ryugin'
 arch=('x86_64')
 license=('AGPL-3.0-or-later')
-depends=('glibc' 'libgcc' 'libstdc++' 'hicolor-icon-theme' 'qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'qt6-imageformats')
+depends=('glibc' 'libgcc' 'libstdc++' 'hicolor-icon-theme' 'qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-imageformats'
+         'gstreamer' 'gst-plugins-base' 'gst-plugins-good' 'gst-libav')
 optdepends=('qqc2-desktop-style: controls in the desktop style (Kvantum, Breeze)'
             'purpose: the KDE share menu (KDE Connect, email...) for share links')
 makedepends=('go' 'git' 'qt6-tools')

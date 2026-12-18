@@ -749,5 +749,13 @@
         <source>This song could not play</source>
         <translation>この曲を再生できません</translation>
     </message>
+    <message id="ryugin-la-sync_queue">
+        <source>Same queue on every device</source>
+        <translation>すべての端末で同じ再生キュー</translation>
+    </message>
+    <message id="ryugin-de-sync_queue">
+        <source>Pause here, play on: your other device takes the queue, the song and the second (through Navidrome)</source>
+        <translation>ここで一時停止して別の端末で続きを再生：再生キュー、曲、再生位置を引き継ぎます（Navidrome 経由）</translation>
+    </message>
 </context>
 </TS>

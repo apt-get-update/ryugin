@@ -1,4 +1,4 @@
-// Host proof for the plain-C gapless engine (app/player_silica.c). Silent: no
+// Host proof for the plain-C gapless engine (app/player_engine.c). Silent: no
 // sound card, no audible output — every render goes to fakesink or wavenc!filesink.
 // Built with -DPLAYER_ENGINE_TEST to reach the test seam. See run.sh.
 #include <gst/gst.h>
@@ -8,9 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "player_silica.h"
+#include "player_engine.h"
 
-// Test seam (defined under PLAYER_ENGINE_TEST in player_silica.c).
+// Test seam (defined under PLAYER_ENGINE_TEST in player_engine.c).
 GstElement *player_test_playbin(Player *p);
 void player_test_set_sink_factory(Player *p, const char *factory);
 

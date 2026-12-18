@@ -1,6 +1,4 @@
-//go:build silica
-
-// Plain-C GStreamer playbin3 gapless engine. See player_silica.h for the contract.
+// Plain-C GStreamer playbin3 gapless engine. See player_engine.h for the contract.
 // Readable like Go: small flat functions, early returns, explicit ownership.
 //
 // Ownership: the Player owns one ref on playbin3 (ref_sink at creation, unref at
@@ -11,10 +9,10 @@
 #include <gst/gst.h>
 #include <string.h>
 
-#include "player_silica.h"
+#include "player_engine.h"
 
 // Audio-only: audio | soft-volume. Never the 0x717 default — its video sinks
-// crash on FLAC cover art (Player.qml:298). soft-volume keeps playbin's volume
+// crash on FLAC cover art. soft-volume keeps playbin's volume
 // element so volume control needs no separate gain stage.
 #define AUDIO_FLAGS (0x2 | 0x10)
 
@@ -28,7 +26,7 @@ struct Player {
 
 	GMutex lock;       // guards next_uri (streaming thread vs loop thread)
 	char *next_uri;    // owned; NULL or "" = none
-	char *sink_factory; // owned; "pulsesink" on the phone
+	char *sink_factory; // owned; "pulsesink", or $RYUGIN_AUDIOSINK
 	char *device;      // owned; "" = server default (no pin)
 
 	PlayerStateFn on_state;
@@ -100,9 +98,11 @@ static void emit_if_changed(Player *p)
 		p->on_state(p->ud, p->pos_ms, p->dur_ms, state, p->status);
 }
 
-// Build the audio sink. pulsesink carries media.role=music (Tenrai music sink);
-// the device is pinned only when one was asked for. The host proof swaps the
-// factory to fakesink so this same path runs without a sound server.
+// Build the audio sink. pulsesink carries media.role=music (Tenrai music sink)
+// and the app's name and icon, as mixers show them (volume.go finds the stream
+// by this process's id). The device is pinned only when one was asked for: else
+// the sound server moves the stream to each new default output. The tests swap
+// the factory to fakesink so this same path runs without a sound server.
 static GstElement *make_sink(Player *p)
 {
 	GstElement *sink = gst_element_factory_make(p->sink_factory, "audio-sink");
@@ -110,8 +110,9 @@ static GstElement *make_sink(Player *p)
 		return NULL;
 	gst_object_ref_sink(sink);
 	if (g_strcmp0(p->sink_factory, "pulsesink") == 0) {
-		GstStructure *props = gst_structure_new("props", "media.role", G_TYPE_STRING, "music", NULL);
-		g_object_set(sink, "stream-properties", props, NULL);
+		GstStructure *props = gst_structure_new("props", "media.role", G_TYPE_STRING, "music",
+			"application.icon_name", G_TYPE_STRING, "ryugin", NULL);
+		g_object_set(sink, "client-name", "Ryūgin", "stream-properties", props, NULL);
 		gst_structure_free(props);
 	}
 	if (p->device && *p->device &&
@@ -385,7 +386,8 @@ Player *player_new(PlayerStateFn sf, PlayerTrackFn tf, PlayerErrorFn ef, void *u
 	p->on_error = ef;
 	p->ud = ud;
 	g_mutex_init(&p->lock);
-	p->sink_factory = g_strdup("pulsesink");
+	const char *factory = g_getenv("RYUGIN_AUDIOSINK"); // fakesink: a silent run
+	p->sink_factory = g_strdup(factory && *factory ? factory : "pulsesink");
 	p->device = g_strdup("");
 	p->status = PlayerNoMedia;
 	p->cur_state = GST_STATE_NULL;
@@ -442,7 +444,7 @@ void player_free(Player *p)
 }
 
 #ifdef PLAYER_ENGINE_TEST
-// Host-proof seam only; compiled out of the phone build. Reach the real playbin
+// Host-proof seam only; compiled out of the app. Reach the real playbin
 // to attach a silent sink / pad probe, and pick the sink factory so the
 // device-recreate path runs without a sound server.
 GstElement *player_test_playbin(Player *p)

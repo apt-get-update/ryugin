@@ -1,6 +1,6 @@
 # Valgrind suppressions for the engine host proof (tests/engine/run.sh).
 #
-# The engine itself leaks nothing: every allocation in app/player_silica.c and
+# The engine itself leaks nothing: every allocation in app/player_engine.c and
 # tests/engine/test_engine.c is freed (playbin ref_sink/unref, bus watch removed,
 # mainloop quit + thread joined, sink unref, uri g_free, Player freed). The two
 # records below are one-time allocations made by the dynamic loader and glib
@@ -8,7 +8,7 @@
 # freed from our code. They are suppressed by name, not by disabling the check.
 #
 # Verified with --show-leak-kinds=all: no definitely/indirectly lost block
-# originates in player_silica.c or test_engine.c. "still reachable" (GStreamer's
+# originates in player_engine.c or test_engine.c. "still reachable" (GStreamer's
 # type/registry system) and "possibly lost" (glib/GStreamer worker-thread TLS)
 # are expected and are not errors under --errors-for-leak-kinds=definite,indirect.
 

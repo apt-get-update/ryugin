@@ -81,6 +81,8 @@ QtObject {
         property bool karaoke: false
         property string sung: "{}" // song id -> its lyrics: "synced", "plain" (no times) or "none"
         property bool mobileData: false // the lyrics sweep and the next song's download on mobile data too
+        property bool syncQueue: true // the queue shared with the other devices (Navidrome's play queue)
+        property string queueStamp: "" // the server's "changed" of the last play queue seen there
     }
     readonly property Prefs settings: Prefs {}
     // Navidrome only keeps recent albums.
@@ -266,17 +268,15 @@ QtObject {
             scout();
     }
 
-    // Follow the default output, don't capture it: AudioOutput {} resolves the
-    // default sink once at construction and Qt pins the stream to that sink
-    // name, so it never followed a later change (speaker -> Bluetooth car)
-    // until the app restarted. A MediaDevices object (a type to create, not a
-    // singleton) tells each change; followOutput takes it.
+    // Follow the default output: the engine's sink names no device, so the
+    // sound server moves the stream to each new default (speaker -> Bluetooth
+    // car). A MediaDevices object (a type to create, not a singleton) tells
+    // each change, for the name and the pause below.
     property string outputName: ""
     readonly property MediaDevices devices: MediaDevices {
         onDefaultAudioOutputChanged: p.followOutput(defaultAudioOutput,
             audioOutputs.map(function (d) { return d.description; }))
     }
-    readonly property AudioOutput output: AudioOutput {}
     // The output we played on is gone (headset off, car out of reach): pause,
     // as a phone does, rather than go on through the speaker. A new output
     // that takes over (a headset connects) is followed, still playing.
@@ -288,52 +288,19 @@ QtObject {
         outputName = device.description;
         if (outputLost(was, outputs) && playing)
             media.pause(); // first, so no note goes out of the speaker
-        // The phone's sink names no device, so the sound server moves it to
-        // each new default; pinning it here kept it on the speaker after an
-        // unplug, the DAC back in.
-        if (phoneEngine)
-            return;
-        output.device = device;
     }
-    // The phone (the silica build) plays through Go's C engine; goEngine is its marker,
-    // set only there. The mirror keeps MediaPlayer's face, so every binding and call on
-    // media works on both; the desktop keeps the real player, unchanged.
-    readonly property bool phoneEngine: typeof goEngine !== "undefined" // qmllint disable unqualified
-    readonly property var media: phoneEngine ? phoneMedia : desktopMedia
-    readonly property MediaPlayer desktopMedia: MediaPlayer {
-        audioOutput: p.output
-        onMediaStatusChanged: {
-            if (mediaStatus === MediaPlayer.EndOfMedia)
-                p.ended();
-            else if (p.resumeAt > 0 && (mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia)) {
-                setPosition(p.resumeAt);
-                p.resumeAt = 0;
-            }
-        }
-        onPlaybackStateChanged: {
-            if (playbackState === MediaPlayer.PausedState)
-                p.settings.position = position;
-            p.report(false, false);
-        }
-        onPositionChanged: p.tick()
-        onDurationChanged: p.albumLyrics()
-        // A FLAC's cover is a video stream to FFmpeg: decoding it crashed Sailfish's
-        // graphics driver ("invalid handle"). Audio only.
-        onErrorOccurred: { p.going = false; p.failed(); }
-        onTracksChanged: if (activeVideoTrack !== -1) activeVideoTrack = -1
-    }
-    // The phone's player, mirrored: commands go to Go as JSON (playerCmd), state comes
-    // back through command() (playerState/playerTrack/playerError). The enum ints are
-    // QMediaPlayer's (miqt qt6/multimedia: Stopped0/Playing1/Paused2; NoMedia0/Loading1/
-    // Loaded2/Stalled3/Buffering4/Buffered5/EndOfMedia6/Invalid7), so both read the same.
-    readonly property QtObject phoneMedia: QtObject {
+    // The player: Go's C engine (player_engine.c, GStreamer), mirrored. Commands go to Go
+    // as JSON (playerCmd), state comes back through command() (playerState/playerTrack/
+    // playerError). The enum ints are QMediaPlayer's (miqt qt6/multimedia: Stopped0/
+    // Playing1/Paused2; NoMedia0/Loading1/Loaded2/Stalled3/Buffering4/Buffered5/
+    // EndOfMedia6/Invalid7), so MediaPlayer's names read them.
+    readonly property QtObject media: QtObject {
         property string source: ""
         property string nextUri: ""
         property int position: 0
         property int duration: 0
         property int playbackState: MediaPlayer.StoppedState
         property int mediaStatus: MediaPlayer.NoMedia
-        property int activeVideoTrack: -1 // audio only: never the FLAC cover's video stream
         // The engine took the next song on its own: its uri becomes ours without asking
         // the engine to load it again (onTrackChanged).
         property bool adopting: false
@@ -349,13 +316,15 @@ QtObject {
         function stop() { p.playerCmd({ action: "stop" }); }
         function setPosition(ms) {
             const to = Math.round(ms); // the bridge's ms is an integer; the slider's value is a real
-            position = to; // shows at once, as the desktop's seek; the engine confirms
+            position = to; // shows at once; the engine confirms
             seekTarget = to;
             seekAt = Date.now();
             p.playerCmd({ action: "seek", ms: to });
         }
         onSourceChanged: {
             seekTarget = -1; // a new song: any seek in flight is gone
+            position = 0; // and the last one's place and length, until the engine tells
+            duration = 0;
             if (adopting)
                 return;
             p.playerCmd(source === "" ? { action: "stop" } : { action: "setUri", uri: source });
@@ -387,15 +356,18 @@ QtObject {
     onQueueChanged: {
         settings.queue = JSON.stringify(queue);
         refreshNext();
+        syncSoon();
     }
     onOriginalChanged: settings.original = original ? JSON.stringify(original) : ""
     onIndexChanged: {
         settings.index = index;
         refreshNext();
+        syncSoon();
     }
     Component.onCompleted: {
         outputName = devices.defaultAudioOutput.description;
         restore();
+        Qt.callLater(pullQueue); // once the UI named this device (Api.client)
     }
     function restore() {
         let q = [];
@@ -414,6 +386,7 @@ QtObject {
         index = settings.index;
         settings.position = at;
         restored = true;
+        pushed = queueKey(); // saved last run: not sent again over a newer one from another device
     }
 
     // Play list from song i. Shuffle on: from i (a random one when none is given) and the
@@ -524,6 +497,85 @@ QtObject {
     function saveQueue(name, cb) {
         Api.createPlaylist(name.trim(), queue.map(function (t) { return t.id; }), cb);
     }
+
+    // ---- The queue shared with the other devices, through Navidrome's play queue: saved
+    // on pause, on a new song (2 s after the last skip or seek), every 30 s while playing,
+    // and when the app goes to the background or quits. The other device's is taken at
+    // start and when the app comes back while nothing plays. The play order is shared
+    // (shuffled if so), with the song's place in it; the order before shuffle stays here.
+    property string pushed: "" // the queue last saved or taken: the same is not saved again
+    function queueKey() {
+        return queue.map(function (t) { return t.id; }).join() + "|" + index + "|" + Math.floor(Math.max(0, position) / 1000);
+    }
+    readonly property Timer syncWait: Timer { interval: 2000; onTriggered: p.pushQueue(false) }
+    readonly property Timer syncTick: Timer {
+        interval: 30000
+        repeat: true
+        running: p.playing && p.settings.syncQueue
+        onTriggered: p.pushQueue(false)
+    }
+    function syncSoon() {
+        if (settings.syncQueue)
+            syncWait.restart();
+    }
+    onPausedChanged: if (paused) pushQueue(false)
+    readonly property Connections appState: Connections {
+        target: Qt.application
+        function onStateChanged() {
+            if (Qt.application.state === Qt.ApplicationActive)
+                p.pullQueue();
+            else
+                p.pushQueue(false);
+        }
+        function onAboutToQuit() { p.pushQueue(true); }
+    }
+    // now: at quit, sent before it returns.
+    function pushQueue(now) {
+        syncWait.stop();
+        if (!settings.syncQueue || !Api.configured || !current)
+            return; // never an empty queue: Navidrome would delete the saved one
+        const key = queueKey();
+        if (key === pushed)
+            return;
+        pushed = key;
+        Api.savePlayQueue(queue.map(function (t) { return t.id; }), index, position, function (e) {
+            if (e && p.pushed === key)
+                p.pushed = ""; // tried again next time
+        }, now);
+    }
+    // Navidrome's queue, taken when another device saved it since the last one seen here
+    // (its "changed" is the server's clock, only compared with itself), and only while
+    // nothing plays: it shows paused, as the last run's queue (restore).
+    function pullQueue() {
+        if (!settings.syncQueue || !Api.configured || playing || going)
+            return;
+        Api.playQueue(function (q) {
+            if (!q || !q.tracks.length || q.changed === "" || q.changed === settings.queueStamp || playing || going)
+                return;
+            settings.queueStamp = q.changed;
+            const same = q.tracks.map(function (t) { return t.id; }).join() + "|" + q.index + "|" + Math.floor(q.position / 1000) === pushed;
+            if (q.changedBy !== Api.client && !same && q.index >= 0 && q.index < q.tracks.length)
+                adopt(q);
+        });
+    }
+    function adopt(q) {
+        if (media.source.toString() !== "") { // paused on a song: let it go
+            going = false;
+            media.stop();
+            media.source = "";
+        }
+        lyrics = [];
+        lyricsSynced = false;
+        resumeAt = 0;
+        original = null;
+        settings.server = Api.settings.url;
+        queue = q.tracks;
+        index = q.index;
+        settings.position = q.position;
+        restored = true;
+        pushed = queueKey();
+        report(false, false);
+    }
     function clear() {
         going = false;
         media.stop();
@@ -617,11 +669,10 @@ QtObject {
         // Repeat one replays this song at its end (seek 0); it does not splice forward.
         const next = repeat === "one" ? null : nextSong();
         const uri = next && current && next.id !== current.id ? Api.stream(next.id) : "";
-        phoneMedia.nextUri = uri; // the mirror keeps it on both, so the host tests read it
-        if (phoneEngine)
-            playerCmd({ action: "setNextUri", uri: uri });
+        media.nextUri = uri; // the mirror keeps it, so the host tests read it
+        playerCmd({ action: "setNextUri", uri: uri });
     }
-    // A command to the phone's engine (Go routes cmd "player"); nonce: a new value each
+    // A command to the engine (Go routes cmd "player"); nonce: a new value each
     // time, so the bridge always sees a change (as report and the volume commands).
     function playerCmd(a) {
         if (bridge)
@@ -705,15 +756,13 @@ QtObject {
             media.play();
     }
     function seek(ms) {
+        syncSoon();
         if (restored) { // not loaded: where it will start
             settings.position = Math.max(0, Math.min(ms, duration));
             return;
         }
         const to = Math.max(0, Math.min(ms, duration));
-        if (phoneEngine)
-            media.setPosition(to); // the mirror seeks by command; the desktop assigns
-        else
-            media.position = to;
+        media.setPosition(to);
         report(false, true);
     }
     // The speaker button: the stream's own mute (Go), which keeps the level.
@@ -815,6 +864,7 @@ QtObject {
         function onConfiguredChanged() {
             p.lookServerCovers();
             p.sweep();
+            p.pullQueue();
         }
     }
 
@@ -891,25 +941,25 @@ QtObject {
             }
             break;
         case "karaoke": sing(); break;
-        // The phone engine's state (Go): the mirror shows it; its signals do the rest.
+        // The engine's state (Go): the mirror shows it; its signals do the rest.
         case "playerState":
-            phoneMedia.duration = c.duration;
+            media.duration = c.duration;
             // A stale push (the pre-seek position, still in flight) must not snap the bar back:
             // keep the seeked position until a push lands near it, or a moment passes.
-            if (phoneMedia.seekTarget < 0
-                    || Math.abs(c.position - phoneMedia.seekTarget) <= 1000
-                    || Date.now() - phoneMedia.seekAt > 1000) {
-                phoneMedia.seekTarget = -1;
-                phoneMedia.position = c.position;
+            if (media.seekTarget < 0
+                    || Math.abs(c.position - media.seekTarget) <= 1000
+                    || Date.now() - media.seekAt > 1000) {
+                media.seekTarget = -1;
+                media.position = c.position;
             }
-            phoneMedia.mediaStatus = c.mediaStatus;
-            phoneMedia.playbackState = c.playbackState;
+            media.mediaStatus = c.mediaStatus;
+            media.playbackState = c.playbackState;
             break;
         case "playerTrack": // the gapless splice: the engine plays the next song already
-            phoneMedia.trackChanged(c.uri);
+            media.trackChanged(c.uri);
             break;
         case "playerError":
-            phoneMedia.errorOccurred(c.code, c.errorString);
+            media.errorOccurred(c.code, c.errorString);
             break;
         }
     }

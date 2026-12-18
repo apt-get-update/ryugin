@@ -129,6 +129,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        R.Api.client = "ryugin-sailfish" // Navidrome tells the phone's play queue from the desktop's
         askAudioClass()
         // Context properties from Go: unknown to qmllint.
         if (typeof goBridge !== "undefined") {

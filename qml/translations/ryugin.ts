@@ -759,5 +759,13 @@
         <source>This song could not play</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="ryugin-la-sync_queue">
+        <source>Same queue on every device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-de-sync_queue">
+        <source>Pause here, play on: your other device takes the queue, the song and the second (through Navidrome)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

@@ -1,5 +1,5 @@
-// The phone player's bridge protocol: commands up from QML, state/track/error down to it.
-// Pure data and mapping, so the host tests cover them; the cgo wiring is player_silica.go.
+// The player's bridge protocol: commands up from QML, state/track/error down to it.
+// Pure data and mapping, so the host tests cover them; the cgo wiring is player_engine.go.
 package main
 
 import "encoding/json"
