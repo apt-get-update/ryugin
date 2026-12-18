@@ -3,32 +3,27 @@ import Sailfish.Silica 1.0
 import "../../qml" as R
 
 // Ported from Sailfish.Media's MediaPlayerControlsPanel (Qt 5 only, not in Keel).
-DockedPanel {
+// Not a docked panel: it sits at the bottom of the page's own flickable, so its pull-up
+// menu (which finds that flickable) opens from a drag anywhere on the page, and the
+// whole page moves with the finger as one piece.
+Item {
     id: panel
 
     // The finger on the progress bar: the page must not swipe away under it.
     readonly property bool seeking: progress.down
-    // How far the pull-up menu is pulled, live with the finger and the menu's own snap: the
-    // page pushes its content up by this, so the whole window moves as one piece.
-    readonly property real menuExtra: Math.max(0, contentY - pushUpMenu._inactivePosition)
     readonly property bool _isLandscape: pageStack.currentPage !== null && pageStack.currentPage.isLandscape
 
     objectName: "playerPanel"
     width: _isLandscape ? parent.width - parent.height : parent.width
     x: parent.width - width
+    y: parent.height - height
     height: grid.height + (_isLandscape ? Theme.paddingLarge : 2 * Theme.paddingLarge)
-    contentHeight: height
-    flickableDirection: Flickable.VerticalFlick
-    dock: Dock.Bottom
-    open: true
-    onOpenChanged: if (!open) open = true // a swipe down closes a docked panel: the controls stay
 
     // MediaPlayerPanelBackground: the highlight, fading in from the top.
-    background: Rectangle {
+    Rectangle {
         id: glow
 
-        width: panel.width
-        height: panel.height
+        anchors.fill: parent
         color: Theme.rgba(palette.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
         gradient: Gradient {
             GradientStop { position: 0.0; color: "transparent" }

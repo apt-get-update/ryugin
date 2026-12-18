@@ -9,11 +9,6 @@ Page {
 
     readonly property var track: R.Player.current
 
-    // Pulling the pull-up menu pushes the whole content up with the finger: the cover
-    // (full-width) slides out of the top, in one piece with the panel. No Behavior: it
-    // would trail behind the finger.
-    property real push: page.isLandscape ? 0 : panel.menuExtra
-
     allowedOrientations: Orientation.All
     // While the finger seeks on the bar, no page swipe either way, as Jolla's busy pages
     // hold theirs; a drag on the cover is a song change, never a page turn (only off it).
@@ -30,21 +25,15 @@ Page {
         }
     }
 
+    // One flickable for the whole page: both pulleys move it all as one piece, and a drag
+    // anywhere (the queue under the cover too) opens either menu.
     SilicaFlickable {
-        id: flick
-
-        // How far the pull-down menu is pulled: the panel (outside this flickable) goes
-        // down by as much, so the window moves as one piece both ways.
-        readonly property real pulled: Math.max(0, pullDown._inactivePosition - contentY)
-
         anchors.fill: parent
         contentHeight: height
 
         ShareLink { id: shareLink }
 
         PullDownMenu {
-            id: pullDown
-
             MenuItem {
                 visible: R.Api.canShare && page.track !== null
                 //% "Share"
@@ -84,7 +73,6 @@ Page {
             width: Math.min(page.isLandscape ? page.height : page.width, room)
             height: width
             x: page.isLandscape ? 0 : (page.width - width) / 2
-            y: -page.push
             clip: true
 
             // Only watches the finger (no grab): the cover's own swipe still works.
@@ -167,9 +155,9 @@ Page {
             }
 
             x: page.isLandscape ? cover.width : 0
-            y: (page.isLandscape ? 0 : cover.height) - page.push
+            y: page.isLandscape ? 0 : cover.height
             width: page.width - x
-            height: page.height - panel.visibleSize - y // above the pull-up menu too, when open
+            height: page.height - panel.height - y
             clip: true
 
             Row {
@@ -299,11 +287,9 @@ Page {
                 }
             }
         }
-    }
 
-    PlayerPanel {
-        id: panel
-
-        transform: Translate { y: flick.pulled }
+        PlayerPanel {
+            id: panel
+        }
     }
 }
