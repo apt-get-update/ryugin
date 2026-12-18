@@ -8,9 +8,9 @@ DockedPanel {
 
     // The finger on the progress bar: the page must not swipe away under it.
     readonly property bool seeking: progress.down
-    // The pull-up menu's height when open: the page pushes its content up by this, so the
-    // cover slides out of the top instead of staying put (the reference's push-up).
-    readonly property real menuExtra: pushUpMenu.active ? pushUpMenu._activeHeight : 0
+    // How far the pull-up menu is pulled, live with the finger and the menu's own snap: the
+    // page pushes its content up by this, so the whole window moves as one piece.
+    readonly property real menuExtra: Math.max(0, contentY - pushUpMenu._inactivePosition)
     readonly property bool _isLandscape: pageStack.currentPage !== null && pageStack.currentPage.isLandscape
 
     objectName: "playerPanel"

@@ -548,6 +548,29 @@ TestCase {
         Nav.lyrics = false;
     }
 
+    // ---- The four actions: the glyph is drawn at rest, as on the phone; a hover that comes
+    // back while its animation still runs keeps it drawn (not the gold circle alone).
+    function test_home_action_glyphs() {
+        const home = create("HomePage.qml", { width: 1200, height: 800 });
+        const names = ["lucky", "radio", "playFavorites", "karaoke"];
+        const acts = names.map(function (n) { return findChild(home, n); });
+        tryVerify(function () { return acts.every(function (a) { return a.opacity === 1; }); }, 2000, "the entrance");
+        const glyphs = acts.map(function (a) {
+            return findChildren(a, "").filter(function (c) { return c.kind !== undefined && c.on !== undefined; })[0];
+        });
+        const drawn = glyphs.map(function (g) { return g.children.filter(function (c) { return c.visible; })[0]; });
+        drawn.forEach(function (d, i) { compare(d.opacity, 1, names[i] + ": the glyph at rest"); });
+        for (let i = 0; i < acts.length; i++) {
+            mouseMove(acts[i]);
+            tryVerify(function () { return glyphs[i].on; }, 1000, names[i] + ": the hover");
+            mouseMove(home, 10, 10);
+            mouseMove(acts[i]); // back at once, its animation still running
+            wait(300);
+            compare(drawn[i].opacity, 1, names[i] + ": a quick re-hover keeps the glyph");
+        }
+        mouseMove(home, 10, 10);
+    }
+
     // ---- Home's plays: at work until the songs come; none found, it says so. The queue's
     // end rolls the dice; the volume icon follows the volume.
     function test_home_play_answers() {
@@ -1322,6 +1345,7 @@ TestCase {
         verify(Theme.seed !== Qt.color("#3060c0"), "a colour for another cover is ignored");
         w.goCommand = JSON.stringify({ cmd: "coverColor", color: "#3060c0", url: Api.cover(Player.current.cover, 128), n: 3 });
         compare(Theme.seed, Qt.color("#3060c0"));
+        compare(Theme.settings.lastTone, Qt.color("#3060c0"), "kept: the next start opens in it");
         w.goCommand = JSON.stringify({ cmd: "coverColor", color: "#3060c0", wash: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGMUUDBgYGBgYmBgYGBgAAAEigBkY8dNNAAAAABJRU5ErkJggg==", url: Api.cover(Player.current.cover, 128), n: 6 });
         verify(Theme.wash.startsWith("data:image/png"));
 

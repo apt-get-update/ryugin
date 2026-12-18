@@ -328,6 +328,25 @@ ApplicationWindow {
         property var page
         property real last: -1e9
         property int ticks
+        property string panes
+
+        // Every page drawn (the stack's containers that are visible), as "name x,y op":
+        // a page drawn while the stack has settled, other than the current one, is a STRAY
+        // (two panes mixed together).
+        function drawn() {
+            var cur = pageStack._currentContainer
+            var all = cur && cur.parent ? cur.parent.children : []
+            var out = []
+            for (var i = 0; i < all.length; i++) {
+                var c = all[i]
+                if (c.page === undefined || !c.visible || c.opacity === 0)
+                    continue
+                var stray = c !== cur && !pageStack.busy && !pageStack.dragInProgress
+                out.push((stray ? "STRAY " : "") + (c.page ? c.page.objectName || String(c.source).split("/").pop() : "?")
+                         + " " + Math.round(c.x) + "," + Math.round(c.y) + " " + c.opacity.toFixed(2))
+            }
+            return out.join(" | ")
+        }
 
         function find(item) {
             for (var i = 0; item.children && i < item.children.length; i++) {
@@ -348,6 +367,11 @@ ApplicationWindow {
         onTriggered: {
             if (++ticks > 3750) {
                 stop()
+            }
+            var p = drawn()
+            if (p !== panes) {
+                panes = p
+                console.log("panes:", Date.now() % 100000, "busy", pageStack.busy, "drag", pageStack.dragInProgress, "|", p)
             }
             if (pageStack.currentPage && (page !== pageStack.currentPage || !view)) {
                 page = pageStack.currentPage

@@ -288,10 +288,11 @@ QtObject {
         outputName = device.description;
         if (outputLost(was, outputs) && playing)
             media.pause(); // first, so no note goes out of the speaker
-        if (phoneEngine) {
-            playerCmd({ action: "setDevice", sink: device.id });
+        // The phone's sink names no device, so the sound server moves it to
+        // each new default; pinning it here kept it on the speaker after an
+        // unplug, the DAC back in.
+        if (phoneEngine)
             return;
-        }
         output.device = device;
     }
     // The phone (the silica build) plays through Go's C engine; goEngine is its marker,

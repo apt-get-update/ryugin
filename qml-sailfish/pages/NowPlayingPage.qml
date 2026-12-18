@@ -1,4 +1,4 @@
-import QtQuick 2.6
+import QtQuick 2.15 // PointHandler
 import Sailfish.Silica 1.0
 import "../../qml" as R
 import "../components"
@@ -9,16 +9,18 @@ Page {
 
     readonly property var track: R.Player.current
 
-    // Opening the pull-up menu pushes the whole content up by the menu's height: the cover
-    // (full-width) slides out of the top, as the reference does, instead of staying put.
+    // Pulling the pull-up menu pushes the whole content up with the finger: the cover
+    // (full-width) slides out of the top, in one piece with the panel. No Behavior: it
+    // would trail behind the finger.
     property real push: page.isLandscape ? 0 : panel.menuExtra
-    Behavior on push { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
 
     allowedOrientations: Orientation.All
     // While the finger seeks on the bar, no page swipe either way, as Jolla's busy pages
     // hold theirs; a drag on the cover is a song change, never a page turn (only off it).
-    backNavigation: !panel.seeking && !cover.moving
-    forwardNavigation: !panel.seeking && !cover.moving
+    // Locked from the first touch on the cover: the page's swipe sees each move before the
+    // cover does, so waiting for cover.moving let a page turn slip through.
+    backNavigation: !panel.seeking && !coverTouch.active && !cover.moving
+    forwardNavigation: !panel.seeking && !coverTouch.active && !cover.moving
 
     onStatusChanged: {
         // Once: attached again on the way back (a quick swipe left then right), it replaced
@@ -29,12 +31,20 @@ Page {
     }
 
     SilicaFlickable {
+        id: flick
+
+        // How far the pull-down menu is pulled: the panel (outside this flickable) goes
+        // down by as much, so the window moves as one piece both ways.
+        readonly property real pulled: Math.max(0, pullDown._inactivePosition - contentY)
+
         anchors.fill: parent
         contentHeight: height
 
         ShareLink { id: shareLink }
 
         PullDownMenu {
+            id: pullDown
+
             MenuItem {
                 visible: R.Api.canShare && page.track !== null
                 //% "Share"
@@ -76,6 +86,9 @@ Page {
             x: page.isLandscape ? 0 : (page.width - width) / 2
             y: -page.push
             clip: true
+
+            // Only watches the finger (no grab): the cover's own swipe still works.
+            PointHandler { id: coverTouch }
 
             model: R.Player.queue
             pathItemCount: 3
@@ -290,5 +303,7 @@ Page {
 
     PlayerPanel {
         id: panel
+
+        transform: Translate { y: flick.pulled }
     }
 }
