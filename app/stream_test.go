@@ -642,6 +642,29 @@ func TestSongPlayerStops(t *testing.T) {
 	}
 }
 
+// The connection breaks while the relay writes: copyOut returns at the write error.
+// Direct, not a client that hangs up: under load the request's context wins that race.
+type brokenWriter struct{ header http.Header }
+
+func (w brokenWriter) Header() http.Header       { return w.header }
+func (w brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+func (w brokenWriter) WriteHeader(int)           {}
+
+func TestCopyOutWriteFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "song")
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), 100), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	d := &download{n: 100, total: 100, ready: true, done: true, wake: make(chan struct{})}
+	r, _ := http.NewRequest("GET", "http://127.0.0.1/", nil)
+	(&relay{}).copyOut(brokenWriter{http.Header{}}, r, d, f, 0, -1)
+}
+
 // The next song is downloaded once the one playing is there; a song played stops the
 // other downloads.
 func TestSongAhead(t *testing.T) {

@@ -60,6 +60,14 @@ if grep "^QWARN" "$tmp/log" | grep -v "PulseAudioService\|does not support raise
     exit 1
 fi
 
+# The desktop's conditions, set here so the run does not depend on the session that starts
+# it: qt6ct names the icon theme (hicolor, no config of its own), Umbriel the window border.
+# A stub umbriel first in PATH: the border rule is written for the test, not the real one.
+mkdir "$tmp/bin"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/umbriel"
+chmod +x "$tmp/bin/umbriel"
+export PATH="$tmp/bin:$PATH" QT_QPA_PLATFORMTHEME=qt6ct XDG_CURRENT_DESKTOP=umbriel
+
 # The real program, 6 s against the mock: Go, the tray, the global menu and Main.qml
 # together must start without a QML error. No session bus, so a running player is not
 # asked to show itself instead.
