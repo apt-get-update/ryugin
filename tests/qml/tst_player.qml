@@ -15,10 +15,16 @@ TestCase {
         id: fakeBridge
         objectName: ""
         property string last: "" // the last message for Go, not for the engine
+        property var cmds: [] // every engine command, in order
         onObjectNameChanged: {
             const m = fakeBridge.objectName;
-            if (m !== "" && JSON.parse(m).cmd !== "player")
-                last = m;
+            if (m !== "") {
+                const j = JSON.parse(m);
+                if (j.cmd !== "player")
+                    last = m;
+                else
+                    cmds.push(j);
+            }
         }
     }
     QtObject { id: heart; property bool liked: Player.current !== null && Player.current.starred }
@@ -33,7 +39,10 @@ TestCase {
         mock.connect();
         Player.repeat = "off";
         Player.settings.karaoke = false;
+        Player.settings.replayGain = false;
+        Player.settings.rgPreamp = 0;
         Player.bridge = null;
+        fakeBridge.cmds = [];
         Player.media.seekTarget = -1; // a seek in flight must not leak into the next test
         Player.media.playbackState = MediaPlayer.StoppedState; // nor the engine's last state (no Go here)
         Player.media.mediaStatus = MediaPlayer.NoMedia;
@@ -970,5 +979,60 @@ TestCase {
         } finally {
             mock.resetQueue();
         }
+    }
+
+    // ---- ReplayGain: album gain beside the same album, track gain alone, off by default.
+    function test_rg_mode_follows_the_album_neighbours() {
+        Player.settings.replayGain = true;
+        const l = tracks(4);
+        l[1].albumId = "b";
+        l[2].albumId = "b"; // s1 and s2 share an album; s0 and s3 stand alone
+        Player.play(l, 0);
+        compare(Player.rgModeFor(0), 1);
+        compare(Player.rgModeFor(1), 2);
+        compare(Player.rgModeFor(2), 2);
+        compare(Player.rgModeFor(3), 1);
+        compare(Player.rgModeFor(-1), 0);
+        compare(Player.rgModeFor(4), 0);
+        Player.settings.replayGain = false;
+        compare(Player.rgModeFor(1), 0, "off: no mode at all");
+    }
+    function test_rg_no_album_never_matches() {
+        Player.settings.replayGain = true;
+        const l = tracks(2);
+        l[0].albumId = "";
+        l[1].albumId = "";
+        Player.play(l, 0);
+        compare(Player.rgModeFor(0), 1);
+        compare(Player.rgModeFor(1), 1);
+    }
+    function test_rg_play_sends_the_mode() {
+        Player.bridge = fakeBridge;
+        Player.settings.replayGain = true;
+        fakeBridge.cmds = [];
+        Player.play(tracks(2), 1); // a new source, so setUri goes out
+        const u = fakeBridge.cmds.filter(function (c) { return c.action === "setUri"; });
+        compare(u.length, 1);
+        compare(u[0].rg, 2, "the neighbour is the same album");
+        Player.settings.replayGain = false;
+        fakeBridge.cmds = [];
+        Player.play(tracks(2), 0);
+        const v = fakeBridge.cmds.filter(function (c) { return c.action === "setUri"; });
+        compare(v[0].rg, 0, "off: the engine gets no filter");
+    }
+    function test_rg_setting_applies_live() {
+        Player.bridge = fakeBridge;
+        Player.play(tracks(2), 0);
+        fakeBridge.cmds = [];
+        Player.settings.replayGain = true;
+        const set = fakeBridge.cmds.filter(function (c) { return c.action === "setRg"; });
+        compare(set.length, 1);
+        compare(set[0].rg, 2);
+        compare(set[0].preamp, 0);
+        const nxt = fakeBridge.cmds.filter(function (c) { return c.action === "setNextUri"; });
+        compare(nxt[nxt.length - 1].rg, 2, "the next song is re-armed with its own mode");
+        Player.settings.rgPreamp = 3;
+        const all = fakeBridge.cmds.filter(function (c) { return c.action === "setRg"; });
+        compare(all[all.length - 1].preamp, 3);
     }
 }

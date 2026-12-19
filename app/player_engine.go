@@ -67,9 +67,11 @@ func (e *engine) route(handle func(string)) func(string) {
 func (e *engine) do(cmd playerCmd) {
 	switch cmd.Action {
 	case "setUri":
-		cString(cmd.URI, func(c *C.char) { C.player_set_uri(e.p, c) })
+		cString(cmd.URI, func(c *C.char) { C.player_set_uri(e.p, c, C.int(cmd.Rg)) })
 	case "setNextUri":
-		cString(cmd.URI, func(c *C.char) { C.player_set_next_uri(e.p, c) })
+		cString(cmd.URI, func(c *C.char) { C.player_set_next_uri(e.p, c, C.int(cmd.Rg)) })
+	case "setRg":
+		C.player_set_rg(e.p, C.int(cmd.Rg), C.double(cmd.Preamp))
 	case "play":
 		C.player_play(e.p)
 	case "pause":

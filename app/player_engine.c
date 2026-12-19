@@ -24,8 +24,11 @@ struct Player {
 	GSource *bus_source; // owned watch on ctx
 	GSource *pos_source; // owned 100 ms timeout on ctx
 
-	GMutex lock;       // guards next_uri (streaming thread vs loop thread)
+	GMutex lock;       // guards next_uri, next_rg and rgvol (streaming thread vs loop thread)
 	char *next_uri;    // owned; NULL or "" = none
+	int next_rg;       // the next song's ReplayGain mode, applied at the splice
+	GstElement *rgvol; // borrowed: playbin's audio-filter ref keeps it alive; NULL = off
+	double preamp;     // dB added to the tag's gain (settings)
 	char *sink_factory; // owned; "pulsesink", or $RYUGIN_AUDIOSINK
 	char *device;      // owned; "" = server default (no pin)
 
@@ -46,14 +49,18 @@ typedef struct {
 	Player *p;
 	char *str;
 	long ms;
+	int rg;       // ReplayGain mode (setUri/setNextUri/setRg)
+	double preamp; // dB (setRg)
 } Cmd;
 
-static Cmd *cmd_new(Player *p, const char *str, long ms)
+static Cmd *cmd_new(Player *p, const char *str, long ms, int rg, double preamp)
 {
 	Cmd *c = g_new0(Cmd, 1);
 	c->p = p;
 	c->str = g_strdup(str);
 	c->ms = ms;
+	c->rg = rg;
+	c->preamp = preamp;
 	return c;
 }
 
@@ -129,7 +136,61 @@ static void install_sink(Player *p, GstElement *sink)
 	gst_object_unref(sink);
 }
 
+// --- ReplayGain: rgvolume ! rglimiter as playbin's audio-filter --------------
+//
+// rgvolume reads the stream's own ReplayGain / R128 tags (R128 wins when both
+// are there), so the gain switches sample-exact at the gapless splice — no
+// server round-trip, no second gain stage. album-mode picks the album gain over
+// the track gain. rglimiter keeps a positive gain from clipping. Off = no filter
+// in the pipeline at all, bit-perfect as before.
+
+// Build the filter bin and hand it to playbin (which owns it, as the sink).
+// Returns the rgvolume inside, borrowed: playbin's ref keeps it alive while
+// installed. NULL when the plugin is missing — playback then stays unfiltered.
+static GstElement *make_rg(Player *p)
+{
+	GstElement *vol = gst_element_factory_make("rgvolume", "rg-volume");
+	GstElement *lim = gst_element_factory_make("rglimiter", "rg-limiter");
+	if (!vol || !lim) {
+		if (vol)
+			gst_object_unref(vol);
+		if (lim)
+			gst_object_unref(lim);
+		return NULL;
+	}
+	g_object_set(vol, "pre-amp", p->preamp, NULL);
+	GstElement *bin = gst_bin_new("rg-bin");
+	gst_bin_add_many(GST_BIN(bin), vol, lim, NULL);
+	gst_element_link(vol, lim);
+	GstPad *sink = gst_element_get_static_pad(vol, "sink");
+	GstPad *src = gst_element_get_static_pad(lim, "src");
+	gst_element_add_pad(bin, gst_ghost_pad_new("sink", sink));
+	gst_element_add_pad(bin, gst_ghost_pad_new("src", src));
+	gst_object_unref(sink);
+	gst_object_unref(src);
+	gst_object_ref_sink(bin);
+	g_object_set(p->playbin, "audio-filter", bin, NULL);
+	gst_object_unref(bin); // playbin took its own ref
+	return vol;
+}
+
+// Match the filter to the mode: install, remove, or just retune. The lock is
+// held: the streaming thread reads rgvol at the splice.
+static void rg_install(Player *p, int mode)
+{
+	if (mode > 0 && !p->rgvol) {
+		p->rgvol = make_rg(p);
+	} else if (mode == 0 && p->rgvol) {
+		g_object_set(p->playbin, "audio-filter", NULL, NULL);
+		p->rgvol = NULL;
+	}
+	if (p->rgvol)
+		g_object_set(p->rgvol, "album-mode", mode == PlayerRgAlbum, "pre-amp", p->preamp, NULL);
+}
+
 // --- streaming thread: the one pure-C gapless handler ---------------------
+
+static gboolean do_rg_at_splice(gpointer d); // defined with the loop-thread commands
 
 typedef struct {
 	Player *p;
@@ -160,12 +221,18 @@ static void on_about_to_finish(GstElement *playbin, gpointer d)
 	g_mutex_lock(&p->lock);
 	char *next = p->next_uri;
 	p->next_uri = NULL;
+	int nrg = p->next_rg;
+	if (p->rgvol) // the gain flips with the splice, sample-exact
+		g_object_set(p->rgvol, "album-mode", nrg == PlayerRgAlbum, NULL);
+	int fix = (nrg > 0 && !p->rgvol) || (nrg == 0 && p->rgvol);
 	g_mutex_unlock(&p->lock);
 	if (!next || !*next) {
 		g_free(next);
 		return; // empty: let playbin reach EOS
 	}
 	g_object_set(playbin, "uri", next, NULL);
+	if (fix) // the filter itself must appear or go: the loop thread does that
+		post(p, do_rg_at_splice, cmd_new(p, NULL, 0, nrg, 0));
 	TrackEvent *t = g_new0(TrackEvent, 1);
 	t->p = p;
 	t->uri = next;
@@ -243,6 +310,9 @@ static gboolean do_set_uri(gpointer d)
 {
 	Cmd *c = d;
 	Player *p = c->p;
+	g_mutex_lock(&p->lock);
+	rg_install(p, c->rg); // before the rebuild below, so the filter is in the new chain
+	g_mutex_unlock(&p->lock);
 	gst_element_set_state(p->playbin, GST_STATE_READY); // stop current, async preroll next
 	g_object_set(p->playbin, "uri", c->str, NULL);
 	p->status = PlayerLoading;
@@ -259,6 +329,32 @@ static gboolean do_set_next_uri(gpointer d)
 	g_mutex_lock(&p->lock);
 	g_free(p->next_uri);
 	p->next_uri = g_strdup(c->str && *c->str ? c->str : NULL);
+	p->next_rg = c->rg;
+	g_mutex_unlock(&p->lock);
+	return G_SOURCE_REMOVE;
+}
+
+// The splice asked for a filter the current chain does not have (the setting
+// changed mid-song): install or remove it on the loop thread. playbin may hold
+// the change until the next rebuild; the album-mode flip already happened.
+static gboolean do_rg_at_splice(gpointer d)
+{
+	Cmd *c = d;
+	Player *p = c->p;
+	g_mutex_lock(&p->lock);
+	rg_install(p, c->rg);
+	g_mutex_unlock(&p->lock);
+	return G_SOURCE_REMOVE;
+}
+
+// Live settings change: mode + pre-amp on the current song.
+static gboolean do_set_rg(gpointer d)
+{
+	Cmd *c = d;
+	Player *p = c->p;
+	g_mutex_lock(&p->lock);
+	p->preamp = c->preamp;
+	rg_install(p, c->rg);
 	g_mutex_unlock(&p->lock);
 	return G_SOURCE_REMOVE;
 }
@@ -320,39 +416,44 @@ static gboolean do_set_device(gpointer d)
 
 // --- public API (any thread; commands run on the loop thread) ---------------
 
-void player_set_uri(Player *p, const char *uri)
+void player_set_uri(Player *p, const char *uri, int rg)
 {
-	post(p, do_set_uri, cmd_new(p, uri, 0));
+	post(p, do_set_uri, cmd_new(p, uri, 0, rg, 0));
 }
 
-void player_set_next_uri(Player *p, const char *uri)
+void player_set_next_uri(Player *p, const char *uri, int rg)
 {
-	post(p, do_set_next_uri, cmd_new(p, uri, 0));
+	post(p, do_set_next_uri, cmd_new(p, uri, 0, rg, 0));
+}
+
+void player_set_rg(Player *p, int rg, double preamp)
+{
+	post(p, do_set_rg, cmd_new(p, NULL, 0, rg, preamp));
 }
 
 void player_play(Player *p)
 {
-	post(p, do_play, cmd_new(p, NULL, 0));
+	post(p, do_play, cmd_new(p, NULL, 0, 0, 0));
 }
 
 void player_pause(Player *p)
 {
-	post(p, do_pause, cmd_new(p, NULL, 0));
+	post(p, do_pause, cmd_new(p, NULL, 0, 0, 0));
 }
 
 void player_stop(Player *p)
 {
-	post(p, do_stop, cmd_new(p, NULL, 0));
+	post(p, do_stop, cmd_new(p, NULL, 0, 0, 0));
 }
 
 void player_seek(Player *p, long ms)
 {
-	post(p, do_seek, cmd_new(p, NULL, ms));
+	post(p, do_seek, cmd_new(p, NULL, ms, 0, 0));
 }
 
 void player_set_device(Player *p, const char *sink_name)
 {
-	post(p, do_set_device, cmd_new(p, sink_name, 0));
+	post(p, do_set_device, cmd_new(p, sink_name, 0, 0, 0));
 }
 
 // --- lifecycle -------------------------------------------------------------

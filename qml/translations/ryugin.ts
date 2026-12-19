@@ -767,5 +767,29 @@
         <source>Pause here, play on: your other device takes the queue, the song and the second (through Navidrome)</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="ryugin-la-replaygain">
+        <source>Even volume (ReplayGain)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-de-replaygain">
+        <source>The songs&apos; own ReplayGain tags: album gain within an album, track gain otherwise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-rg_preamp">
+        <source>Pre-amp</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-de-rg_preamp">
+        <source>dB added to the tag&apos;s gain</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-db_unit">
+        <source>dB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-rg_db">
+        <source>%1 dB</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

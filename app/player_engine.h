@@ -39,10 +39,18 @@ typedef void (*PlayerStateFn)(void *ud, long pos_ms, long dur_ms, int state, int
 typedef void (*PlayerTrackFn)(void *ud, const char *new_uri); // gapless splice happened
 typedef void (*PlayerErrorFn)(void *ud, int code, const char *msg);
 
+// ReplayGain modes for player_set_uri / player_set_next_uri / player_set_rg.
+enum {
+	PlayerRgOff   = 0, // no gain: the filter is not in the pipeline
+	PlayerRgTrack = 1, // the stream's track gain (R128 album gain when tagged)
+	PlayerRgAlbum = 2  // the stream's album gain
+};
+
 Player *player_new(PlayerStateFn, PlayerTrackFn, PlayerErrorFn, void *ud);
 void player_free(Player *);                          // quit loop, join thread, unref all, 0 leaks
-void player_set_uri(Player *, const char *uri);      // new song: stop, set, async preroll
-void player_set_next_uri(Player *, const char *uri); // cached for about-to-finish; ""=none
+void player_set_uri(Player *, const char *uri, int rg);      // new song: stop, set, async preroll
+void player_set_next_uri(Player *, const char *uri, int rg); // cached for about-to-finish; ""=none
+void player_set_rg(Player *, int rg, double preamp); // live: mode + pre-amp (dB) on the current song
 void player_play(Player *);
 void player_pause(Player *);
 void player_stop(Player *);

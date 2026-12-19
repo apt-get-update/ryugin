@@ -20,6 +20,7 @@ func TestParsePlayerCmd(t *testing.T) {
 		{`{"cmd":"player","action":"stop"}`, true, "stop"},
 		{`{"cmd":"player","action":"seek","ms":1234}`, true, "seek"},
 		{`{"cmd":"player","action":"setDevice","sink":"bluez_sink"}`, true, "setDevice"},
+		{`{"cmd":"player","action":"setRg","rg":2,"preamp":1.5}`, true, "setRg"},
 		{`{"cmd":"player","action":"bogus"}`, true, "bogus"}, // consumed, a no-op in the engine
 		{`{"cmd":"coverColor","url":"x"}`, false, ""},
 		{`{"status":"Playing","position":0}`, false, ""},
@@ -35,12 +36,17 @@ func TestParsePlayerCmd(t *testing.T) {
 }
 
 func TestParsePlayerCmdFields(t *testing.T) {
-	cmd, ok := parsePlayerCmd(`{"cmd":"player","action":"setUri","uri":"file:///a.flac","ms":5,"sink":"s","nonce":0.1}`)
+	cmd, ok := parsePlayerCmd(`{"cmd":"player","action":"setUri","uri":"file:///a.flac","ms":5,"sink":"s","rg":2,"preamp":1.5,"nonce":0.1}`)
 	if !ok {
 		t.Fatal("a player command was not recognised")
 	}
-	if cmd.URI != "file:///a.flac" || cmd.Ms != 5 || cmd.Sink != "s" {
-		t.Errorf("fields = %+v, want uri=file:///a.flac ms=5 sink=s", cmd)
+	if cmd.URI != "file:///a.flac" || cmd.Ms != 5 || cmd.Sink != "s" || cmd.Rg != 2 || cmd.Preamp != 1.5 {
+		t.Errorf("fields = %+v, want uri=file:///a.flac ms=5 sink=s rg=2 preamp=1.5", cmd)
+	}
+	// absent rg/preamp mean off and no added gain
+	cmd, ok = parsePlayerCmd(`{"cmd":"player","action":"play"}`)
+	if !ok || cmd.Rg != 0 || cmd.Preamp != 0 {
+		t.Errorf("defaults = %+v ok=%v, want rg=0 preamp=0", cmd, ok)
 	}
 }
 

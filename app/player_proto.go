@@ -21,13 +21,16 @@ const (
 	statusInvalid    = 7
 )
 
-// playerCmd is a command from QML: {cmd:"player", action:..., uri?, ms?, sink?}.
+// playerCmd is a command from QML: {cmd:"player", action:..., uri?, ms?, sink?, rg?, preamp?}.
+// rg is the ReplayGain mode (0 off, 1 track, 2 album); preamp the dB added to it.
 type playerCmd struct {
-	Cmd    string `json:"cmd"`
-	Action string `json:"action"`
-	URI    string `json:"uri"`
-	Ms     int64  `json:"ms"`
-	Sink   string `json:"sink"`
+	Cmd    string  `json:"cmd"`
+	Action string  `json:"action"`
+	URI    string  `json:"uri"`
+	Ms     int64   `json:"ms"`
+	Sink   string  `json:"sink"`
+	Rg     int     `json:"rg"`
+	Preamp float64 `json:"preamp"`
 }
 
 // parsePlayerCmd reads a bridge message; ok when it is a player command. Any action counts:

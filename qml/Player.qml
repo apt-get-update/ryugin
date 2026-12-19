@@ -83,6 +83,8 @@ QtObject {
         property bool mobileData: false // the lyrics sweep and the next song's download on mobile data too
         property bool syncQueue: true // the queue shared with the other devices (Navidrome's play queue)
         property string queueStamp: "" // the server's "changed" of the last play queue seen there
+        property bool replayGain: false // even volume between songs: the engine's rgvolume reads the tags
+        property real rgPreamp: 0 // dB added to the tag's gain (-12..12)
     }
     readonly property Prefs settings: Prefs {}
     // Navidrome only keeps recent albums.
@@ -327,7 +329,7 @@ QtObject {
             duration = 0;
             if (adopting)
                 return;
-            p.playerCmd(source === "" ? { action: "stop" } : { action: "setUri", uri: source });
+            p.playerCmd(source === "" ? { action: "stop" } : { action: "setUri", uri: source, rg: p.rgModeFor(index) });
         }
         onPositionChanged: p.tick()
         onDurationChanged: p.albumLyrics()
@@ -670,7 +672,29 @@ QtObject {
         const next = repeat === "one" ? null : nextSong();
         const uri = next && current && next.id !== current.id ? Api.stream(next.id) : "";
         media.nextUri = uri; // the mirror keeps it, so the host tests read it
-        playerCmd({ action: "setNextUri", uri: uri });
+        playerCmd({ action: "setNextUri", uri: uri, rg: uri === "" ? 0 : rgModeFor(queue.indexOf(next)) });
+    }
+    // ReplayGain mode for the song at queue index i: off, or album gain when a
+    // neighbour in the queue is the same album (auto mode), else track gain.
+    // Songs without an album never match each other.
+    function rgModeFor(i) {
+        if (!settings.replayGain || i < 0 || i >= queue.length)
+            return 0;
+        const s = queue[i];
+        const album = s.albumId !== "" &&
+            ((i > 0 && queue[i - 1].albumId === s.albumId) ||
+             (i + 1 < queue.length && queue[i + 1].albumId === s.albumId));
+        return album ? 2 : 1;
+    }
+    // The setting applies live to the song playing; the next one is re-armed
+    // with its own mode. At start the saved pre-amp reaches the engine too.
+    readonly property bool replayGain: settings.replayGain
+    onReplayGainChanged: applyRg()
+    readonly property real rgPreamp: settings.rgPreamp
+    onRgPreampChanged: applyRg()
+    function applyRg() {
+        playerCmd({ action: "setRg", rg: rgModeFor(index), preamp: settings.rgPreamp });
+        refreshNext();
     }
     // A command to the engine (Go routes cmd "player"); nonce: a new value each
     // time, so the bridge always sees a change (as report and the volume commands).
@@ -858,6 +882,7 @@ QtObject {
     onBridgeChanged: {
         lookServerCovers();
         sweep();
+        applyRg(); // the saved ReplayGain setting reaches the engine
     }
     readonly property Connections apiConfigured: Connections {
         target: Api

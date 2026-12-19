@@ -167,6 +167,26 @@ Page {
                 checked: R.Player.settings.syncQueue
                 onCheckedChanged: R.Player.settings.syncQueue = checked
             }
+            TextSwitch {
+                //% "Even volume (ReplayGain)"
+                text: qsTrId("ryugin-la-replaygain")
+                //% "The songs' own ReplayGain tags: album gain within an album, track gain otherwise"
+                description: qsTrId("ryugin-de-replaygain")
+                checked: R.Player.settings.replayGain
+                onCheckedChanged: R.Player.settings.replayGain = checked
+            }
+            Slider {
+                width: parent.width
+                visible: R.Player.settings.replayGain
+                label: /*% "Pre-amp" */ qsTrId("ryugin-la-rg_preamp")
+                minimumValue: -12
+                maximumValue: 12
+                stepSize: 1
+                value: R.Player.settings.rgPreamp
+                //% "%1 dB"
+                valueText: qsTrId("ryugin-la-rg_db").arg(value)
+                onReleased: R.Player.settings.rgPreamp = value
+            }
             Slider {
                 width: parent.width
                 //% "Cache size"

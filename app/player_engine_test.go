@@ -58,8 +58,9 @@ func TestEngine(t *testing.T) {
 	if other != `{"status":"Playing"}` {
 		t.Fatal("not a player command: not handed on")
 	}
-	cmd("setUri", `"uri":"`+a+`"`)
-	cmd("setNextUri", `"uri":"`+b+`"`)
+	cmd("setRg", `"rg":1,"preamp":0`)
+	cmd("setUri", `"uri":"`+a+`","rg":1`)
+	cmd("setNextUri", `"uri":"`+b+`","rg":1`)
 	cmd("play", `"ms":0`)
 	waitFor("the splice to b", func(m map[string]any) bool { return m["cmd"] == "playerTrack" && m["uri"] == b })
 	waitFor("the end", func(m map[string]any) bool { return m["mediaStatus"] == statusEndOfMedia })

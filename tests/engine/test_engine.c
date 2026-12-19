@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #include "player_engine.h"
 
@@ -337,8 +338,8 @@ static void test_splice(const char *dir)
 	Player *p = player_new(state_cb, track_cb, error_cb, &c);
 	set_sink(p, make_render_bin(out));
 	char *ua = uri_for(a), *ub = uri_for(b);
-	player_set_uri(p, ua);
-	player_set_next_uri(p, ub);
+	player_set_uri(p, ua, PlayerRgOff);
+	player_set_next_uri(p, ub, PlayerRgOff);
 	player_play(p);
 	check(wait_for(&c, pred_track, WAIT_MS), "track callback fired (splice)");
 	check(wait_for(&c, pred_eos, WAIT_MS), "reached EndOfMedia after B");
@@ -380,8 +381,8 @@ static void test_pts(const char *dir)
 	gst_object_unref(pad);
 
 	char *ua = uri_for(a), *ub = uri_for(b);
-	player_set_uri(p, ua);
-	player_set_next_uri(p, ub);
+	player_set_uri(p, ua, PlayerRgOff);
+	player_set_next_uri(p, ub, PlayerRgOff);
 	player_play(p);
 	check(wait_for(&c, pred_track, WAIT_MS), "track callback fired (splice)");
 	check(wait_for(&c, pred_eos, WAIT_MS), "reached EndOfMedia");
@@ -438,8 +439,8 @@ static void test_eos_empty(const char *dir)
 	Player *p = player_new(state_cb, track_cb, error_cb, &c);
 	set_sink(p, make_fakesink(0));
 	char *ua = uri_for(a);
-	player_set_uri(p, ua);
-	player_set_next_uri(p, ""); // none
+	player_set_uri(p, ua, PlayerRgOff);
+	player_set_next_uri(p, "", PlayerRgOff); // none
 	player_play(p);
 	check(wait_for(&c, pred_eos, WAIT_MS), "EndOfMedia at end of A");
 	check(!c.got_track, "no track callback (no next)");
@@ -461,11 +462,11 @@ static void test_replace(const char *dir)
 	Player *p = player_new(state_cb, track_cb, error_cb, &c);
 	set_sink(p, make_fakesink(1)); // sync=true: realtime, so we can replace mid-play
 	char *ua = uri_for(a), *ub = uri_for(b);
-	player_set_uri(p, ua);
+	player_set_uri(p, ua, PlayerRgOff);
 	player_play(p);
 	check(wait_for(&c, pred_playing, WAIT_MS), "A playing");
 	check(wait_for(&c, pred_pos_over, WAIT_MS), "A position advanced");
-	player_set_uri(p, ub); // replace mid-play
+	player_set_uri(p, ub, PlayerRgOff); // replace mid-play
 	check(wait_for(&c, pred_eos, WAIT_MS), "B played to EndOfMedia after replace");
 	check(!c.got_track, "manual replace is not a gapless track event");
 	check(!c.got_error, "no engine error on replace");
@@ -487,7 +488,7 @@ static void test_commands(const char *dir)
 	Player *p = player_new(state_cb, track_cb, error_cb, &c);
 	set_sink(p, make_fakesink(1));
 	char *ua = uri_for(a);
-	player_set_uri(p, ua);
+	player_set_uri(p, ua, PlayerRgOff);
 	player_play(p);
 	check(wait_for(&c, pred_playing, WAIT_MS), "playing");
 	check(wait_for(&c, pred_pos_over, WAIT_MS), "position advanced");
@@ -517,7 +518,7 @@ static void test_device(const char *dir)
 	player_test_set_sink_factory(p, "fakesink"); // recreate path without a sound server
 	set_sink(p, make_fakesink(0));
 	char *ua = uri_for(a);
-	player_set_uri(p, ua);
+	player_set_uri(p, ua, PlayerRgOff);
 	player_play(p);
 	check(wait_for(&c, pred_playing, WAIT_MS), "playing");
 	for (int i = 0; i < 5; i++) {
@@ -528,6 +529,138 @@ static void test_device(const char *dir)
 	player_free(p);
 	g_free(ua);
 	ctx_clear(&c);
+}
+
+// --- [6] ReplayGain: the stream's tags set the gain, per track across the splice ---
+
+// A sine FLAC of num_buffers*SPB samples carrying ReplayGain tags (flacenc
+// writes them as Vorbis comments; flacdec sends them back as tag events, which
+// rgvolume reads). Same shape as make_wav, so the sample count is exact.
+static int gen_flac_rg(const char *path, int num_buffers, double tg, double ag, double vol)
+{
+	GstElement *pipe = gst_pipeline_new("gen");
+	GstElement *src = gst_element_factory_make("audiotestsrc", NULL);
+	GstElement *caps = gst_element_factory_make("capsfilter", NULL);
+	GstElement *enc = gst_element_factory_make("flacenc", NULL);
+	GstElement *sink = gst_element_factory_make("filesink", NULL);
+	g_object_set(src, "wave", 0, "num-buffers", num_buffers,
+		"samplesperbuffer", SPB, "is-live", FALSE, "volume", vol, NULL);
+	GstCaps *c = gst_caps_new_simple("audio/x-raw", "format", G_TYPE_STRING, "S16LE",
+		"rate", G_TYPE_INT, RATE, "channels", G_TYPE_INT, 1, NULL);
+	g_object_set(caps, "caps", c, NULL);
+	gst_caps_unref(c);
+	g_object_set(sink, "location", path, "sync", FALSE, "async", FALSE, NULL);
+	GstTagList *tags = gst_tag_list_new_empty();
+	gst_tag_list_add(tags, GST_TAG_MERGE_REPLACE,
+		GST_TAG_TRACK_GAIN, tg, GST_TAG_ALBUM_GAIN, ag,
+		GST_TAG_TRACK_PEAK, 1.0, GST_TAG_ALBUM_PEAK, 1.0, NULL);
+	gst_tag_setter_merge_tags(GST_TAG_SETTER(enc), tags, GST_TAG_MERGE_REPLACE);
+	gst_tag_list_unref(tags);
+	gst_bin_add_many(GST_BIN(pipe), src, caps, enc, sink, NULL);
+	gst_element_link_many(src, caps, enc, sink, NULL);
+	int ok = pipeline_to_eos(pipe, WAIT_MS);
+	gst_object_unref(pipe);
+	return ok;
+}
+
+// RMS of the S16 samples in [from,to) seconds of a 44-byte-header WAV. A sine
+// of amplitude A has RMS A/sqrt(2); a gain of g dB scales it by 10^(g/20).
+static double rms_region(const char *path, double from, double to)
+{
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return -1;
+	long a = (long)(from * RATE), b = (long)(to * RATE);
+	fseek(f, 44 + a * 2, SEEK_SET);
+	double sum = 0;
+	long n = 0;
+	for (long i = a; i < b; i++) {
+		int16_t s;
+		if (fread(&s, 2, 1, f) != 1)
+			break;
+		sum += (double)s * (double)s;
+		n++;
+	}
+	fclose(f);
+	return n ? sqrt(sum / n) : -1;
+}
+
+static int near(double got, double want, double tol)
+{
+	return got > 0 && fabs(got - want) <= tol * want;
+}
+
+// Render A->B through the engine with the given mode and pre-amp. The songs
+// are n*SPB samples each; return the rendered frame count and each region's RMS.
+static long rg_run(const char *a, const char *b, const char *out, int mode,
+		   double preamp, long n, double *ra, double *rb)
+{
+	Ctx c;
+	ctx_init(&c);
+	Player *p = player_new(state_cb, track_cb, error_cb, &c);
+	set_sink(p, make_render_bin(out));
+	char *ua = uri_for(a), *ub = uri_for(b);
+	player_set_rg(p, mode, preamp);
+	player_set_uri(p, ua, mode);
+	player_set_next_uri(p, ub, mode);
+	player_play(p);
+	check(wait_for(&c, pred_track, WAIT_MS), "track callback fired (RG splice)");
+	check(wait_for(&c, pred_eos, WAIT_MS), "reached EndOfMedia (RG splice)");
+	check(!c.got_error, "no engine error (RG splice)");
+	player_stop(p);
+	player_free(p);
+	g_free(ua);
+	g_free(ub);
+	ctx_clear(&c);
+	double t = (double)n / RATE;
+	*ra = rms_region(out, 0, t);
+	*rb = rms_region(out, t, 2 * t);
+	return wav_frames(out);
+}
+
+static void test_rg(const char *dir)
+{
+	printf("[6] ReplayGain: the stream's tags set the gain, per track across the splice\n");
+	char a[512], b[512], out[512];
+	snprintf(a, sizeof a, "%s/rga.flac", dir);
+	snprintf(b, sizeof b, "%s/rgb.flac", dir);
+	snprintf(out, sizeof out, "%s/rgout.wav", dir);
+	const int nb = 44; // 44*SPB samples each, ~1 s
+	check(gen_flac_rg(a, nb, -12.0, -6.0, 1.0), "generate A (track -12 dB, album -6 dB)");
+	check(gen_flac_rg(b, nb, -6.0, -12.0, 1.0), "generate B (track -6 dB, album -12 dB)");
+	long n = (long)nb * SPB;
+	double full = 32767.0 / sqrt(2.0); // the sine's RMS at unity gain
+
+	// Off: no filter, the tags are ignored, bit-perfect as before.
+	double ra, rb;
+	long got = rg_run(a, b, out, PlayerRgOff, 0, n, &ra, &rb);
+	check(got == 2 * n, "off: gapless frames preserved");
+	check(near(ra, full, 0.05) && near(rb, full, 0.05), "off: unity gain despite the tags");
+
+	// Track mode: each song's own track gain, switched at the splice.
+	got = rg_run(a, b, out, PlayerRgTrack, 0, n, &ra, &rb);
+	check(got == 2 * n, "track: gapless frames preserved");
+	check(near(ra, full * pow(10, -12.0 / 20), 0.05), "track: A at its track gain (-12 dB)");
+	check(near(rb, full * pow(10, -6.0 / 20), 0.05), "track: B at its track gain (-6 dB)");
+
+	// Album mode: the same files, the album gains — the mode flipped at the splice.
+	got = rg_run(a, b, out, PlayerRgAlbum, 0, n, &ra, &rb);
+	check(got == 2 * n, "album: gapless frames preserved");
+	check(near(ra, full * pow(10, -6.0 / 20), 0.05), "album: A at its album gain (-6 dB)");
+	check(near(rb, full * pow(10, -12.0 / 20), 0.05), "album: B at its album gain (-12 dB)");
+
+	// Pre-amp: +6 dB on top of the track gain. A quieter sine (peak -12 dBFS):
+	// rglimiter's soft knee starts at -6 dBFS, so it stays out of the way and
+	// the expected gains are exact.
+	char a2[512], b2[512];
+	snprintf(a2, sizeof a2, "%s/rga2.flac", dir);
+	snprintf(b2, sizeof b2, "%s/rgb2.flac", dir);
+	check(gen_flac_rg(a2, nb, -12.0, -6.0, 0.25), "generate quiet A");
+	check(gen_flac_rg(b2, nb, -6.0, -12.0, 0.25), "generate quiet B");
+	double quiet = full * 0.25;
+	got = rg_run(a2, b2, out, PlayerRgTrack, 6.0, n, &ra, &rb);
+	check(near(ra, quiet * pow(10, -6.0 / 20), 0.05), "pre-amp: A at -12+6 dB");
+	check(near(rb, quiet * pow(10, 0.0 / 20), 0.05), "pre-amp: B at -6+6 dB");
 }
 
 int main(int argc, char **argv)
@@ -546,11 +679,13 @@ int main(int argc, char **argv)
 	test_replace(dir);
 	test_commands(dir);
 	test_device(dir);
+	test_rg(dir);
 
-	if (work) {
+	if (work && !getenv("RYUGIN_TEST_KEEP")) {
 		// remove the generated WAVs and the dir
 		char path[512];
-		const char *names[] = { "A.wav", "B.wav", "out.wav", "long.wav", "cmd.wav" };
+		const char *names[] = { "A.wav", "B.wav", "out.wav", "long.wav", "cmd.wav",
+			"rga.flac", "rgb.flac", "rga2.flac", "rgb2.flac", "rgout.wav" };
 		for (guint i = 0; i < G_N_ELEMENTS(names); i++) {
 			g_snprintf(path, sizeof path, "%s/%s", work, names[i]);
 			g_remove(path);

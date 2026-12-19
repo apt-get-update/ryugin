@@ -757,5 +757,29 @@
         <source>Pause here, play on: your other device takes the queue, the song and the second (through Navidrome)</source>
         <translation>ここで一時停止して別の端末で続きを再生：再生キュー、曲、再生位置を引き継ぎます（Navidrome 経由）</translation>
     </message>
+    <message id="ryugin-la-replaygain">
+        <source>Even volume (ReplayGain)</source>
+        <translation>音量をそろえる（ReplayGain）</translation>
+    </message>
+    <message id="ryugin-de-replaygain">
+        <source>The songs&apos; own ReplayGain tags: album gain within an album, track gain otherwise</source>
+        <translation>曲のReplayGainタグ：アルバム内はアルバムゲイン、それ以外はトラックゲイン</translation>
+    </message>
+    <message id="ryugin-la-rg_preamp">
+        <source>Pre-amp</source>
+        <translation>プリアンプ</translation>
+    </message>
+    <message id="ryugin-de-rg_preamp">
+        <source>dB added to the tag&apos;s gain</source>
+        <translation>タグのゲインに加えるdB</translation>
+    </message>
+    <message id="ryugin-la-db_unit">
+        <source>dB</source>
+        <translation>dB</translation>
+    </message>
+    <message id="ryugin-la-rg_db">
+        <source>%1 dB</source>
+        <translation>%1 dB</translation>
+    </message>
 </context>
 </TS>
