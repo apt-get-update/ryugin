@@ -16,6 +16,7 @@ Page {
 
     SilicaListView {
         anchors.fill: parent
+        cacheBuffer: 3000 // the off-screen items stay built: scrolling back is instant
         // Room for the player docked over its end (the pull-down menu owns bottomMargin).
         footer: Item {
             width: 1

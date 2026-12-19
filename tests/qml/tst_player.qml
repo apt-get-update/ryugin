@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import QtMultimedia
 import "../../qml"
 
 TestCase {
@@ -10,7 +11,22 @@ TestCase {
         Qt.application.domain = "tests";
     }
     Mock { id: mock }
-    QtObject { id: fakeBridge; objectName: "" }
+    QtObject {
+        id: fakeBridge
+        objectName: ""
+        property string last: "" // the last message for Go, not for the engine
+        property var cmds: [] // every engine command, in order
+        onObjectNameChanged: {
+            const m = fakeBridge.objectName;
+            if (m !== "") {
+                const j = JSON.parse(m);
+                if (j.cmd !== "player")
+                    last = m;
+                else
+                    cmds.push(j);
+            }
+        }
+    }
     QtObject { id: heart; property bool liked: Player.current !== null && Player.current.starred }
 
     function tracks(n) {
@@ -23,7 +39,13 @@ TestCase {
         mock.connect();
         Player.repeat = "off";
         Player.settings.karaoke = false;
+        Player.settings.replayGain = false;
+        Player.settings.rgPreamp = 0;
         Player.bridge = null;
+        fakeBridge.cmds = [];
+        Player.media.seekTarget = -1; // a seek in flight must not leak into the next test
+        Player.media.playbackState = MediaPlayer.StoppedState; // nor the engine's last state (no Go here)
+        Player.media.mediaStatus = MediaPlayer.NoMedia;
         Player.systemVolume = true; // the desktop with pactl (Go)
         Player.play(tracks(3), 0);
     }
@@ -465,7 +487,7 @@ TestCase {
         compare(s.track.length, 200000000);
         verify(s.track.art.indexOf("getCoverArt") > 0);
         Player.jump(1); // a new track: the last message asks Go for its colour
-        const c = JSON.parse(fakeBridge.objectName);
+        const c = JSON.parse(fakeBridge.last);
         verify(c.coverUrl.indexOf("getCoverArt") > 0);
         verify(c.coverUrl.indexOf("size=128") > 0);
         compare(c.side, Player.backdropSide, "the backdrop is made for the window size");
@@ -569,9 +591,9 @@ TestCase {
         Player.bridge = fakeBridge;
         try {
             Player.repeat = "one";
-            compare(JSON.parse(fakeBridge.objectName).loop, "Track");
+            compare(JSON.parse(fakeBridge.last).loop, "Track");
             Player.toggleShuffle();
-            compare(JSON.parse(fakeBridge.objectName).shuffle, true);
+            compare(JSON.parse(fakeBridge.last).shuffle, true);
             Player.command({ cmd: "setShuffle", value: false });
             verify(!Player.settings.shuffle);
             Player.command({ cmd: "setShuffle", value: false }); // already off: no change
@@ -582,10 +604,435 @@ TestCase {
             compare(Player.repeat, "all", "unknown: left as it was");
             Player.command({ cmd: "setLoop", value: "None" });
             compare(Player.repeat, "off");
-            compare(JSON.parse(fakeBridge.objectName).loop, "None");
+            compare(JSON.parse(fakeBridge.last).loop, "None");
         } finally {
             Player.bridge = null;
             Player.repeat = "off";
         }
+    }
+
+    // ---- The engine mirror: commands go to Go as JSON on the bridge, state comes back
+    // through command(); the gapless splice advances the queue at the song's true end. No
+    // Go here: the mirror is driven directly, with the same calls and signals Go sends.
+    function phoneCmd() {
+        return JSON.parse(fakeBridge.objectName);
+    }
+    function test_phone_mirror_commands() {
+        Player.bridge = fakeBridge;
+        try {
+            Player.media.play();
+            compare(phoneCmd().cmd, "player");
+            compare(phoneCmd().action, "play");
+            Player.media.pause();
+            compare(phoneCmd().action, "pause");
+            Player.media.stop();
+            compare(phoneCmd().action, "stop");
+            Player.media.setPosition(42000);
+            compare(phoneCmd().action, "seek");
+            compare(phoneCmd().ms, 42000);
+            compare(Player.media.position, 42000, "the seek shows at once");
+            Player.media.source = "file:///cache/s9";
+            compare(phoneCmd().action, "setUri");
+            compare(phoneCmd().uri, "file:///cache/s9");
+            Player.media.source = "";
+            compare(phoneCmd().action, "stop", "an empty source stops the engine");
+        } finally {
+            Player.bridge = null;
+            Player.media.source = "";
+        }
+    }
+    function test_phone_seek_rounds_fractional_ms() {
+        // The Silica slider's value is a real; the bridge's ms is an int64, so a fractional ms
+        // fails its JSON parse and the seek is silently dropped. The seam sends whole ms.
+        Player.bridge = fakeBridge;
+        try {
+            Player.media.setPosition(42000.7);
+            compare(phoneCmd().action, "seek");
+            compare(phoneCmd().ms, 42001, "a fractional seek is rounded to whole ms");
+            compare(Player.media.position, 42001);
+            verify(Number.isInteger(phoneCmd().ms), "the bridge ms is an integer");
+        } finally {
+            Player.bridge = null;
+            Player.media.source = "";
+        }
+    }
+    function test_phone_seek_holds_against_stale_push() {
+        // The engine's push right after a seek may still carry the pre-seek position; it must
+        // not snap the bar back. Hold until a push lands near the target.
+        Player.bridge = fakeBridge;
+        try {
+            Player.media.setPosition(135000);
+            compare(Player.media.position, 135000);
+            Player.command({ cmd: "playerState", position: 79000, duration: 165000, playbackState: MediaPlayer.PlayingState, mediaStatus: MediaPlayer.BufferedMedia });
+            compare(Player.media.position, 135000, "a stale push does not undo the seek");
+            Player.command({ cmd: "playerState", position: 135100, duration: 165000, playbackState: MediaPlayer.PlayingState, mediaStatus: MediaPlayer.BufferedMedia });
+            compare(Player.media.position, 135100, "the confirmed position is followed");
+        } finally {
+            Player.bridge = null;
+            Player.media.source = "";
+        }
+    }
+    function test_phone_mirror_state() {
+        Player.bridge = fakeBridge;
+        try {
+            // The ints are QMediaPlayer's (miqt qt6/multimedia), so both engines read the same.
+            Player.command({ cmd: "playerState", position: 90000, duration: 200000, playbackState: MediaPlayer.PlayingState, mediaStatus: MediaPlayer.BufferedMedia });
+            compare(Player.media.position, 90000);
+            compare(Player.media.duration, 200000);
+            compare(Player.media.playbackState, MediaPlayer.PlayingState);
+            compare(Player.media.mediaStatus, MediaPlayer.BufferedMedia);
+            Player.command({ cmd: "playerState", position: 90000, duration: 200000, playbackState: MediaPlayer.PausedState, mediaStatus: MediaPlayer.BufferedMedia });
+            compare(Player.media.playbackState, MediaPlayer.PausedState);
+            compare(Player.settings.position, 90000, "a pause saves where it stopped");
+        } finally {
+            Player.bridge = null;
+        }
+    }
+    function test_phone_error_fails_the_song() {
+        Player.bridge = fakeBridge;
+        Player.going = true;
+        const spy = Qt.createQmlObject("import QtTest; SignalSpy { signalName: 'failed' }", this);
+        spy.target = Player;
+        try {
+            Player.command({ cmd: "playerError", code: 1, errorString: "gone" });
+            compare(spy.count, 1);
+            verify(!Player.going);
+        } finally {
+            spy.destroy();
+            Player.bridge = null;
+        }
+    }
+    function test_phone_gapless_advance() {
+        mock.calls(true);
+        Player.play(tracks(3), 0);
+        Player.bridge = fakeBridge;
+        try {
+            Player.media.trackChanged(Api.stream("s1"));
+            compare(Player.index, 1, "the splice advances the queue");
+            compare(Player.current.id, "s1");
+            compare(Player.media.source, Api.stream("s1"), "the mirror's source follows");
+            compare(Player.media.nextUri, Api.stream("s2"), "the next is armed at once");
+            compare(Player.history[0].id, "s1");
+            tryVerify(function () { return mock.called("scrobble", "id=s0&submission=true"); }, 5000);
+            tryVerify(function () { return mock.called("scrobble", "id=s1&submission=false"); }, 5000);
+            verify(phoneCmd().coverUrl.indexOf("getCoverArt") > 0, "the cover asked for the new song");
+        } finally {
+            Player.bridge = null;
+        }
+    }
+    function test_phone_splice_sends_no_reload() {
+        Player.play(tracks(3), 0);
+        Player.bridge = fakeBridge;
+        const seen = [];
+        const rec = function () { seen.push(JSON.parse(fakeBridge.objectName)); };
+        fakeBridge.objectNameChanged.connect(rec);
+        try {
+            Player.media.trackChanged(Api.stream("s1"));
+            verify(!seen.some(function (c) { return c.cmd === "player" && c.action !== "setNextUri"; }), "the engine plays already: no load sent, only the next one armed");
+        } finally {
+            fakeBridge.objectNameChanged.disconnect(rec);
+            Player.bridge = null;
+        }
+    }
+    function test_phone_next_uri_rules() {
+        Player.play(tracks(3), 0);
+        compare(Player.media.nextUri, Api.stream("s1"));
+        Player.jump(2);
+        compare(Player.media.nextUri, "", "the end, repeat off: the engine stops");
+        Player.repeat = "all";
+        compare(Player.media.nextUri, Api.stream("s0"), "repeat all wraps");
+        Player.repeat = "one";
+        compare(Player.media.nextUri, "", "repeat one replays itself, no splice");
+        Player.repeat = "all";
+        Player.toggleShuffle();
+        try {
+            Player.jump(Player.queue.length - 1);
+            compare(Player.media.nextUri, "", "shuffled wrap: next() draws a new order, not known yet");
+        } finally {
+            Player.toggleShuffle();
+            Player.repeat = "off";
+        }
+        Player.play(tracks(1), 0);
+        Player.repeat = "all";
+        compare(Player.media.nextUri, "", "one song: no splice to itself");
+        Player.repeat = "off";
+    }
+    function test_phone_next_uri_karaoke() {
+        forget();
+        Player.play(tracks(3), 0);
+        Player.settings.karaoke = true;
+        Player.learn("s1", "none"); // known without synced lyrics: passed over
+        compare(Player.media.nextUri, Api.stream("s2"));
+        Player.settings.karaoke = false;
+    }
+    function test_phone_next_uri_fresh_after_queue_edits() {
+        Player.play(tracks(4), 0);
+        compare(Player.media.nextUri, Api.stream("s1"));
+        Player.removeAt(1); // s1 gone: the next is s2 now
+        compare(Player.media.nextUri, Api.stream("s2"));
+        Player.move(2, 1); // queue [s0, s3, s2]
+        compare(Player.media.nextUri, Api.stream("s3"));
+        Player.enqueue([{ id: "x", title: "X", artist: "A", album: "Green", albumId: "a", artistId: "ar1", cover: "c", duration: 200, starred: false, number: 9 }]);
+        compare(Player.media.nextUri, Api.stream("s3"), "appended at the end: the next unchanged");
+        Player.jump(2); // s2, now the last of the original: the next is the appended x
+        compare(Player.media.nextUri, Api.stream("x"));
+    }
+    function test_phone_end_of_media() {
+        Player.play(tracks(3), 2); // the last song, repeat off: no next armed
+        compare(Player.media.nextUri, "");
+        Player.command({ cmd: "playerState", position: 200000, duration: 200000, playbackState: MediaPlayer.StoppedState, mediaStatus: MediaPlayer.EndOfMedia });
+        compare(Player.index, 2, "the queue's end: stopped, as today");
+        verify(!Player.going);
+        Player.repeat = "one";
+        Player.jump(1);
+        Player.command({ cmd: "playerState", position: 200000, duration: 200000, playbackState: MediaPlayer.StoppedState, mediaStatus: MediaPlayer.EndOfMedia });
+        compare(Player.index, 1, "repeat one replays itself");
+        Player.repeat = "off";
+    }
+    function test_phone_repeat_one_mid_queue() {
+        Player.play(tracks(3), 0);
+        Player.repeat = "one";
+        compare(Player.media.nextUri, "", "repeat one mid-queue: replays itself, no splice forward");
+        Player.repeat = "off";
+        compare(Player.media.nextUri, Api.stream("s1"), "repeat off: the next is armed again");
+    }
+    function test_phone_splice_duplicate_id() {
+        mock.calls(true);
+        const t = tracks(2);
+        Player.play([t[0], t[1], t[0]], 0); // queue [s0, s1, s0]
+        Player.bridge = fakeBridge;
+        try {
+            Player.media.trackChanged(Api.stream("s1"));
+            compare(Player.index, 1);
+            Player.media.trackChanged(Api.stream("s0"));
+            compare(Player.index, 2, "the later duplicate, not the first: the queue reaches its end");
+            compare(Player.media.nextUri, "", "the end, repeat off: no splice");
+        } finally {
+            Player.bridge = null;
+        }
+    }
+
+    // ---- The queue shared with the other devices (Navidrome's play queue).
+    function syncFresh(off) {
+        mock.resetQueue(off);
+        Player.settings.syncQueue = true;
+        Player.settings.queueStamp = "";
+        Player.clear();
+        // The engine says it stopped (a test before may have left it playing).
+        Player.command({ cmd: "playerState", position: 0, duration: 0, playbackState: MediaPlayer.StoppedState, mediaStatus: MediaPlayer.NoMedia });
+        mock.calls(true);
+    }
+    function saves() {
+        return mock.calls(false).filter(function (c) { return /savePlayQueue/.test(c); });
+    }
+    function test_sync_saves_by_index_over_post() {
+        syncFresh();
+        try {
+            Player.play(tracks(3), 1);
+            Player.pushQueue(false);
+            tryVerify(function () { return mock.called("POST savePlayQueueByIndex"); }, 5000, "by index, in a form body");
+            const c = saves()[0];
+            verify(c.indexOf("&id=s0&id=s1&id=s2") > 0, c);
+            verify(c.indexOf("currentIndex=1") > 0, c);
+            verify(/position=\d+(&|$)/.test(c), "whole ms: " + c);
+            verify(c.indexOf("c=ryugin&") > 0, "this device's name: " + c);
+            verify(!mock.called("savePlayQueueByIndex"), "not in a URL");
+            Player.pushQueue(false);
+            wait(300);
+            compare(saves().length, 1, "nothing changed: not saved again");
+        } finally {
+            mock.resetQueue();
+        }
+    }
+    function test_sync_saves_the_play_order_shuffled() {
+        syncFresh();
+        try {
+            Player.settings.shuffle = true;
+            Player.play(tracks(5), 3);
+            Player.pushQueue(false);
+            tryVerify(function () { return saves().length === 1; }, 5000);
+            const c = saves()[0];
+            verify(c.indexOf("&id=s3&") > 0 && c.indexOf("currentIndex=0") > 0, "the shuffled order, the song first: " + c);
+            verify(c.indexOf("&id=" + Player.queue.map(function (t) { return t.id; }).join("&id=")) > 0, c);
+        } finally {
+            Player.settings.shuffle = false;
+            mock.resetQueue();
+        }
+    }
+    function test_sync_never_saves_an_empty_queue() {
+        syncFresh();
+        Player.pushQueue(false);
+        let err = null;
+        Api.savePlayQueue([], 0, 0, function (e) { err = e; });
+        wait(300);
+        compare(saves().length, 0, "an empty save deletes Navidrome's queue");
+        compare(err, "empty");
+    }
+    function test_sync_off() {
+        syncFresh();
+        Player.settings.syncQueue = false;
+        try {
+            Player.play(tracks(3), 1);
+            Player.pushQueue(false);
+            mock.saveQueueAs("other", ["s5", "s6"], 1, 1000);
+            Player.clear();
+            Player.pullQueue();
+            wait(300);
+            compare(saves().length, 1, "only the other device's");
+            compare(Player.current, null, "not taken");
+        } finally {
+            Player.settings.syncQueue = true;
+            mock.resetQueue();
+        }
+    }
+    function test_sync_adopts_another_device_queue() {
+        syncFresh();
+        try {
+            mock.saveQueueAs("ryugin-sailfish", ["s5", "s6", "s7"], 2, 61500);
+            Player.pullQueue();
+            tryVerify(function () { return Player.current !== null; }, 5000);
+            compare(Player.queue.map(function (t) { return t.id; }), ["s5", "s6", "s7"]);
+            compare(Player.current.id, "s7");
+            compare(Player.current.title, "Song s7");
+            verify(Player.restored, "shown paused, as the last run's queue");
+            compare(Player.position, 61500);
+            verify(!Player.playing);
+            compare(Player.media.source.toString(), "", "nothing loaded");
+            compare(Player.original, null);
+            wait(300);
+            verify(!mock.called("POST savePlayQueueByIndex", "c=ryugin&"), "not saved right back");
+            Player.toggle();
+            compare(Player.resumeAt, 61500, "plays on from the other device's second");
+            verify(Player.media.source.toString().indexOf("id=s7") > 0);
+            // The same queue again (no new save): not taken twice.
+            Player.clear();
+            Player.pullQueue();
+            wait(500);
+            compare(Player.current, null, "the same changed: already taken");
+        } finally {
+            mock.resetQueue();
+        }
+    }
+    function test_sync_ignores_its_own_queue() {
+        syncFresh();
+        try {
+            mock.saveQueueAs("ryugin", ["s5", "s6"], 1, 1000); // this device saved it
+            Player.pullQueue();
+            tryVerify(function () { return Player.settings.queueStamp !== ""; }, 5000, "its changed is kept");
+            compare(Player.current, null, "not taken back");
+        } finally {
+            mock.resetQueue();
+        }
+    }
+    function test_sync_never_while_playing() {
+        syncFresh();
+        try {
+            mock.saveQueueAs("other", ["s5", "s6"], 1, 1000);
+            Player.play(tracks(3), 1);
+            Player.going = true; // plays (the mock's songs do not)
+            Player.pullQueue();
+            wait(500);
+            compare(Player.current.id, "s1", "the song playing stays");
+            compare(Player.settings.queueStamp, "");
+        } finally {
+            Player.going = false;
+            mock.resetQueue();
+        }
+    }
+    function test_sync_empty_server_queue() {
+        syncFresh();
+        Player.play(tracks(3), 1);
+        Player.going = false;
+        Player.pullQueue();
+        wait(500);
+        compare(Player.current.id, "s1", "no queue on the server: nothing changes");
+    }
+    function test_sync_same_song_twice() {
+        syncFresh();
+        try {
+            mock.saveQueueAs("other", ["s1", "s2", "s1", "s3"], 2, 5000);
+            Player.pullQueue();
+            tryVerify(function () { return Player.current !== null; }, 5000);
+            compare(Player.index, 2, "the second s1, by its place");
+            Player.seek(9000);
+            Player.pushQueue(false);
+            tryVerify(function () { return mock.called("POST savePlayQueueByIndex", "c=ryugin&"); }, 5000);
+            const c = saves().filter(function (x) { return x.indexOf("c=ryugin&") > 0; })[0];
+            verify(c.indexOf("currentIndex=2") > 0 && c.indexOf("position=9000") > 0, c);
+        } finally {
+            mock.resetQueue();
+        }
+    }
+    function test_sync_plain_subsonic_fallback() {
+        syncFresh("formPost,indexBasedQueue");
+        try {
+            Player.play(tracks(3), 2);
+            Player.pushQueue(false);
+            tryVerify(function () { return mock.called("savePlayQueue", "current=s2"); }, 5000, "by id, in the URL");
+            verify(!mock.called("POST savePlayQueue"));
+            mock.saveQueueAs("other", ["s5", "s6"], 0, 0); // stored by index; read back by id
+            Player.clear();
+            Player.pullQueue();
+            tryVerify(function () { return Player.current !== null; }, 5000);
+            compare(Player.current.id, "s5");
+            verify(mock.called("getPlayQueue"));
+        } finally {
+            mock.resetQueue();
+        }
+    }
+
+    // ---- ReplayGain: album gain beside the same album, track gain alone, off by default.
+    function test_rg_mode_follows_the_album_neighbours() {
+        Player.settings.replayGain = true;
+        const l = tracks(4);
+        l[1].albumId = "b";
+        l[2].albumId = "b"; // s1 and s2 share an album; s0 and s3 stand alone
+        Player.play(l, 0);
+        compare(Player.rgModeFor(0), 1);
+        compare(Player.rgModeFor(1), 2);
+        compare(Player.rgModeFor(2), 2);
+        compare(Player.rgModeFor(3), 1);
+        compare(Player.rgModeFor(-1), 0);
+        compare(Player.rgModeFor(4), 0);
+        Player.settings.replayGain = false;
+        compare(Player.rgModeFor(1), 0, "off: no mode at all");
+    }
+    function test_rg_no_album_never_matches() {
+        Player.settings.replayGain = true;
+        const l = tracks(2);
+        l[0].albumId = "";
+        l[1].albumId = "";
+        Player.play(l, 0);
+        compare(Player.rgModeFor(0), 1);
+        compare(Player.rgModeFor(1), 1);
+    }
+    function test_rg_play_sends_the_mode() {
+        Player.bridge = fakeBridge;
+        Player.settings.replayGain = true;
+        fakeBridge.cmds = [];
+        Player.play(tracks(2), 1); // a new source, so setUri goes out
+        const u = fakeBridge.cmds.filter(function (c) { return c.action === "setUri"; });
+        compare(u.length, 1);
+        compare(u[0].rg, 2, "the neighbour is the same album");
+        Player.settings.replayGain = false;
+        fakeBridge.cmds = [];
+        Player.play(tracks(2), 0);
+        const v = fakeBridge.cmds.filter(function (c) { return c.action === "setUri"; });
+        compare(v[0].rg, 0, "off: the engine gets no filter");
+    }
+    function test_rg_setting_applies_live() {
+        Player.bridge = fakeBridge;
+        Player.play(tracks(2), 0);
+        fakeBridge.cmds = [];
+        Player.settings.replayGain = true;
+        const set = fakeBridge.cmds.filter(function (c) { return c.action === "setRg"; });
+        compare(set.length, 1);
+        compare(set[0].rg, 2);
+        compare(set[0].preamp, 0);
+        const nxt = fakeBridge.cmds.filter(function (c) { return c.action === "setNextUri"; });
+        compare(nxt[nxt.length - 1].rg, 2, "the next song is re-armed with its own mode");
+        Player.settings.rgPreamp = 3;
+        const all = fakeBridge.cmds.filter(function (c) { return c.action === "setRg"; });
+        compare(all[all.length - 1].preamp, 3);
     }
 }

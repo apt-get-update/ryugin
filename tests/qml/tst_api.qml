@@ -374,4 +374,21 @@ TestCase {
         Api.star("s1", false);
         tryVerify(function () { return mock.called("scrobble", "submission=true") && mock.called("star", "id=s1") && mock.called("unstar", "id=s1"); }, 5000);
     }
+
+    // A negative position fails Navidrome's whole save: sent as 0.
+    function test_save_play_queue_position() {
+        mock.resetQueue();
+        mock.calls(true);
+        const got = result(function (cb) { Api.savePlayQueue(["s0", "s1"], 1, -40.6, cb); });
+        compare(got[0], "");
+        const c = mock.calls(false).filter(function (x) { return x.startsWith("POST savePlayQueueByIndex?"); })[0];
+        verify(c.indexOf("position=0") > 0 && c.indexOf("currentIndex=1") > 0, c);
+        const q = result(Api.playQueue)[0];
+        compare(q.tracks.map(function (t) { return t.id; }), ["s0", "s1"]);
+        compare(q.index, 1);
+        compare(q.changedBy, "ryugin");
+        verify(q.changed !== "");
+        mock.resetQueue();
+        compare(result(Api.playQueue)[0].tracks, [], "none saved: no entry");
+    }
 }

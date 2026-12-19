@@ -185,6 +185,42 @@ Item {
                     }
                 }
                 Option {
+                    visible: Api.configured
+                    title: /*% "Same queue on every device" */ qsTrId("ryugin-la-sync_queue")
+                    desc: /*% "Pause here, play on: your other device takes the queue, the song and the second (through Navidrome)" */ qsTrId("ryugin-de-sync_queue")
+                    Toggle {
+                        objectName: "syncToggle"
+                        checked: Player.settings.syncQueue
+                        onToggled: function (on) { Player.settings.syncQueue = on; }
+                    }
+                }
+                Option {
+                    visible: Api.configured
+                    title: /*% "Even volume (ReplayGain)" */ qsTrId("ryugin-la-replaygain")
+                    desc: /*% "The songs' own ReplayGain tags: album gain within an album, track gain otherwise" */ qsTrId("ryugin-de-replaygain")
+                    Toggle {
+                        objectName: "rgToggle"
+                        checked: Player.settings.replayGain
+                        onToggled: function (on) { Player.settings.replayGain = on; }
+                    }
+                }
+                Option {
+                    objectName: "rgPreamp"
+                    visible: Api.configured && Player.settings.replayGain
+                    title: /*% "Pre-amp" */ qsTrId("ryugin-la-rg_preamp")
+                    desc: /*% "dB added to the tag's gain" */ qsTrId("ryugin-de-rg_preamp")
+                    Field {
+                        objectName: "rgPreampField"
+                        width: 84
+                        rightPadding: 30
+                        horizontalAlignment: TextInput.AlignRight
+                        text: Player.settings.rgPreamp
+                        validator: DoubleValidator { bottom: -12; top: 12; decimals: 1 }
+                        onEditingFinished: Player.settings.rgPreamp = Number(text)
+                        Text { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: /*% "dB" */ qsTrId("ryugin-la-db_unit"); color: Theme.faint; font.pixelSize: 11 }
+                    }
+                }
+                Option {
                     objectName: "scan"
                     visible: Api.configured
                     title: /*% "Library" */ qsTrId("ryugin-la-library")

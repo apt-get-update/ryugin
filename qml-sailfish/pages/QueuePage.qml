@@ -16,6 +16,7 @@ Page {
         id: list
 
         anchors.fill: parent
+        cacheBuffer: 3000 // the off-screen items stay built: scrolling back is instant
         model: R.Player.queue
 
         PullDownMenu {

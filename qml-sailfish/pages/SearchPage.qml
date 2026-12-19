@@ -46,6 +46,7 @@ Page {
 
         anchors.fill: parent
         bottomMargin: R.Nav.playerRoom // the player docked over its end
+        cacheBuffer: 3000 // the off-screen items stay built: scrolling back is instant
         currentIndex: -1
         model: page.result.songs
         // A new model makes its first row current, which takes the field's focus: the

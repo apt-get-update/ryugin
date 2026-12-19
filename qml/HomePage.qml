@@ -83,8 +83,7 @@ Page {
             id: dice
             anchors.fill: parent
             visible: g.kind === "dices"
-            opacity: 0
-            Behavior on opacity { NumberAnimation { duration: Theme.md; easing.type: Theme.curve } }
+            opacity: 1
             property int face: 2 // the lower die's, 1 to 6
             property int upperFace: 3
             property real leftTo: 0
@@ -127,8 +126,7 @@ Page {
             id: radio
             anchors.fill: parent
             visible: g.kind === "radio"
-            opacity: 0
-            Behavior on opacity { NumberAnimation { duration: Theme.md; easing.type: Theme.curve } }
+            opacity: 1
             Part { color: g.color; id: dot; name: "radio-dot" }
             Part { color: g.color; id: near; name: "radio-in" }
             Part { color: g.color; id: far; name: "radio-out" }
@@ -156,8 +154,7 @@ Page {
             anchors.fill: parent
             visible: g.kind === "heartbeat"
             readonly property real u: g.width / 29
-            opacity: 0
-            Behavior on opacity { NumberAnimation { duration: Theme.md; easing.type: Theme.curve } }
+            opacity: 1
             transform: Translate { id: shake }
             Rectangle {
                 id: flash
@@ -214,8 +211,7 @@ Page {
             id: karaoke
             anchors.fill: parent
             visible: g.kind === "karaoke"
-            opacity: 0
-            Behavior on opacity { NumberAnimation { duration: Theme.md; easing.type: Theme.curve } }
+            opacity: 1
             readonly property real u: g.width / 29
             Part { color: g.color; name: "karaoke-mic" }
             Part { color: g.color; id: note; name: "note"; transform: [Rotation { id: noteTilt; origin.x: g.at(20.5); origin.y: g.at(6) }, Translate { id: noteRise }] }
@@ -245,18 +241,13 @@ Page {
             if (kind === "dices" && on && !roll.running) {
                 dice.leftTo = leftTurn.angle + 90;
                 dice.rightTo = rightTurn.angle + 90;
-                dice.opacity = 1;
                 roll.start();
             }
-            if (!on && kind === "dices") dice.opacity = 0;
-            if (kind === "heartbeat" && on && !strike.running) { foudre.opacity = 1; strike.start(); }
-            if (!on && kind === "heartbeat") foudre.opacity = 0;
-            if (kind === "karaoke" && on && !sing.running) { karaoke.opacity = 1; sing.start(); }
-            if (!on && kind === "karaoke") karaoke.opacity = 0;
+            if (kind === "heartbeat" && on && !strike.running) strike.start();
+            if (kind === "karaoke" && on && !sing.running) sing.start();
             if (kind === "radio") {
                 broadcast.running = on;
-                if (on) radio.opacity = 1;
-                else { radio.opacity = 0; near.opacity = 1; far.opacity = 1; dot.scale = 1; }
+                if (!on) { near.opacity = 1; far.opacity = 1; dot.scale = 1; }
             }
         }
     }

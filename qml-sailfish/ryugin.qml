@@ -74,8 +74,13 @@ ApplicationWindow {
             return page.objectName === name && (!key || page[key] === props[key])
         })
         props.objectName = name
-        if (found === null) pageStack.animatorPush(Qt.resolvedUrl("pages/" + name + ".qml"), props)
-        else if (found !== pageStack.currentPage) pageStack.pop(found)
+        if (found === null) {
+            // An attached page (Home's Now Playing) is not in the stack until entered:
+            // turn to it rather than push a second copy.
+            var next = pageStack.currentPage ? pageStack.nextPage(pageStack.currentPage) : null
+            if (next && next.objectName === name) pageStack.navigateForward()
+            else pageStack.animatorPush(Qt.resolvedUrl("pages/" + name + ".qml"), props)
+        } else if (found !== pageStack.currentPage) pageStack.pop(found)
     }
 
     Connections {
@@ -124,6 +129,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        R.Api.client = "ryugin-sailfish" // Navidrome tells the phone's play queue from the desktop's
         askAudioClass()
         // Context properties from Go: unknown to qmllint.
         if (typeof goBridge !== "undefined") {
@@ -323,6 +329,25 @@ ApplicationWindow {
         property var page
         property real last: -1e9
         property int ticks
+        property string panes
+
+        // Every page drawn (the stack's containers that are visible), as "name x,y op":
+        // a page drawn while the stack has settled, other than the current one, is a STRAY
+        // (two panes mixed together).
+        function drawn() {
+            var cur = pageStack._currentContainer
+            var all = cur && cur.parent ? cur.parent.children : []
+            var out = []
+            for (var i = 0; i < all.length; i++) {
+                var c = all[i]
+                if (c.page === undefined || !c.visible || c.opacity === 0)
+                    continue
+                var stray = c !== cur && !pageStack.busy && !pageStack.dragInProgress
+                out.push((stray ? "STRAY " : "") + (c.page ? c.page.objectName || String(c.source).split("/").pop() : "?")
+                         + " " + Math.round(c.x) + "," + Math.round(c.y) + " " + c.opacity.toFixed(2))
+            }
+            return out.join(" | ")
+        }
 
         function find(item) {
             for (var i = 0; item.children && i < item.children.length; i++) {
@@ -344,6 +369,11 @@ ApplicationWindow {
             if (++ticks > 3750) {
                 stop()
             }
+            var p = drawn()
+            if (p !== panes) {
+                panes = p
+                console.log("panes:", Date.now() % 100000, "busy", pageStack.busy, "drag", pageStack.dragInProgress, "|", p)
+            }
             if (pageStack.currentPage && (page !== pageStack.currentPage || !view)) {
                 page = pageStack.currentPage
                 view = find(page)
@@ -360,13 +390,16 @@ ApplicationWindow {
         }
     }
 
-    // tests/silica.sh: the window's picture, saved to goShot 8 s after the start.
+    // tests/silica.sh: the window's picture, saved to goShot 8 s after the start; the
+    // pane a swipe would turn to is logged beside it ("attached:").
     Timer {
         id: _shot
 
         interval: 8000
         onTriggered: app.grabToImage(function (r) {
             console.log("shot:", r.saveToFile(goShot), goShot) // qmllint disable unqualified
+            var next = pageStack.currentPage ? pageStack.nextPage(pageStack.currentPage) : null
+            console.log("attached:", next ? next.objectName : "none")
         })
     }
 }

@@ -38,7 +38,8 @@ func main() {
 	root.SetProperty("hasTray", qt.NewQVariant8(hasTray))
 	newMenuBar(send)
 	startVolume(send)
-	bridge.OnObjectNameChanged(fromQML(startMpris(send), send))
+	eng := newEngine(send, mainthread.Start)
+	bridge.OnObjectNameChanged(eng.route(fromQML(startMpris(send), send)))
 
 	// SIGTERM (a logout, tests/run.sh) quits cleanly.
 	quit := make(chan os.Signal, 1)
@@ -46,6 +47,7 @@ func main() {
 	go func() { log.Println("quit:", <-quit); mainthread.Start(qt.QCoreApplication_Quit) }()
 
 	qt.QGuiApplication_Exec()
+	eng.free()
 	log.Println("exit")
 }
 

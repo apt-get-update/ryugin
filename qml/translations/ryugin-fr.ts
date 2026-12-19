@@ -754,5 +754,37 @@
         <source>This song could not play</source>
         <translation>Impossible de lire ce morceau</translation>
     </message>
+    <message id="ryugin-la-sync_queue">
+        <source>Same queue on every device</source>
+        <translation>La même file d’attente sur tous les appareils</translation>
+    </message>
+    <message id="ryugin-de-sync_queue">
+        <source>Pause here, play on: your other device takes the queue, the song and the second (through Navidrome)</source>
+        <translation>Mettez en pause ici, reprenez ailleurs : votre autre appareil reprend la file d’attente, le morceau et la seconde (via Navidrome)</translation>
+    </message>
+    <message id="ryugin-la-replaygain">
+        <source>Even volume (ReplayGain)</source>
+        <translation>Volume égal (ReplayGain)</translation>
+    </message>
+    <message id="ryugin-de-replaygain">
+        <source>The songs&apos; own ReplayGain tags: album gain within an album, track gain otherwise</source>
+        <translation>Les balises ReplayGain des morceaux : gain d’album dans un album, gain de piste sinon</translation>
+    </message>
+    <message id="ryugin-la-rg_preamp">
+        <source>Pre-amp</source>
+        <translation>Préamplification</translation>
+    </message>
+    <message id="ryugin-de-rg_preamp">
+        <source>dB added to the tag&apos;s gain</source>
+        <translation>dB ajoutés au gain de la balise</translation>
+    </message>
+    <message id="ryugin-la-db_unit">
+        <source>dB</source>
+        <translation>dB</translation>
+    </message>
+    <message id="ryugin-la-rg_db">
+        <source>%1 dB</source>
+        <translation>%1 dB</translation>
+    </message>
 </context>
 </TS>

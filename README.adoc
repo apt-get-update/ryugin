@@ -21,14 +21,22 @@ Every file is in https://github.com/apt-get-update/ryugin/releases[the releases]
 
 [source,sh]
 ----
-sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.1.7/ryugin-2.1.7-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/apt-get-update/ryugin/releases/download/v2.2.0/ryugin-2.2.0-1-x86_64.pkg.tar.zst
 ----
 
 Or build it: `git clone https://github.com/apt-get-update/ryugin && cd ryugin && make arch-install`.
 
 === Sailfish OS
 
-Turn on developer mode (Settings → Developer tools, it sets the root password), then in the Terminal app:
+With https://github.com/JuhaniLehtimaeki/Harpoon[Harpoon]: pull down, *Add app*, *Scan QR code*, point the camera at this code, install. Harpoon then keeps Ryūgin up to date.
+
+image::docs/add-to-harpoon.png[Add to Harpoon,200]
+
+Or type `https://github.com/apt-get-update/ryugin` in *Add app*.
+
+First turn on Chum testing (Qt 6 is only there): in the Chum app's Settings, switch to Testing. No Chum yet? Get it at https://chumrpm.netlify.app[chumrpm.netlify.app].
+
+By hand: turn on developer mode (Settings → Developer tools, it sets the root password), then in the Terminal app:
 
 [source,sh]
 ----
@@ -37,7 +45,7 @@ devel-su sh -c "$(curl -fsSL https://raw.githubusercontent.com/apt-get-update/ry
 
 It installs Qt 6 (from Chum), https://github.com/apt-get-update/shipwright-open[our fork of Keel] (upstream: https://github.com/patrickjquinn/shipwright-open[shipwright-open]) and Ryūgin. Read the https://github.com/apt-get-update/ryugin/blob/master/packaging/sailfish/install.sh[script] first if you like.
 
-The Chum testing repo stays on afterwards: Qt 6 is only there. To remove Ryūgin: `devel-su pkcon remove ryugin`.
+The Chum testing repo stays on afterwards: Qt 6 is only there. To remove Ryūgin: `devel-su pkcon remove ryugin` (Harpoon's own uninstall stops on the Keel parts other apps share).
 
 ==== 🎧 Tenrai, optional and experimental
 
@@ -48,7 +56,7 @@ WARNING: it changes the audio of the whole phone, not only Ryūgin's, and it is 
 
 === Other Linux
 
-Needs Go 1.27, a C++ compiler and Qt 6: base, declarative, multimedia (FFmpeg backend), imageformats, tools (lrelease).
+Needs Go 1.27, a C++ compiler, Qt 6 (base, declarative, multimedia, imageformats, tools for lrelease) and GStreamer 1.x with its base, good and libav plugins (PulseAudio or PipeWire's pulse server for the sound).
 
 [source,sh]
 ----

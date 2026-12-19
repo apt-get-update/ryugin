@@ -33,6 +33,7 @@ Page {
 
         anchors.fill: parent
         bottomMargin: R.Nav.playerRoom // the player docked over its end
+        cacheBuffer: 3000 // the off-screen items stay built: scrolling back is instant
         cellWidth: width / Math.max(2, Math.round(width / (Theme.itemSizeHuge * 1.5)))
         cellHeight: cellWidth + Theme.itemSizeSmall
         model: page.albums

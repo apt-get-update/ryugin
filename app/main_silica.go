@@ -57,7 +57,8 @@ func main() {
 		log.Fatal("QML failed to load (set RYUGIN_QML to the qml-sailfish folder)")
 	}
 	send := sender(root)
-	bridge.OnObjectNameChanged(fromQML(startMpris(send), send))
+	eng := newEngine(send, mainthread.Start)
+	bridge.OnObjectNameChanged(eng.route(fromQML(startMpris(send), send)))
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM, os.Interrupt)
@@ -65,6 +66,7 @@ func main() {
 	go func() { log.Println("quit:", <-quit); mainthread.Start(qt.QCoreApplication_Exit) }()
 
 	qt.QGuiApplication_Exec()
+	eng.free()
 	log.Println("exit")
 }
 

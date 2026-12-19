@@ -12,7 +12,7 @@ LRELEASE ?= /usr/lib/qt6/bin/lrelease
 ARCH = packaging/arch
 SAILFISH = packaging/sailfish/build.sh
 
-.PHONY: help all arch arch-install arch-git arch-git-install phone phone-install phone-test test secrets vulns test-car bench shaders ts qm clean
+.PHONY: help docs all arch arch-install arch-git arch-git-install phone phone-install phone-test test secrets vulns test-car bench shaders ts qm clean
 
 help:
 	@echo "make arch            Arch package of the release ($(ARCH)/*.pkg.tar.zst)"
@@ -22,6 +22,7 @@ help:
 	@echo "make phone           Sailfish OS package (RPMS/*.aarch64.rpm)"
 	@echo "make phone-install   build and install it on PHONE"
 	@echo "make all             both packages"
+	@echo "make docs            the Harpoon QR code (docs/add-to-harpoon.png)"
 	@echo "make test            lint and every test (tests/run.sh), then make secrets and make vulns"
 	@echo "make secrets         gitleaks: the git history, the changes and the new files (.gitleaksignore)"
 	@echo "make vulns           govulncheck: known vulnerabilities the code reaches, desktop and Sailfish builds"
@@ -35,6 +36,10 @@ help:
 
 all: arch phone
 
+# The README's Harpoon QR code (PNG: a forced dark theme inverts SVG boxes).
+docs:
+	qrencode -o docs/add-to-harpoon.png -s 8 -m 2 https://github.com/apt-get-update/ryugin
+
 arch:
 	cd $(ARCH) && makepkg -f
 
@@ -42,10 +47,10 @@ arch-install:
 	cd $(ARCH) && makepkg -fsi
 
 arch-git:
-	cd $(ARCH) && { makepkg -p PKGBUILD-git; s=$$?; git checkout -- PKGBUILD-git; exit $$s; }
+	cd $(ARCH) && { makepkg -f -p PKGBUILD-git; s=$$?; git checkout -- PKGBUILD-git; exit $$s; }
 
 arch-git-install:
-	cd $(ARCH) && { makepkg -si -p PKGBUILD-git; s=$$?; git checkout -- PKGBUILD-git; exit $$s; }
+	cd $(ARCH) && { makepkg -fsi -p PKGBUILD-git; s=$$?; git checkout -- PKGBUILD-git; exit $$s; }
 
 phone:
 	$(SAILFISH)
@@ -54,7 +59,7 @@ phone-install:
 	$(SAILFISH) install $(PHONE)
 
 test:
-	@rc=0; tests/run.sh || rc=1; tests/secrets.sh || rc=1; tests/vulns.sh || rc=1; exit $$rc
+	@rc=0; tests/run.sh || rc=1; tests/engine/run.sh || rc=1; tests/secrets.sh || rc=1; tests/vulns.sh || rc=1; exit $$rc
 
 secrets:
 	tests/secrets.sh

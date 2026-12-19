@@ -11,9 +11,11 @@ QtObject {
     component Prefs: Settings {
         category: "theme"
         property bool followCover: true
+        property color lastTone: "#e2b55e" // the last cover's colour: the next start opens in it
     }
     readonly property Prefs settings: Prefs {}
-    property color seed: fallback
+    property color seed: settings.lastTone
+    onSeedChanged: settings.lastTone = seed
     property string flow: "" // the moving backdrop: the cover's 32x32 AMLL texture (a PNG from Go)
     property string wash: "" // the still backdrop: the cover blurred for the window (a PNG from Go)
     readonly property color fallback: "#e2b55e"
@@ -30,7 +32,14 @@ QtObject {
     property real ts: fs
     property real t: 1
     readonly property NumberAnimation fade: NumberAnimation { target: theme; property: "t"; from: 0; to: 1; duration: 800 }
+    property bool ready: false
+    Component.onCompleted: ready = true
     onToneChanged: {
+        if (!ready) { // the saved colour at start: shown at once, no fade from gold
+            fh = th = tone.hslHue >= 0 ? tone.hslHue : fh;
+            fs = ts = Math.max(0, tone.hslSaturation);
+            return;
+        }
         fh = h;
         fs = s;
         th = tone.hslHue >= 0 ? tone.hslHue : h;
