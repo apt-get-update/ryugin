@@ -3,7 +3,7 @@
 # "Sailfish OS". For Reef (build.sh reef): --define "reef 1" leaves out what its review
 # refuses: the Settings › Apps entry (a file outside the app's paths).
 Name:       ryugin
-Version:    2.1.7
+Version:    2.2.0
 Release:    1
 Summary:    Navidrome player with synced lyrics (Go + Qt 6 QML)
 License:    AGPL-3.0-or-later
@@ -14,7 +14,7 @@ BuildRequires: qt6-qtdeclarative-devel
 BuildRequires: qt6-qtmultimedia-devel
 BuildRequires: qt6-qtshadertools
 BuildRequires: pkgconfig(gstreamer-1.0)
-Requires:   shipwright-keel-silica >= 0.1.0-36.5
+Requires:   shipwright-keel-silica >= 0.1.0-36.7
 Requires:   shipwright-keel-sailfishapp >= 0.1.0-17.1
 # Nemo.Ngf: the haptics (Silica's pulley, the player's tick); without it they are silently gone.
 Requires:   shipwright-keel-nemo-compat
