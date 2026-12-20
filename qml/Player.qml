@@ -668,7 +668,7 @@ QtObject {
     // The song to splice to when this one ends ("" = none: the engine stops, or repeat
     // one replays). Always sent: a new load re-arms it even when the uri is unchanged.
     function refreshNext() {
-        // Repeat one replays this song at its end (seek 0); it does not splice forward.
+        // Repeat one replays this song at its end (a fresh load); it does not splice forward.
         const next = repeat === "one" ? null : nextSong();
         const uri = next && current && next.id !== current.id ? Api.stream(next.id) : "";
         media.nextUri = uri; // the mirror keeps it, so the host tests read it
@@ -732,10 +732,11 @@ QtObject {
     function ended() {
         if (!scrobbled && current)
             Api.scrobble(current.id, true);
-        if (repeat === "one") { // the same source again does not reload: back to its start
+        if (repeat === "one") { // reload from the start: rgvolume clears its gain at EOS,
+            // and a seek back into the same stream never re-sends the tags — the second
+            // play would run at full volume. A fresh load brings the tags (and gain) again.
             scrobbled = false;
-            media.setPosition(0);
-            media.play();
+            playerCmd({ action: "setUri", uri: media.source, rg: rgModeFor(index) });
         } else {
             next();
         }

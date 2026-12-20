@@ -125,10 +125,17 @@ TestCase {
     }
 
     function test_repeat_one_replays_on_end() {
+        Player.bridge = fakeBridge;
         Player.repeat = "one";
         Player.jump(1);
+        fakeBridge.cmds = [];
         Player.ended();
         compare(Player.index, 1);
+        const u = fakeBridge.cmds.filter(function (c) { return c.action === "setUri"; });
+        compare(u.length, 1, "repeat one reloads the stream so its tags arrive again");
+        compare(u[0].uri, Player.media.source);
+        verify(!fakeBridge.cmds.some(function (c) { return c.action === "seek"; }),
+            "no seek after EOS: rgvolume resets there and a seek never re-sends the tags");
     }
 
     function test_cycle_repeat() {
@@ -1034,5 +1041,16 @@ TestCase {
         Player.settings.rgPreamp = 3;
         const all = fakeBridge.cmds.filter(function (c) { return c.action === "setRg"; });
         compare(all[all.length - 1].preamp, 3);
+    }
+    function test_repeat_one_reload_keeps_replaygain() {
+        Player.bridge = fakeBridge;
+        Player.settings.replayGain = true;
+        Player.repeat = "one";
+        Player.play(tracks(2), 0); // same-album neighbours: album mode
+        fakeBridge.cmds = [];
+        Player.ended();
+        const u = fakeBridge.cmds.filter(function (c) { return c.action === "setUri"; });
+        compare(u.length, 1, "the loop reloads, so the gain tags reach rgvolume again");
+        compare(u[0].rg, 2, "the reload re-arms the same ReplayGain mode");
     }
 }
