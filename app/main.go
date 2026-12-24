@@ -172,7 +172,8 @@ func fromQML(player *mpris, send func(map[string]any)) func(string) {
 					log.Println("cover colour:", noURL(err))
 					return
 				}
-				send(map[string]any{"cmd": "coverColor", "color": c, "wash": w, "flow": f, "url": req.CoverURL})
+				send(map[string]any{"cmd": "coverColor", "color": c, "wash": w, "flow": f, "url": req.CoverURL,
+					"file": coverFileURL(req.CoverURL)})
 			}()
 		case player != nil:
 			player.update(req.playerState)

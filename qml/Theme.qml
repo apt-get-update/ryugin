@@ -18,6 +18,7 @@ QtObject {
     onSeedChanged: settings.lastTone = seed
     property string flow: "" // the moving backdrop: the cover's 32x32 AMLL texture (a PNG from Go)
     property string wash: "" // the still backdrop: the cover blurred for the window (a PNG from Go)
+    property string coverFile: "" // the cover as the relay's cached file (Go): Sailfish's wallpaper
     readonly property color fallback: "#e2b55e"
     // The album colour, held while following it is off: the switch then fades to the
     // desktop's colours alone, not through a hue walk to gold as well.

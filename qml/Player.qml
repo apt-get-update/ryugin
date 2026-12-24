@@ -710,6 +710,8 @@ QtObject {
     property real backdropSide: 1000
     onBackdropSideChanged: lookCover()
     function lookCover() {
+        if (current && !current.cover)
+            Theme.coverFile = ""; // no cover: Go is not asked, the last song's goes
         if (bridge && current)
             bridge.objectName = JSON.stringify({ coverUrl: Api.cover(current.cover, 128), side: backdropSide, nonce: Math.random() });
     }
@@ -947,6 +949,7 @@ QtObject {
                 Theme.seed = c.color;
                 Theme.wash = c.wash || "";
                 Theme.flow = c.flow || "";
+                Theme.coverFile = c.file || "";
             }
             break;
         case "pause": media.pause(); break;

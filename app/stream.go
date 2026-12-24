@@ -215,6 +215,23 @@ func coverFile(art string) (string, string) {
 	return filepath.Join(relayed.covers.dir, cacheKey(u)), u.String()
 }
 
+// coverFileURL is the cover as the relay's cached file, a file URL (fetched first when
+// not there yet): Silica's app wallpaper (background.image) reads only files. "" when art
+// is no cover through the relay, or Navidrome did not send it.
+func coverFileURL(art string) string {
+	p, u := coverFile(art)
+	if p == "" {
+		return ""
+	}
+	if !exists(p) {
+		relayed.fetch(u)
+	}
+	if !exists(p) {
+		return ""
+	}
+	return fileURL(p)
+}
+
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 func fileURL(p string) string { return (&url.URL{Scheme: "file", Path: p}).String() }

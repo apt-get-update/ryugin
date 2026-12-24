@@ -108,7 +108,8 @@ const jailDir = "dragon/ryugin"
 // The pinned songs: ~/.local/share/dragon/ryugin/pinned, the app's own data folder.
 const dataSub = jailDir
 
-// The backdrop is the cover itself, blurred by Silica (Backdrop.qml): none made in Go.
+// The backdrop is the cover itself, Silica's app wallpaper (background.image, the cover's
+// cached file: coverFileURL): none made in Go.
 const backdrops = false
 
 // Sailfish OS's journal keeps only a few minutes. The last run's: ryugin.log.old.

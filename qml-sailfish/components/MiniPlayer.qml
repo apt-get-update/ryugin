@@ -1,12 +1,11 @@
 import QtQuick 2.0
-import QtQuick.Effects
 import Sailfish.Silica 1.0
+import Sailfish.Silica.Background 1.0
 import "../../qml" as R
 
 DockedPanel {
     id: panel
 
-    property Item backdrop
     property ApplicationWindow window // the window under the bar, for its glass
     readonly property var songPalette: content.palette
     readonly property bool _songPage: pageStack.currentPage !== null
@@ -27,79 +26,77 @@ DockedPanel {
         value: R.Player.current !== null && !panel._songPage
     }
 
-    // Silica glass, as Backdrop: what is under the bar (at a quarter size: a strong blur),
-    // blurred, toned to the scheme, tinted with the highlight dimmer, dithered, and the
-    // ambience's panel tint over it.
+    // Glass, from Silica's public parts (Sailfish.Silica.Background), as Lipstick builds its
+    // own blur: the page under the bar (and a margin above it: the blur reads past the
+    // bar's top), captured live, blurred by Silica's glass filter for the scheme, toned, the
+    // ambience's grain (Silica's pattern tile at 10 %), and the panel's own tint over it. The
+    // wallpaper (the song's or the ambience) is Lipstick's, under the window: it shows
+    // through, already blurred. Native DockedPanel has no blur: this is Ryūgin's look.
     background: Component {
         SilicaControl {
             id: glass
 
-            readonly property bool light: Theme.colorScheme === Theme.DarkOnLight
+            readonly property bool light: palette.colorScheme === Theme.DarkOnLight
 
             clip: true
             palette.highlightBackgroundColor: pageStack.palette.highlightBackgroundColor
             palette.highlightDimmerColor: pageStack.palette.highlightDimmerColor
 
-            // Without the song's wallpaper (song colours off: Lipstick draws the ambience,
-            // out of reach), a base the page's text cannot show through.
+            // Without the song's colours, a base the page's text cannot show through.
             Rectangle {
                 anchors.fill: parent
                 visible: opacity > 0
                 color: glass.light ? "white" : "black"
-                opacity: 0.85 * (1 - R.Theme.k) // fades as the cover's ambience comes
+                opacity: 0.85 * (1 - R.Theme.k) // fades as the song's colours come
             }
-            // The window under the bar, its wallpaper and page together (text has no
-            // background: a page alone blurs thin and lets it through), with a margin
-            // above (the blur reads past the bar's top). Their pictures are turned to the bar's
-            // (the window's content stays in the screen's frame, the wallpaper turns).
-            Item {
+            // The window's pages under the bar, turned to the bar's frame (the pages stay in
+            // the screen's, the bar turns with the page). The bar is out of the pages
+            // (DockedPanel moves to the window's rotating item), so it never captures itself.
+            ShaderEffectSource {
                 id: under
 
                 readonly property ApplicationWindow window: panel.window
+                readonly property bool turned: Math.abs(rotation) % 180 === 90
+
+                anchors.centerIn: frame
+                width: turned ? frame.height : frame.width
+                height: turned ? frame.width : frame.height
+                rotation: under.window ? under.window.contentItem.rotation - under.window.screenRotation : 0
+                visible: false
+                live: panel.open // open from the start (a song restored): never "expanded"
+                sourceItem: under.window ? under.window.contentItem : null
+                textureSize: Qt.size(width / 4, height / 4) // the filter takes 192 px at most
+                sourceRect: {
+                    // Again when the bar moves or turns.
+                    panel.y
+                    panel.width
+                    panel.height
+                    rotation
+                    if (!sourceItem)
+                        return Qt.rect(0, 0, 0, 0)
+                    var a = frame.mapToItem(sourceItem, 0, 0)
+                    var b = frame.mapToItem(sourceItem, frame.width, frame.height)
+                    return Qt.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y))
+                }
+            }
+            Item {
+                id: frame
 
                 y: -2 * Theme.paddingLarge
                 width: parent.width
                 height: parent.height - y
-                visible: false
-
-                Repeater {
-                    model: !under.window ? [] : panel.backdrop ? [panel.backdrop, under.window.contentItem] : [under.window.contentItem]
-
-                    ShaderEffectSource {
-                        readonly property bool turned: Math.abs(rotation) % 180 === 90
-
-                        anchors.centerIn: parent
-                        rotation: modelData.rotation - under.window.screenRotation // the wallpaper turns too
-                        width: turned ? parent.height : parent.width
-                        height: turned ? parent.width : parent.height
-                        live: panel.open // open from the start (a song restored): never "expanded"
-                        sourceItem: modelData
-                        textureSize: Qt.size(width / 4, height / 4)
-                        sourceRect: {
-                            // Again when the bar moves or turns.
-                            panel.y
-                            panel.width
-                            panel.height
-                            rotation
-                            var a = under.mapToItem(sourceItem, 0, 0)
-                            var b = under.mapToItem(sourceItem, under.width, under.height)
-                            return Qt.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y))
-                        }
-                    }
-                }
             }
-            MultiEffect {
-                anchors.fill: under
-                source: under
-                autoPaddingEnabled: false
-                blurEnabled: true
-                blur: 1.0
-                blurMax: 64
+            FilteredImage {
+                objectName: "miniGlass"
+                anchors.fill: frame
+                sourceItem: under
+                filters: [glass.light ? Filters.glassBlurLight : Filters.glassBlurDark]
             }
             Rectangle {
                 anchors.fill: parent
-                color: glass.light ? "white" : "black"
-                opacity: glass.light ? 0.35 : 0.4
+                visible: !glass.light // glassBlurLight lifts the picture itself (+0.35)
+                color: "black"
+                opacity: 0.3 // with the filter's value x 0.85: as dark as the old 0.4
             }
             Rectangle {
                 anchors.fill: parent
@@ -109,10 +106,10 @@ DockedPanel {
             }
             Image {
                 anchors.fill: parent
-                source: "qrc:/qt/qml/Sailfish/Silica/ambience/glass-dither.png"
+                source: "image://theme/graphic-shader-texture"
                 fillMode: Image.Tile
                 smooth: false
-                opacity: glass.light ? 0.6 : 1.0
+                opacity: 0.1
             }
             PanelBackground {
                 anchors.fill: parent

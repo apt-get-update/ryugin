@@ -49,6 +49,14 @@ ApplicationWindow {
         return out
     }
 
+    // The song's cover as the app's wallpaper, while the app follows the song's colours:
+    // Silica's own (on the phone a wallpaper window under the app, which Lipstick blurs with
+    // the ambience's filter, tones and grains as the ambience's; a new cover cross-fades,
+    // "" brings the ambience back, a turn re-lays it). Only a file (the silica-square
+    // provider reads no http): the relay's cached cover, from Go. Filter, colour and
+    // material stay Silica's defaults.
+    background.image: R.Player.current !== null && R.Theme.settings.followCover ? R.Theme.coverFile : ""
+
     allowedOrientations: defaultAllowedOrientations
     _defaultPageOrientations: defaultAllowedOrientations // the pages too (Sailfish's app template)
 
@@ -176,65 +184,6 @@ ApplicationWindow {
         when: app.width > 0
     }
 
-    // The song's cover, the wallpaper under every page, turned with them (as the ambience's
-    // in landscape), one for each way: on a turn, the new one is under at once and the one
-    // before fades out over it, as long as the page's own turn (Silica's: out, turn, in).
-    // Out of the window's content, which fades out while the screen turns: it stays, as a
-    // real wallpaper behind an app.
-    Item {
-        id: backdrops
-
-        readonly property int orientation: pageStack.currentPage ? pageStack.currentPage.orientation : Orientation.Portrait
-        readonly property bool landscape: (orientation & Orientation.LandscapeMask) !== 0
-        readonly property Item shown: turns.count === 2 ? turns.itemAt(landscape ? 1 : 0) : null
-        readonly property int angle: orientation === Orientation.Landscape ? 90
-                                   : orientation === Orientation.PortraitInverted ? 180
-                                   : orientation === Orientation.LandscapeInverted ? 270 : 0
-
-        anchors.fill: parent
-        z: -1
-        Component.onCompleted: parent = app
-
-        Repeater {
-            id: turns
-
-            model: 2 // portrait, landscape
-
-            Item {
-                readonly property bool mine: (index === 1) === backdrops.landscape
-
-                anchors.centerIn: parent
-                width: index === 1 ? parent.height : parent.width
-                height: index === 1 ? parent.width : parent.height
-                rotation: (index === 1) === backdrops.landscape ? backdrops.angle : index * 90
-                z: mine ? 0 : 1
-                opacity: mine ? 1 : 0
-                onMineChanged: {
-                    fade.stop()
-                    if (mine) {
-                        opacity = 1
-                    } else {
-                        fade.start()
-                    }
-                }
-
-                NumberAnimation on opacity {
-                    id: fade
-
-                    running: false
-                    from: 1
-                    to: 0
-                    duration: 300
-                    easing.type: Easing.InOutQuad
-                }
-
-                Backdrop {
-                    anchors.fill: parent
-                }
-            }
-        }
-    }
-
     // tests/silica.sh OFFLINE=1 (RYUGIN_OFFLINE): Navidrome out of reach without cutting the
     // phone's network (ssh stays): the calls go to a dead port, the server set stays as it
     // is. Bound before the first page asks anything. Logged: "offline: yes" once Api says
@@ -325,7 +274,6 @@ ApplicationWindow {
     MiniPlayer {
         id: player
 
-        backdrop: backdrops.shown
         window: app
     }
 
