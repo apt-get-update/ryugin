@@ -30,7 +30,7 @@ DockedPanel {
     // blurred, toned to the scheme, tinted with the highlight dimmer, dithered, and the
     // ambience's panel tint over it.
     background: Component {
-        SilicaItem {
+        SilicaControl {
             id: glass
 
             readonly property bool light: Theme.colorScheme === Theme.DarkOnLight
@@ -122,7 +122,7 @@ DockedPanel {
     // Its content clear of the display's notch (the screen's top: at the bar's left end in
     // landscape, its right end turned over), as Keel keeps pages clear of it; the glass
     // goes under it, as the wallpaper.
-    SilicaItem {
+    SilicaControl {
         id: content
 
         readonly property int orientation: pageStack.currentPage ? pageStack.currentPage.orientation : Orientation.Portrait
