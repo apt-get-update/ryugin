@@ -21,6 +21,13 @@ QtObject {
         category: "library"
         property string albums: "" // JSON; "" not known yet
         property string nextPick: "" // JSON: Rediscover's next album, picked ahead
+        // Offline, ids only (never a URL: it carries the token). The albums and playlists
+        // pinned (id -> "album" or "playlist"), their songs in the keys album.<id> and
+        // playlist.<id> ({ item, tracks }); the playlists' list; the plays Navidrome did
+        // not hear ([{ id, time }]).
+        property string pinned: "{}"
+        property string playlists: "" // JSON; "" not known yet
+        property string scrobbles: "[]"
     }
     readonly property Known known: Known {}
     // Rated 1 star on Navidrome, so the phone and the desktop agree. Their songs are left
@@ -57,11 +64,20 @@ QtObject {
     }
     readonly property bool configured: settings.url !== "" && settings.user !== "" && settings.token !== ""
     property bool online: false
+    property bool asked: false // a call came back (an answer or none): online tells
+    // Navidrome out of reach: the pages show what is kept (one faint line says so).
+    readonly property bool offline: configured && asked && !online
     property string error: ""
     // Navidrome's sharing (its EnableSharing): asked each time the server answers again.
     property bool serverShares: false
     readonly property bool canShare: settings.share && serverShares
-    onOnlineChanged: if (online) askShares()
+    onOnlineChanged: {
+        if (!online)
+            return;
+        askShares();
+        resumePins();
+        sendScrobbles();
+    }
     function askShares() {
         get("getUser", { username: settings.user }, function (e, r) { api.serverShares = !!(r && r.user && r.user.shareRole); });
     }
@@ -116,6 +132,7 @@ QtObject {
         settings.token = Qt.md5(password + salt);
         known.albums = ""; // maybe another server
         known.nextPick = "";
+        known.playlists = "";
         extensions = null;
         get("ping", {}, function (e, r) {
             if (!e)
@@ -135,14 +152,21 @@ QtObject {
                 q += [].concat(params[k]).map(function (v) { return "&" + k + "=" + encodeURIComponent(v); }).join("");
         return q;
     }
+    // tests/silica.sh OFFLINE=1: the calls go there instead (a dead port: Navidrome out of
+    // reach), the server set left as it is; "" the server set.
+    property string testServer: ""
+    function base() {
+        return testServer || settings.url;
+    }
     function url(method, params) {
-        return settings.url + "/rest/" + method + "?" + query(params);
+        return base() + "/rest/" + method + "?" + query(params);
     }
 
     // post: the parameters go in a form body (OpenSubsonic formPost), for long lists a
     // proxy would refuse in a URL.
     // wait: a sync request.
-    function get(method, params, cb, post, wait) {
+    // quiet: its failure leaves Api.error as it is (the plays sent later).
+    function get(method, params, cb, post, wait, quiet) {
         const xhr = new XMLHttpRequest();
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE)
@@ -151,21 +175,24 @@ QtObject {
             try {
                 r = JSON.parse(xhr.responseText)["subsonic-response"];
             } catch (e) {}
+            let error = "";
             if (!r) {
                 api.online = false;
-                api.error = xhr.status ? "HTTP " + xhr.status : /*% "No answer from %1" */ qsTrId("ryugin-la-no_answer").arg(settings.url);
+                error = xhr.status ? "HTTP " + xhr.status : /*% "No answer from %1" */ qsTrId("ryugin-la-no_answer").arg(base());
             } else if (r.status !== "ok") {
-                api.error = r.error ? r.error.message : /*% "Server error" */ qsTrId("ryugin-la-server_error");
+                error = r.error ? r.error.message : /*% "Server error" */ qsTrId("ryugin-la-server_error");
                 r = null;
             } else {
                 api.online = true;
-                api.error = "";
             }
+            api.asked = true;
+            if (!quiet)
+                api.error = error;
             if (cb)
-                cb(r ? null : api.error, r);
+                cb(r ? null : error, r);
         };
         if (post) {
-            xhr.open("POST", settings.url + "/rest/" + method, !wait);
+            xhr.open("POST", base() + "/rest/" + method, !wait);
             xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
             xhr.send(query(params || {}));
         } else {
@@ -298,7 +325,10 @@ QtObject {
         });
     }
     function stream(id) {
-        return relay(url("stream", { id: id, format: "raw", estimateContentLength: true })); // raw: seekable
+        return relay(streamUrl(id));
+    }
+    function streamUrl(id) {
+        return url("stream", { id: id, format: "raw", estimateContentLength: true }); // raw: seekable
     }
     function metered(cb) {
         if (streamProxy === "")
@@ -312,6 +342,197 @@ QtObject {
         const xhr = new XMLHttpRequest();
         xhr.open("GET", stream(id).replace("/?u=", "/ahead?after=" + encodeURIComponent(after) + "&u="));
         xhr.send();
+    }
+
+    // ---- Pins: albums and playlists kept on this device (Go's relay keeps their songs in
+    // a store of their own, never trimmed). QML holds the ids (Known), Go the bytes.
+    readonly property var pinned: {
+        try {
+            return JSON.parse(known.pinned || "{}");
+        } catch (e) {
+            return {};
+        }
+    }
+    property int mirrors: 0 // a mirror written: the bindings that read them follow
+    property var mirrorCache: ({}) // parsed, by key
+    // A pinned item's songs as last seen: { item, tracks }; null: none kept.
+    function mirror(kind, id) {
+        void mirrors;
+        const key = kind + "." + id;
+        if (!(key in mirrorCache)) {
+            let m = null;
+            try {
+                m = JSON.parse(known.value(key, "") || "null");
+            } catch (e) {}
+            mirrorCache[key] = m;
+        }
+        return mirrorCache[key];
+    }
+    signal mirrored(string kind, string id, int count) // a pin's songs shown as kept (no answer)
+    function setMirror(kind, id, m) {
+        known.setValue(kind + "." + id, m ? JSON.stringify(m) : "");
+        mirrorCache[kind + "." + id] = m;
+        mirrors++;
+    }
+    // Every pinned song's id -> true.
+    readonly property var pinnedSongs: {
+        const s = {};
+        for (const id in pinned) {
+            const m = mirror(pinned[id], id);
+            for (const t of m ? m.tracks : [])
+                s[t.id] = true;
+        }
+        return s;
+    }
+    // Go's answer (GET /pins): song id -> { done, total (bytes, -1 unknown), state: queued,
+    // loading, done or error }; the songs on disk are done.
+    property var pinState: ({})
+    property real pinBytes: 0
+    property bool pinsKnown: false // Go answered once
+    property bool pinsLoading: false
+    property bool mobileData: false // pins download on mobile data too (Player sets it)
+    // The pages showing pins, in sight (PinWatch): while one is and songs download, Go is
+    // asked how far they got, each second.
+    property int watchers: 0
+    readonly property Timer pinWatch: Timer {
+        interval: 1000
+        repeat: true
+        running: api.pinsLoading && api.watchers > 0 && Qt.application.state === Qt.ApplicationActive
+        onTriggered: api.readPins()
+    }
+    onStreamProxyChanged: resumePins()
+
+    function isPinned(id) {
+        return pinned[id] !== undefined;
+    }
+    function onDevice(songId) {
+        const s = pinState[songId];
+        return !!s && s.state === "done";
+    }
+    // A pinned item on the device: { count, missing (songs not here yet), loading, fraction
+    // (0..1, the bytes of songs on their way counted) }; null: not pinned.
+    function kept(id) {
+        if (!isPinned(id))
+            return null;
+        const m = mirror(pinned[id], id);
+        const tracks = m ? m.tracks : [];
+        let have = 0, part = 0, missing = 0, loading = false;
+        for (const t of tracks) {
+            const s = pinState[t.id];
+            if (s && s.state === "done") {
+                have++;
+                continue;
+            }
+            missing++;
+            if (s && (s.state === "queued" || s.state === "loading")) {
+                loading = true;
+                if (s.total > 0)
+                    part += Math.min(1, s.done / s.total);
+            }
+        }
+        return { count: tracks.length, missing: missing, loading: loading, fraction: tracks.length ? (have + part) / tracks.length : 1 };
+    }
+    // The faint note under a pinned item's name ("" none): its songs not here, or offline
+    // and not kept at all.
+    function keptNote(id) {
+        const k = kept(id);
+        if (k && pinsKnown && k.missing > 0)
+            return /*% "%n songs not on this device" */ qsTrId("ryugin-la-n_not_here", k.missing);
+        return !k && offline ? /*% "Not on this device" */ qsTrId("ryugin-la-not_here") : "";
+    }
+
+    // Pins an album or a playlist (kind) with its songs: their list kept, the songs to Go.
+    function pin(kind, item, tracks) {
+        if (!item || !tracks.length)
+            return;
+        setMirror(kind, item.id, { item: item, tracks: tracks });
+        const p = Object.assign({}, pinned);
+        p[item.id] = kind;
+        known.pinned = JSON.stringify(p);
+        sendPins(tracks.map(function (t) { return t.id; }));
+    }
+    // From a tile or a list (no songs at hand): asked first.
+    function pinById(kind, id, name) {
+        if (kind === "album")
+            return getAlbum(id, function (a, t) { pin(kind, a, t); });
+        getPlaylist(id, function (l, e) {
+            if (!e)
+                pin(kind, { id: id, name: name }, l);
+        });
+    }
+    // Its songs leave the device, but those another pin keeps.
+    function unpin(id) {
+        const kind = pinned[id];
+        if (!kind)
+            return;
+        const m = mirror(kind, id);
+        const p = Object.assign({}, pinned);
+        delete p[id];
+        known.pinned = JSON.stringify(p);
+        setMirror(kind, id, null);
+        relayPost("unpin", (m ? m.tracks : []).map(function (t) { return t.id; }).filter(function (s) { return !pinnedSongs[s]; }));
+    }
+    function unpinAll() {
+        for (const id in pinned)
+            setMirror(pinned[id], id, null);
+        known.pinned = "{}";
+        relayPost("unpin?all=1", []);
+        pinState = {};
+        pinsLoading = false;
+    }
+    // A pinned item's songs as Navidrome has them now: the list kept, songs added pinned too.
+    function repin(kind, item, tracks) {
+        const m = mirror(kind, item.id);
+        if (m && JSON.stringify(m.tracks) === JSON.stringify(tracks) && JSON.stringify(m.item) === JSON.stringify(item))
+            return;
+        setMirror(kind, item.id, { item: item, tracks: tracks });
+        sendPins(tracks.filter(function (t) { return !onDevice(t.id); }).map(function (t) { return t.id; }));
+    }
+    // To Go, as stream URLs (one a line; in memory only there): only on Wi-Fi, unless the
+    // settings allow mobile data. Go skips those pinned or on their way.
+    function sendPins(ids) {
+        if (streamProxy === "" || !ids.length)
+            return;
+        metered(function (paid) {
+            if (paid && !mobileData)
+                return;
+            relayPost("pin", ids.map(streamUrl));
+            pinsLoading = true;
+        });
+    }
+    function relayPost(path, lines) {
+        if (streamProxy === "")
+            return;
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", streamProxy.replace("?u=", path));
+        xhr.send(lines.join("\n"));
+    }
+    function readPins(cb) {
+        if (streamProxy === "")
+            return;
+        fetchJson(streamProxy.replace("?u=", "pins"), function (r) {
+            if (r)
+                pinsRead(r);
+            else
+                pinsLoading = false; // no answer: not asked each second
+            if (cb)
+                cb(!!r);
+        });
+    }
+    function pinsRead(r) {
+        const songs = r.songs || {};
+        pinState = songs;
+        pinBytes = r.bytes || 0;
+        pinsKnown = true;
+        pinsLoading = Object.keys(songs).some(function (id) { return songs[id].state === "queued" || songs[id].state === "loading"; });
+    }
+    // At start, back in front and back online: what Go has; the pinned songs it has not
+    // (a restart dropped its queue, a download failed) are asked again.
+    function resumePins() {
+        readPins(function (ok) {
+            if (ok && online)
+                sendPins(Object.keys(pinnedSongs).filter(function (id) { return !onDevice(id); }));
+        });
     }
 
     function track(s) {
@@ -373,16 +594,37 @@ QtObject {
         page(0);
     }
 
+    // No answer: a pinned album's songs as kept, else the album as the list knew it (no
+    // songs), else null.
     function getAlbum(id, cb) {
         get("getAlbum", { id: id }, function (e, r) {
-            if (!r)
-                return cb(null, []);
-            cb(album(r.album), (r.album.song || []).map(track));
+            if (r) {
+                const a = album(r.album), t = (r.album.song || []).map(track);
+                if (isPinned(id))
+                    repin("album", a, t);
+                return cb(a, t);
+            }
+            const m = mirror("album", id);
+            if (m) {
+                mirrored("album", id, m.tracks.length);
+                return cb(m.item, m.tracks);
+            }
+            cb(knownAlbums().find(function (a) { return a.id === id; }) || null, []);
         });
     }
+    function knownAlbums() {
+        try {
+            return JSON.parse(known.albums || "[]");
+        } catch (e) {
+            return [];
+        }
+    }
 
+    // No answer: the artists of the albums known.
     function artists(cb) {
         get("getArtists", {}, function (e, r) {
+            if (!r && e && !api.online)
+                return cb(knownArtists());
             const out = [];
             for (const index of (r && r.artists && r.artists.index) || [])
                 for (const a of index.artist || [])
@@ -390,9 +632,24 @@ QtObject {
             cb(out);
         });
     }
+    function knownArtists() {
+        const m = {};
+        for (const a of shown(knownAlbums())) {
+            if (!a.artistId)
+                continue;
+            if (!m[a.artistId])
+                m[a.artistId] = { id: a.artistId, name: a.artist, albumCount: 0, cover: a.cover };
+            m[a.artistId].albumCount++;
+        }
+        return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    }
 
     function getArtist(id, cb) {
         get("getArtist", { id: id }, function (e, r) {
+            if (!r && !api.online) { // the albums known
+                const l = shown(knownAlbums()).filter(function (a) { return a.artistId === id; });
+                return cb(l.length ? l[0].artist : "", l);
+            }
             cb(r ? r.artist.name : "", shown(((r && r.artist.album) || []).map(album)));
         });
     }
@@ -403,18 +660,39 @@ QtObject {
         playlists(function (l) { add({ playlists: l.length }); });
     }
 
+    // No answer: the last list.
     function playlists(cb) {
         get("getPlaylists", {}, function (e, r) {
-            cb(((r && r.playlists && r.playlists.playlist) || []).map(function (p) {
+            if (!r && !api.online) {
+                try {
+                    return cb(JSON.parse(known.playlists || "[]"));
+                } catch (x) {
+                    return cb([]);
+                }
+            }
+            const l = ((r && r.playlists && r.playlists.playlist) || []).map(function (p) {
                 return { id: p.id, name: p.name, songCount: p.songCount || 0, cover: p.coverArt || "", owner: p.owner || "" };
-            }));
+            });
+            if (r)
+                known.playlists = JSON.stringify(l);
+            cb(l);
         });
     }
 
     // cb(songs, error, owner): on an error, no songs (not an empty playlist: never written back).
+    // No answer: a pinned playlist's songs as kept (no error).
     function getPlaylist(id, cb) {
         get("getPlaylist", { id: id }, function (e, r) {
-            cb(((r && r.playlist && r.playlist.entry) || []).map(track), e, (r && r.playlist && r.playlist.owner) || "");
+            const m = !r && !api.online ? mirror("playlist", id) : null;
+            if (m) {
+                mirrored("playlist", id, m.tracks.length);
+                return cb(m.tracks, null, m.item.owner || "");
+            }
+            const l = ((r && r.playlist && r.playlist.entry) || []).map(track);
+            const was = r && isPinned(id) ? mirror("playlist", id) : null;
+            if (r && isPinned(id))
+                repin("playlist", Object.assign({ id: id }, was ? was.item : {}, { name: r.playlist.name || "", owner: r.playlist.owner || "" }), l);
+            cb(l, e, (r && r.playlist && r.playlist.owner) || "");
         });
     }
     // Navidrome lets its owner change a playlist (not a smart one, not another user's).
@@ -717,7 +995,17 @@ QtObject {
     }
     readonly property Timer scanWait: Timer { interval: 30000; onTriggered: api.checkLibrary() }
     // Both UIs: back to the app, and every 10 minutes while it is in front.
-    readonly property Timer libraryWatch: Timer { running: Qt.application.state === Qt.ApplicationActive; interval: 600000; repeat: true; triggeredOnStart: true; onTriggered: api.checkLibrary() }
+    // And the pins Go lacks (resumePins).
+    readonly property Timer libraryWatch: Timer {
+        running: Qt.application.state === Qt.ApplicationActive
+        interval: 600000
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            api.checkLibrary();
+            api.resumePins();
+        }
+    }
     function checkLibrary() {
         if (!configured)
             return;
@@ -753,8 +1041,46 @@ QtObject {
         });
     }
 
+    // A play Navidrome does not hear (offline) waits, kept, and goes once it answers again,
+    // with its own time; quietly: no error shown.
     function scrobble(id, submission) {
-        get("scrobble", { id: id, submission: submission, time: Date.now() });
+        const time = Date.now();
+        get("scrobble", { id: id, submission: submission, time: time }, function (e) {
+            if (e && submission && !api.online)
+                keepScrobble({ id: id, time: time });
+        });
+    }
+    function scrobbles() {
+        try {
+            return JSON.parse(known.scrobbles || "[]");
+        } catch (e) {
+            return [];
+        }
+    }
+    function keepScrobble(s) {
+        const l = scrobbles().filter(function (x) { return x.id !== s.id || x.time !== s.time; });
+        l.push(s);
+        known.scrobbles = JSON.stringify(l.slice(-500)); // the last 500 plays
+    }
+    property bool sending: false
+    // One at a time, oldest first; out once Navidrome answered (a refusal too: it would be
+    // refused again), kept when it does not.
+    function sendScrobbles() {
+        if (sending)
+            return;
+        const next = function () {
+            const s = scrobbles()[0];
+            if (!s || !api.online)
+                return api.sending = false;
+            get("scrobble", { id: s.id, submission: true, time: s.time }, function (e) {
+                if (e && !api.online)
+                    return api.sending = false;
+                known.scrobbles = JSON.stringify(scrobbles().filter(function (x) { return x.id !== s.id || x.time !== s.time; }));
+                next();
+            }, false, false, true);
+        };
+        sending = true;
+        next();
     }
 
     // Playlists made and changed: the sidebar and the playlist pages load them again, only

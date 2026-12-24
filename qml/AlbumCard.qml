@@ -9,9 +9,14 @@ Item {
     function playSongs() {
         Player.play(songs, Math.max(0, songs.findIndex(function (s) { return s.id === song.id; })));
     }
+    // Pins are by album: a song's card shows its album's.
+    readonly property string albumId: song ? song.albumId : album ? album.id : ""
+    // Offline, an album not kept: faint, still there (and it opens).
+    readonly property bool faint: Api.offline && !Api.isPinned(albumId)
     width: 168
     height: width + 52
     enabled: item !== null // an empty card, while its row loads
+    opacity: faint ? 0.45 : 1
 
     Cover {
         id: art
@@ -56,6 +61,7 @@ Item {
                 onClicked: card.song ? card.playSongs() : Player.playAlbum(card.item)
             }
         }
+        Kept { anchors.fill: parent; itemId: card.albumId }
     }
     Text {
         id: title
@@ -63,7 +69,7 @@ Item {
         anchors.topMargin: 10
         width: card.width
         text: card.item ? card.item.title : ""
-        color: Theme.text
+        color: card.faint ? Theme.faint : Theme.text
         font.pixelSize: 14
         elide: Text.ElideRight
     }

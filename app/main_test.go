@@ -333,3 +333,16 @@ func TestQMLNoRenderThreadHandlers(t *testing.T) {
 		}
 	}
 }
+
+// The pins' root: $XDG_DATA_HOME when it is a path from /, else ~/.local/share.
+func TestDataDir(t *testing.T) {
+	t.Setenv("HOME", "/home/u")
+	t.Setenv("XDG_DATA_HOME", "/data")
+	if d := dataDir(); d != "/data" {
+		t.Error(d)
+	}
+	t.Setenv("XDG_DATA_HOME", "relative")
+	if d := dataDir(); d != "/home/u/.local/share" {
+		t.Error(d)
+	}
+}

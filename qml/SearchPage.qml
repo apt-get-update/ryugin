@@ -36,10 +36,12 @@ Page {
     Shelf { width: parent.width; title: /*% "Albums" */ qsTrId("ryugin-he-albums"); albums: page.result.albums }
     SectionTitle { title: /*% "Songs" */ qsTrId("ryugin-he-songs"); visible: page.result.songs.length > 0 }
     TrackList { width: parent.width; view: page; tracks: page.result.songs; showNumber: false }
+    // Offline, Navidrome searches nothing: one faint line says so.
     Text {
-        visible: page.query !== "" && page.result.artists.length + page.result.albums.length + page.result.songs.length === 0
-        text: /*% "Nothing found." */ qsTrId("ryugin-la-nothing_found")
-        color: Theme.dim
+        objectName: "searchNote"
+        visible: Api.offline || page.query !== "" && page.result.artists.length + page.result.albums.length + page.result.songs.length === 0
+        text: Api.offline ? qsTrId("ryugin-la-not_offline") : /*% "Nothing found." */ qsTrId("ryugin-la-nothing_found")
+        color: Api.offline ? Theme.faint : Theme.dim
         font.pixelSize: 14
     }
 }

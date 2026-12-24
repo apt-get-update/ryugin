@@ -310,7 +310,7 @@ func TestMPRISCoverFile(t *testing.T) {
 		w.Write([]byte("\xff\xd8 a jpeg"))
 	}))
 	defer navidrome.Close()
-	prefix, err := streamProxy(navidrome.Client().Transport, t.TempDir())
+	prefix, err := streamProxy(navidrome.Client().Transport, t.TempDir(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

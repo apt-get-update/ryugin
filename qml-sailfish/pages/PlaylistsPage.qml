@@ -20,6 +20,10 @@ Page {
 
     Component.onCompleted: load()
 
+    R.PinWatch {
+        view: page
+    }
+
     Component {
         id: renameDialog
 
@@ -49,6 +53,8 @@ Page {
         delegate: ListItem {
             id: item
 
+            readonly property bool faint: R.Api.offline && !R.Api.isPinned(modelData.id) // offline, not kept
+
             contentHeight: Theme.itemSizeMedium
             onClicked: R.Nav.openPlaylist(modelData.id, modelData.name)
 
@@ -57,6 +63,17 @@ Page {
                     MenuItem {
                         text: qsTrId("ryugin-me-play")
                         onClicked: R.Api.getPlaylist(modelData.id, function (list) { R.Player.play(list, 0) })
+                    }
+                    MenuItem {
+                        text: R.Api.isPinned(modelData.id) ? qsTrId("ryugin-me-unpin") : qsTrId("ryugin-me-download")
+                        onClicked: {
+                            var id = modelData.id
+                            if (R.Api.isPinned(id)) {
+                                item.remorseAction(qsTrId("ryugin-la-unpinning"), function () { R.Api.unpin(id) })
+                            } else {
+                                R.Api.pinById("playlist", id, modelData.name)
+                            }
+                        }
                     }
                     MenuItem {
                         visible: R.Api.mine(modelData.owner)
@@ -89,8 +106,15 @@ Page {
                 radius: Theme.paddingSmall / 2
                 size: 128
                 coverId: modelData.cover
+                opacity: item.faint ? 0.45 : 1
+
+                KeptMark {
+                    anchors.fill: parent
+                    itemId: modelData.id
+                }
             }
             Column {
+                opacity: item.faint ? 0.45 : 1
                 anchors {
                     left: art.right
                     leftMargin: Theme.paddingLarge

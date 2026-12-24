@@ -264,7 +264,7 @@ ApplicationWindow {
             opacity: queue.over && Nav.queue ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 200 } }
             anchors.top: header.bottom
-            anchors.bottom: tabs.top
+            anchors.bottom: offlineLine.top
             clip: true
             visible: nowPlaying.y > 0 // under the open player: not drawn
             pushEnter: Transition { ParallelAnimation {
@@ -297,6 +297,27 @@ ApplicationWindow {
                 }
             }
             NumberAnimation { id: springBack; target: stack.currentItem; property: "x"; to: 0; duration: 220; easing.type: Easing.OutCubic }
+        }
+
+        // Navidrome out of reach: one faint line over the player bar, no banner; what is
+        // kept plays on.
+        Rectangle {
+            id: offlineLine
+            objectName: "offlineLine"
+            anchors.left: sidebar.right
+            anchors.right: parent.right
+            anchors.bottom: tabs.top
+            height: Api.offline ? 24 : 0
+            visible: height > 0
+            color: Theme.panel
+            Rectangle { x: 28; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: Theme.gold }
+            Text {
+                x: 42
+                anchors.verticalCenter: parent.verticalCenter
+                text: /*% "Offline · playing what's kept" */ qsTrId("ryugin-la-offline_line")
+                color: Theme.faint
+                font.pixelSize: 11
+            }
         }
 
         QueuePanel {

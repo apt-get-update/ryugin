@@ -10,13 +10,24 @@ Page {
     property string albumId
     property var album: null
     property var tracks: []
+    property bool loaded
     readonly property bool hidden: album !== null && R.Api.hidden[album.id] !== undefined
+    readonly property bool pinned: R.Api.isPinned(albumId)
+
+    R.PinWatch {
+        view: page
+    }
+
+    RemorsePopup {
+        id: remorse
+    }
 
     Component.onCompleted: R.Api.getAlbum(albumId, function (a, t) {
         if (!page)
             return // gone before Navidrome answered
         page.album = a
         page.tracks = t
+        page.loaded = true
     })
 
     // In landscape the cover stays at the left, as tall as the page, the songs at its right
@@ -31,6 +42,11 @@ Page {
         }
         fillMode: Image.PreserveAspectCrop
         source: visible && page.album ? R.Api.cover(page.album.cover, 720) : ""
+
+        KeptMark {
+            anchors.fill: parent
+            itemId: page.albumId
+        }
     }
 
     SilicaListView {
@@ -48,6 +64,24 @@ Page {
         ShareLink { id: shareLink }
 
         PullDownMenu {
+            // Kept on the phone (its songs download); Pinned again: no more, after a remorse.
+            MenuItem {
+                visible: page.pinned || (page.album !== null && page.tracks.length > 0)
+                text: page.pinned
+                      //% "Pinned"
+                      ? qsTrId("ryugin-me-pinned") + "  ✓"
+                      //% "Download"
+                      : qsTrId("ryugin-me-download")
+                onClicked: {
+                    if (!page.pinned) {
+                        R.Api.pin("album", page.album, page.tracks)
+                        return
+                    }
+                    var id = page.albumId
+                    //% "Unpinning"
+                    remorse.execute(qsTrId("ryugin-la-unpinning"), function () { R.Api.unpin(id) })
+                }
+            }
             MenuItem {
                 visible: R.Api.canShare && page.album !== null
                 //% "Share"
@@ -94,6 +128,11 @@ Page {
                 }
                 fillMode: Image.PreserveAspectCrop
                 source: visible && page.album ? R.Api.cover(page.album.cover, 720) : ""
+
+                KeptMark {
+                    anchors.fill: parent
+                    itemId: page.albumId
+                }
             }
             Label {
                 x: Theme.horizontalPageMargin
@@ -121,6 +160,16 @@ Page {
                 //% "%n songs"
                 text: page.album ? [page.album.year || "", qsTrId("ryugin-la-n_songs", page.tracks.length), R.Theme.time(page.album.duration)]
                                    .filter(function (x) { return x !== "" }).join("  ·  ") : ""
+            }
+            Label { // songs not on the phone yet; offline, an album not kept
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                visible: text !== ""
+                bottomPadding: Theme.paddingMedium
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeTiny
+                color: palette.secondaryColor
+                text: R.Api.keptNote(page.albumId)
             }
         }
 
@@ -165,7 +214,7 @@ Page {
         }
 
         PageBusyIndicator {
-            running: page.album === null
+            running: !page.loaded
         }
 
         VerticalScrollDecorator {}

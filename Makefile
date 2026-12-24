@@ -26,7 +26,7 @@ help:
 	@echo "make test            lint and every test (tests/run.sh), then make secrets and make vulns"
 	@echo "make secrets         gitleaks: the git history, the changes and the new files (.gitleaksignore)"
 	@echo "make vulns           govulncheck: known vulnerabilities the code reaches, desktop and Sailfish builds"
-	@echo "make phone-test      every page on PHONE, the keyboard, landscape, quitting"
+	@echo "make phone-test      every page on PHONE, the keyboard, landscape, quitting, offline"
 	@echo "make test-car        Ryūgin played to a car over Bluetooth, in a VM: the volumes (tests/car)"
 	@echo "make bench           page switches on PHONE, slow frames (PERF=1 tests/silica.sh)"
 	@echo "make ts              update the translations (qml/translations/*.ts) from the code"
@@ -74,6 +74,7 @@ phone-test:
 	PLAY=1 tests/silica.sh $(PHONE) home AlbumsPage ArtistsPage PlaylistsPage FavoritesPage SettingsPage QueuePage NowPlayingPage LyricsPage
 	NOBUILD=1 KEYBOARD=1 tests/silica.sh $(PHONE) SearchPage LoginDialog
 	NOBUILD=1 PLAY=1 LANDSCAPE=1 tests/silica.sh $(PHONE) home NowPlayingPage LyricsPage
+	NOBUILD=1 OFFLINE=1 tests/silica.sh $(PHONE)
 
 bench:
 	PERF=1 PLAY=1 tests/silica.sh $(PHONE)

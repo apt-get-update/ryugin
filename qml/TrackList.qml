@@ -65,6 +65,8 @@ ListView {
             property bool starred: modelData.starred
             width: list.width
             height: list.showCover ? 56 : 44
+            // Offline, a song not on this device: faint (it may still play from the cache).
+            opacity: Api.offline && !Api.onDevice(modelData.id) ? 0.45 : 1
             radius: Theme.radius
             color: Theme.lit(row.isCurrent, area.containsMouse)
             Behavior on color { ColorAnimation { duration: 120 } }
@@ -114,7 +116,7 @@ ListView {
             Column {
                 anchors.left: thumb.right
                 anchors.leftMargin: list.showCover ? 14 : 6
-                anchors.right: lyricsMark.active ? lyricsMark.left : dur.left
+                anchors.right: marks.width > 0 ? marks.left : dur.left
                 anchors.rightMargin: 16
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 3
@@ -123,14 +125,26 @@ ListView {
             }
             // The song's lyrics: the mic synced (by line or by word), the quote the text only;
             // made for those songs only, as the heart.
-            Loader {
-                id: lyricsMark
-                readonly property string kind: Player.lyricsMark(row.modelData.id)
-                active: kind !== ""
+            // Then a faint check: the song is on this device (pinned).
+            Row {
+                id: marks
                 anchors.right: dur.left
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
-                sourceComponent: Icon { name: lyricsMark.kind; size: 14; color: Theme.faint }
+                spacing: 10
+                Loader {
+                    id: lyricsMark
+                    readonly property string kind: Player.lyricsMark(row.modelData.id)
+                    active: kind !== ""
+                    visible: active
+                    sourceComponent: Icon { name: lyricsMark.kind; size: 14; color: Theme.faint }
+                }
+                Loader {
+                    objectName: "onDevice"
+                    active: Api.onDevice(row.modelData.id)
+                    visible: active
+                    sourceComponent: Icon { name: "check"; size: 14; color: Theme.faint }
+                }
             }
             Text {
                 id: dur

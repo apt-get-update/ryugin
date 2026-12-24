@@ -3,21 +3,24 @@ import Sailfish.Silica 1.0
 import Nemo.FileManager 1.0
 
 // Settings › Apps › Ryūgin (Sailfish's Settings app, its Qt 5 Silica): what Ryūgin keeps on
-// the phone, the songs and the covers, each with its size and a way to clear it.
+// the phone, the songs and the covers, each with its size and a way to clear it; the
+// downloads (pinned albums and playlists, in its data folder) with their size only: Ryūgin
+// holds the pins, so they are undone there (deleted here, it would download them again).
 Page {
     id: page
 
     readonly property string cache: StandardPaths.home + "/.cache/dragon/ryugin/ryugin/"
+    readonly property string pinned: StandardPaths.home + "/.local/share/dragon/ryugin/pinned"
     property var sizes: ({})
 
     function measure() {
-        usage.calculate([cache + "songs", cache + "covers"], function (u) {
+        usage.calculate([cache + "songs", cache + "covers", pinned], function (u) {
             page.sizes = u
         })
     }
 
     function size(dir) {
-        var bytes = sizes[cache + dir]
+        var bytes = sizes[dir === "pinned" ? pinned : cache + dir]
         return bytes === undefined ? "…" : Format.formatFileSize(bytes)
     }
 
@@ -87,6 +90,24 @@ Page {
                     text: "Clear covers"
                     onClicked: page.clear("covers", "Clearing covers")
                 }
+            }
+
+            SectionHeader {
+                text: "Downloads"
+            }
+            DetailItem {
+                label: "Pinned albums and playlists"
+                value: page.size("pinned")
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                topPadding: Theme.paddingMedium
+                bottomPadding: Theme.paddingLarge
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryHighlightColor
+                text: "Kept for offline until you unpin them: in Ryūgin, an album's pull-down menu, or Settings › Cache › Downloads to clear them all."
             }
         }
 

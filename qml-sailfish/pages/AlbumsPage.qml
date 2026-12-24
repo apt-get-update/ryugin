@@ -9,9 +9,12 @@ Page {
     property var albums: []
     property bool loaded
     property string filter
+    property bool keptOnly // Show downloaded: the albums pinned only
     readonly property var shown: {
         var f = filter.toLowerCase()
-        return f ? albums.filter(function (a) { return (a.title + " " + a.artist).toLowerCase().indexOf(f) >= 0 }) : albums
+        return albums.filter(function (a) {
+            return (!keptOnly || R.Api.isPinned(a.id)) && (!f || (a.title + " " + a.artist).toLowerCase().indexOf(f) >= 0)
+        })
     }
 
     // A ListModel, filled anew as one types: a new JS array as the model made its first
@@ -32,6 +35,10 @@ Page {
     }
 
     Component.onCompleted: load()
+
+    R.PinWatch {
+        view: page
+    }
 
     Connections {
         target: R.Api
@@ -54,6 +61,14 @@ Page {
 
         PullDownMenu {
             visible: R.Api.configured // no server: nothing to search
+            MenuItem {
+                text: page.keptOnly
+                      //% "Show all"
+                      ? qsTrId("ryugin-me-show_all")
+                      //% "Show downloaded"
+                      : qsTrId("ryugin-me-show_kept")
+                onClicked: page.keptOnly = !page.keptOnly
+            }
             MenuItem {
                 text: qsTrId("ryugin-me-search")
                 onClicked: grid.headerItem.search()
@@ -95,22 +110,56 @@ Page {
             height: R.Nav.playerRoom
         }
 
-        delegate: AlbumTile {
-            width: grid.cellWidth
-            album: model
+        // A long press: Download, or Unpin (after a remorse).
+        delegate: GridItem {
+            id: cell
+
+            menu: Component {
+                ContextMenu {
+                    MenuItem {
+                        text: R.Api.isPinned(model.id)
+                              //% "Unpin"
+                              ? qsTrId("ryugin-me-unpin")
+                              : qsTrId("ryugin-me-download")
+                        onClicked: {
+                            var id = model.id
+                            if (R.Api.isPinned(id)) {
+                                cell.remorseAction(qsTrId("ryugin-la-unpinning"), function () { R.Api.unpin(id) })
+                            } else {
+                                R.Api.pinById("album", id)
+                            }
+                        }
+                    }
+                }
+            }
+
+            AlbumTile {
+                width: cell.width
+                album: model
+                menu: cell._menuItem
+                onPressAndHold: cell.openMenu()
+            }
         }
 
         PageBusyIndicator {
             running: !page.loaded && R.Api.configured
         }
 
+        // Nothing pinned (or offline with no list): an empty grid, not an error.
         ViewPlaceholder {
+            readonly property bool none: page.keptOnly || (R.Api.offline && page.albums.length === 0)
+
             enabled: page.loaded && page.shown.length === 0
             text: page.filter
                   ? qsTrId("ryugin-la-no_results")
-                  //% "No albums"
-                  : qsTrId("ryugin-la-no_albums")
-            hintText: page.filter ? "" : R.Api.error
+                  : none
+                    //% "Nothing kept yet"
+                    ? qsTrId("ryugin-la-nothing_kept")
+                    //% "No albums"
+                    : qsTrId("ryugin-la-no_albums")
+            hintText: page.filter ? ""
+                      //% "Pin an album to keep it"
+                      : none ? qsTrId("ryugin-la-pin_hint") : R.Api.error
         }
 
         VerticalScrollDecorator {}

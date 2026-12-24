@@ -49,7 +49,7 @@ sfdk -c target="$T" build-requires pull || true # the spec's BuildRequires (Qt 6
 # against the target's files (the phone's glibc and Qt); its newer libstdc++ is linked in.
 # The SDK keeps only the target's headers here: its libraries are copied once from the
 # engine into .sysroot/ (lib64, where Arch's compiler does not look by itself).
-    sfdk engine exec sh -c "cd /srv/*/targets/$T.default && tar -cf '$PWD/.sysroot.tar' \$(ls -d usr/lib64/*.so* usr/lib64/*.a usr/lib64/*.o lib lib64 2>/dev/null)"
+    sfdk engine exec sh -c "cd /srv/*/targets/$T.default && tar -cf '$PWD/.sysroot.tar' \$(ls -d usr/lib64/*.so* usr/lib64/*.a usr/lib64/*.o usr/lib64/pulseaudio lib lib64 2>/dev/null)"
     rm -rf "$L" && mkdir -p "$L" && tar -C "$L" -xf .sysroot.tar && rm .sysroot.tar
     sfdk engine stop || true
 fi
@@ -57,7 +57,7 @@ command -v aarch64-linux-gnu-g++ >/dev/null || { echo "install aarch64-linux-gnu
 export PKG_CONFIG_SYSROOT_DIR="$S" PKG_CONFIG_LIBDIR="$S/usr/lib64/pkgconfig:$S/usr/share/pkgconfig" \
     CC="aarch64-linux-gnu-gcc --sysroot=$S" CXX="aarch64-linux-gnu-g++ --sysroot=$S" \
     CGO_CFLAGS=-O2 CGO_CXXFLAGS="-O2 -Wno-sfinae-incomplete" \
-    CGO_LDFLAGS="--sysroot=$L -B$L/usr/lib64 -L$L/usr/lib64 -Wl,-rpath-link,$L/usr/lib64 -static-libstdc++ -static-libgcc" \
+    CGO_LDFLAGS="--sysroot=$L -B$L/usr/lib64 -L$L/usr/lib64 -Wl,-rpath-link,$L/usr/lib64 -Wl,-rpath-link,$L/usr/lib64/pulseaudio -static-libstdc++ -static-libgcc" \
     GO111MODULE=on GOOS=linux GOARCH=arm64 CGO_ENABLED=1 GOFLAGS=-buildvcs=false
 version=$(awk '/^Version:/ { print $2 }' packaging/sailfish/ryugin.spec)
 # Keel: its SailfishApp (headers, library) from the Keel fork's RPMs into .keel/ (main_silica.go).

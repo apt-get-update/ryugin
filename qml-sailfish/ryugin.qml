@@ -138,6 +138,12 @@ ApplicationWindow {
         if (typeof goStreamProxy !== "undefined") {
             R.Api.streamProxy = goStreamProxy // qmllint disable unqualified
         }
+        if (typeof goPin !== "undefined") {
+            _pin.begin()
+        }
+        if (typeof goUnpin !== "undefined") {
+            _pin.unpin(goUnpin) // qmllint disable unqualified
+        }
         R.Api.cache({ on: R.Player.settings.cache ? 1 : 0, limit: R.Player.settings.cacheLimit })
         Object.keys(_palette).forEach(function (name) {
             pageStack.palette[name] = Qt.binding(function () { return app._palette[name] })
@@ -233,6 +239,86 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    // tests/silica.sh OFFLINE=1 (RYUGIN_OFFLINE): Navidrome out of reach without cutting the
+    // phone's network (ssh stays): the calls go to a dead port, the server set stays as it
+    // is. Bound before the first page asks anything. Logged: "offline: yes" once Api says
+    // so, "mirror: album <id> <n> tracks" when a pin's songs are shown as kept.
+    Binding {
+        target: R.Api
+        property: "testServer"
+        value: "http://127.0.0.1:9"
+        when: typeof goOffline !== "undefined" // qmllint disable unqualified
+    }
+    Connections {
+        target: R.Api
+        enabled: typeof goOffline !== "undefined" // qmllint disable unqualified
+        function onOfflineChanged() {
+            if (R.Api.offline)
+                console.log("offline: yes")
+        }
+        function onMirrored(kind, id, count) { console.log("mirror:", kind, id, count, "tracks") }
+    }
+
+    // tests/silica.sh OFFLINE=1, RYUGIN_PIN: the first album known pinned, as its pulley's
+    // Download does ("pin: <id> new"; "kept": the user's pin already, left his), then Go
+    // asked every 2 s until its songs are on the device ("pin: done <n> songs, loading <k>":
+    // k other pins still on their way; "pin: songs <ids>"), or not ("pin: error <n> songs",
+    // "pin: metered": mobile data, nothing sent). RYUGIN_UNPIN=<id>: that album unpinned
+    // ("unpin: <id> done, <k> kept": its songs another pin keeps). Ids only, never a URL.
+    Timer {
+        id: _pin
+
+        property string albumId
+
+        function begin() {
+            R.Api.allAlbums(function (list) {
+                if (_pin.albumId !== "" || !list.length)
+                    return // the server's list, when none is known yet
+                var id = list[0].id
+                _pin.albumId = id
+                var was = R.Api.isPinned(id)
+                console.log("pin:", id, was ? "kept" : "new")
+                R.Api.metered(function (paid) {
+                    if (paid && !R.Api.mobileData)
+                        console.log("pin: metered, nothing sent")
+                })
+                if (!was)
+                    R.Api.pinById("album", id)
+                _pin.start()
+            })
+        }
+        function unpin(id) {
+            if (!R.Api.isPinned(id)) {
+                console.log("unpin:", id, "not pinned")
+                return
+            }
+            var m = R.Api.mirror(R.Api.pinned[id], id)
+            var songs = m ? m.tracks.map(function (t) { return t.id }) : []
+            R.Api.unpin(id)
+            console.log("unpin:", id, "done,", songs.filter(function (s) { return R.Api.pinnedSongs[s] }).length, "kept")
+        }
+
+        interval: 2000
+        repeat: true
+        onTriggered: R.Api.readPins(function (ok) {
+            var k = R.Api.kept(_pin.albumId)
+            if (!ok || !k || !k.count || !_pin.running)
+                return
+            var tracks = R.Api.mirror("album", _pin.albumId).tracks
+            var state = R.Api.pinState
+            var failed = tracks.filter(function (t) { return state[t.id] && state[t.id].state === "error" }).length
+            var loading = Object.keys(state).filter(function (s) { return state[s].state === "queued" || state[s].state === "loading" }).length
+            if (k.missing === 0) {
+                console.log("pin: songs", tracks.map(function (t) { return t.id }).join(" "))
+                console.log("pin: done", k.count, "songs, loading", loading)
+                _pin.stop()
+            } else if (failed && !k.loading) {
+                console.log("pin: error", failed, "songs")
+                _pin.stop()
+            }
+        })
     }
 
     // Over the pages' end (they leave room for it), not beside: its glass shows them.
@@ -405,6 +491,9 @@ ApplicationWindow {
             console.log("shot:", r.saveToFile(goShot), goShot) // qmllint disable unqualified
             var next = pageStack.currentPage ? pageStack.nextPage(pageStack.currentPage) : null
             console.log("attached:", next ? next.objectName : "none")
+            var tracks = app.pageStack.currentPage ? app.pageStack.currentPage["tracks"] : undefined // qmllint disable missing-property
+            if (tracks && tracks.length !== undefined)
+                console.log("tracks:", tracks.length) // the songs the page lists
         })
     }
 }

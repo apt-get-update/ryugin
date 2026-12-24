@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -34,7 +35,7 @@ func TestStreamProxy(t *testing.T) {
 		http.ServeContent(w, r, "song.flac", time.Time{}, bytes.NewReader(song))
 	}))
 	defer navidrome.Close()
-	prefix, err := streamProxy(navidrome.Client().Transport, t.TempDir())
+	prefix, err := streamProxy(navidrome.Client().Transport, t.TempDir(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +85,7 @@ func TestStreamProxyNoSocket(t *testing.T) {
 	low := old
 	low.Cur = 0
 	syscall.Setrlimit(syscall.RLIMIT_NOFILE, &low)
-	_, err := streamProxy(nil, t.TempDir())
+	_, err := streamProxy(nil, t.TempDir(), t.TempDir())
 	syscall.Setrlimit(syscall.RLIMIT_NOFILE, &old)
 	if err == nil {
 		t.Error("no error")
@@ -103,7 +104,7 @@ func TestSongCache(t *testing.T) {
 		http.ServeContent(w, r, "song.flac", time.Time{}, bytes.NewReader(song))
 	}))
 	dir := t.TempDir()
-	prefix, err := streamProxy(navidrome.Client().Transport, dir)
+	prefix, err := streamProxy(navidrome.Client().Transport, dir, filepath.Join(dir, "pinned"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +201,7 @@ func TestSongCacheControl(t *testing.T) {
 	}))
 	defer navidrome.Close()
 	dir := t.TempDir()
-	prefix, err := streamProxy(navidrome.Client().Transport, dir)
+	prefix, err := streamProxy(navidrome.Client().Transport, dir, filepath.Join(dir, "pinned"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,6 +226,7 @@ func TestSongCacheControl(t *testing.T) {
 	}
 	songs, covers := filepath.Join(dir, "songs"), filepath.Join(dir, "covers")
 	os.WriteFile(filepath.Join(covers, "cover.360.a"), []byte("jpeg"), 0o644)
+	os.WriteFile(filepath.Join(dir, "pinned", "p1"), []byte("pinned!"), 0o644) // never cleared here
 	old := filepath.Join(songs, "old")
 	os.WriteFile(old, song, 0o644)
 	os.Chtimes(old, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))
@@ -238,19 +240,19 @@ func TestSongCacheControl(t *testing.T) {
 	}
 	size("on=1")
 	play("s1")
-	if got := size(""); got != `{"songs":42000,"covers":4}` {
+	if got := size(""); got != `{"songs":42000,"covers":4,"pins":7}` {
 		t.Error("three songs:", got)
 	}
-	if got := size("limit=0.00002"); got != `{"songs":14000,"covers":4}` { // 21 KB: the newest song left
+	if got := size("limit=0.00002"); got != `{"songs":14000,"covers":4,"pins":7}` { // 21 KB: the newest song left
 		t.Error("smaller:", got)
 	}
 	if _, err := os.Stat(filepath.Join(songs, "s1")); err != nil {
 		t.Error("the newest song is gone")
 	}
-	if got := size("clear=songs"); got != `{"songs":0,"covers":4}` {
+	if got := size("clear=songs"); got != `{"songs":0,"covers":4,"pins":7}` {
 		t.Error("songs cleared, covers kept:", got)
 	}
-	if got := size("clear=covers"); got != `{"songs":0,"covers":0}` {
+	if got := size("clear=covers"); got != `{"songs":0,"covers":0,"pins":7}` {
 		t.Error("covers cleared:", got)
 	}
 }
@@ -282,7 +284,7 @@ func TestCoverCache(t *testing.T) {
 		w.Write(jpeg[100:])
 	}))
 	dir := t.TempDir()
-	prefix, err := streamProxy(navidrome.Client().Transport, dir)
+	prefix, err := streamProxy(navidrome.Client().Transport, dir, filepath.Join(dir, "pinned"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +361,7 @@ func TestCoverPrefetch(t *testing.T) {
 	}))
 	defer navidrome.Close()
 	dir := t.TempDir()
-	prefix, err := streamProxy(nil, dir)
+	prefix, err := streamProxy(nil, dir, filepath.Join(dir, "pinned"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +475,7 @@ func flaky(song []byte, turns ...string) *httptest.Server {
 
 // listen starts the relay in front of navidrome, and gives a song's URL through it.
 func listen(t *testing.T, navidrome *httptest.Server, dir string) func(id string) string {
-	prefix, err := streamProxy(navidrome.Client().Transport, dir)
+	prefix, err := streamProxy(navidrome.Client().Transport, dir, filepath.Join(dir, "pinned"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -917,7 +919,7 @@ func TestNetworkAsked(t *testing.T) {
 	old := onMeter
 	onMeter = func() bool { return true }
 	defer func() { onMeter = old }()
-	prefix, err := streamProxy(nil, t.TempDir())
+	prefix, err := streamProxy(nil, t.TempDir(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -940,5 +942,331 @@ func TestNoURL(t *testing.T) {
 	}
 	if plain := errors.New("plain"); noURL(plain) != plain {
 		t.Error("plain error changed")
+	}
+}
+
+// relayBase is the relay's own address, for its other asks.
+func relayBase(stream func(string) string) string {
+	return strings.TrimSuffix(strings.SplitAfter(stream(""), "/?u=")[0], "?u=")
+}
+
+// pinsOf asks the relay's GET /pins.
+func pinsOf(t *testing.T, base string) (songs map[string]pinState, size int64) {
+	res, err := http.Get(base + "pins")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var a struct {
+		Songs map[string]pinState `json:"songs"`
+		Bytes int64               `json:"bytes"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&a); err != nil {
+		t.Fatal(err)
+	}
+	return a.Songs, a.Bytes
+}
+
+// waitPins polls GET /pins until ok says yes; false after 3 s.
+func waitPins(t *testing.T, base string, ok func(map[string]pinState) bool) bool {
+	for range 300 {
+		if songs, _ := pinsOf(t, base); ok(songs) {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return false
+}
+
+func postTo(t *testing.T, u, body string) int {
+	res, err := http.Post(u, "text/plain", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	return res.StatusCode
+}
+
+// Pinned songs download 2 at a time, in a lane a song played does not stop; a song in the
+// cache moves to the pins; a song played as it is pinned is downloaded once.
+func TestPin(t *testing.T) {
+	song := bytes.Repeat([]byte("fLaC0123456789"), 1000)
+	gate := make(chan struct{})
+	var mu sync.Mutex
+	now, most, asked := 0, 0, map[string]int{}
+	navidrome := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("id")
+		mu.Lock()
+		asked[id]++
+		if strings.HasPrefix(id, "g") {
+			now++
+			most = max(most, now)
+		}
+		mu.Unlock()
+		if strings.HasPrefix(id, "g") {
+			<-gate
+			mu.Lock()
+			now--
+			mu.Unlock()
+		}
+		http.ServeContent(w, r, "song.flac", time.Time{}, bytes.NewReader(song))
+	}))
+	defer navidrome.Close()
+	dir := t.TempDir()
+	stream := listen(t, navidrome, dir)
+	base := relayBase(stream)
+	pinned, songs := filepath.Join(dir, "pinned"), filepath.Join(dir, "songs")
+	os.WriteFile(filepath.Join(songs, "c1"), song, 0o644)         // in the cache
+	os.WriteFile(filepath.Join(pinned, "p0"), []byte("x"), 0o644) // pinned already
+	s := func(id string) string { return navidrome.URL + "/rest/stream?id=" + id }
+
+	if res, err := http.Get(base + "pin"); err != nil || res.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatal("a GET pins:", res, err)
+	}
+	body := strings.Join([]string{s("g1"), s("g2"), s("g3"), s("g1"), s("c1"), s("p0"), s(".."),
+		navidrome.URL + "/rest/getCoverArt?id=a", "ftp://x/rest/stream?id=f"}, "\n")
+	if code := postTo(t, base+"pin", body); code != http.StatusAccepted {
+		t.Fatal("pin:", code)
+	}
+	if !waitPins(t, base, func(p map[string]pinState) bool {
+		return p["g1"].State == "loading" && p["g2"].State == "loading" && p["g3"].State == "queued"
+	}) {
+		t.Fatal("not 2 loading, 1 queued")
+	}
+	if p, _ := pinsOf(t, base); p["c1"] != (pinState{14000, 14000, "done"}) || p["p0"].State != "done" || len(p) != 5 {
+		t.Error("the cached song is not moved, or more pins:", p)
+	}
+	if exists(filepath.Join(songs, "c1")) {
+		t.Error("c1 still in the cache")
+	}
+
+	// A song played stops no pin; one played as it is pinned waits for its pin.
+	if _, b := fetchSong(t, stream("s9"), ""); !bytes.Equal(b, song) {
+		t.Error("s9:", len(b))
+	}
+	got := make(chan []byte)
+	go func() { _, b := fetchSong(t, stream("g1"), ""); got <- b }()
+	time.Sleep(100 * time.Millisecond)
+	if p, _ := pinsOf(t, base); p["g1"].State != "loading" || p["g2"].State != "loading" {
+		t.Error("a song played stops the pins:", p)
+	}
+	close(gate)
+	if b := <-got; !bytes.Equal(b, song) {
+		t.Error("g1 played:", len(b))
+	}
+	if !waitPins(t, base, func(p map[string]pinState) bool {
+		return p["g1"].State == "done" && p["g2"].State == "done" && p["g3"].State == "done"
+	}) {
+		t.Fatal("not all done")
+	}
+	mu.Lock()
+	if most != 2 || asked["g1"] != 1 || asked["c1"] != 0 {
+		t.Errorf("at most %d at a time, g1 asked %d times, c1 %d", most, asked["g1"], asked["c1"])
+	}
+	mu.Unlock()
+	if _, size := pinsOf(t, base); size != 4*14000+1 {
+		t.Error("bytes:", size)
+	}
+	if b, _ := os.ReadFile(filepath.Join(pinned, "g3")); !bytes.Equal(b, song) {
+		t.Error("g3:", len(b))
+	}
+	if exists(filepath.Join(songs, "g1")) {
+		t.Error("the pinned song also cached")
+	}
+}
+
+// A pinned song plays from the pins first, with the server gone too; the cache never
+// trims them.
+func TestPinPlayed(t *testing.T) {
+	navidrome := flaky(nil)
+	dir := t.TempDir()
+	stream := listen(t, navidrome, dir)
+	navidrome.Close()
+	os.WriteFile(filepath.Join(dir, "pinned", "p1"), []byte("pinned"), 0o644)
+	os.WriteFile(filepath.Join(dir, "songs", "p1"), []byte("cached"), 0o644)
+	if code, b := fetchSong(t, stream("p1"), ""); code != http.StatusOK || string(b) != "pinned" {
+		t.Errorf("%d %q", code, b)
+	}
+	res, err := http.Get(strings.Replace(stream("p1"), "/?u=", "/cache?clear=songs&limit=0.000001&u=", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if string(b) != `{"songs":0,"covers":0,"pins":6}` || !exists(filepath.Join(dir, "pinned", "p1")) {
+		t.Error("pins trimmed:", string(b))
+	}
+}
+
+// Navidrome's error, or no room: the pin shows its error, and is tried again when asked.
+// Unpinned, its files go and its downloads stop, also the ones waiting.
+func TestPinFailedAndUnpinned(t *testing.T) {
+	song := bytes.Repeat([]byte("fLaC0123456789"), 1000)
+	navidrome := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("id") {
+		case "nf":
+			http.NotFound(w, r)
+			return
+		case "w1", "w2", "w3":
+			<-r.Context().Done() // never comes
+			return
+		}
+		http.ServeContent(w, r, "song.flac", time.Time{}, bytes.NewReader(song))
+	}))
+	defer navidrome.Close()
+	dir := t.TempDir()
+	stream := listen(t, navidrome, dir)
+	base := relayBase(stream)
+	pinned := filepath.Join(dir, "pinned")
+	s := func(id string) string { return navidrome.URL + "/rest/stream?id=" + id }
+
+	postTo(t, base+"pin", s("nf"))
+	if !waitPins(t, base, func(p map[string]pinState) bool { return p["nf"].State == "error" }) {
+		t.Fatal("no error")
+	}
+	os.Chmod(pinned, 0o500)
+	postTo(t, base+"pin", s("nf")+"\n"+s("ok")) // asked again; no room now
+	if !waitPins(t, base, func(p map[string]pinState) bool {
+		return p["nf"] == pinState{0, -1, "error"} && p["ok"].State == "error"
+	}) {
+		t.Fatal("no room, no error")
+	}
+	os.Chmod(pinned, 0o755)
+	postTo(t, base+"pin", s("ok"))
+	if !waitPins(t, base, func(p map[string]pinState) bool { return p["ok"].State == "done" }) {
+		t.Fatal("ok not pinned once there is room")
+	}
+
+	postTo(t, base+"pin", s("w1")+"\n"+s("w2")+"\n"+s("w3"))
+	if !waitPins(t, base, func(p map[string]pinState) bool { return p["w3"].State == "queued" }) {
+		t.Fatal("w3 not queued")
+	}
+	if res, err := http.Get(base + "unpin?all=1"); err != nil || res.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatal("a GET unpins:", res, err)
+	}
+	if code := postTo(t, base+"unpin", "ok\nw1\nw3\nnf\n../x"); code != http.StatusOK {
+		t.Error("unpin:", code)
+	}
+	p, size := pinsOf(t, base)
+	if len(p) != 1 || p["w2"].State != "loading" || size != 0 || exists(filepath.Join(pinned, "ok")) {
+		t.Error("unpinned:", p, size)
+	}
+	os.WriteFile(filepath.Join(dir, "x"), nil, 0o644) // "../x": not a pin, kept
+	postTo(t, base+"unpin", "../x")
+	if !exists(filepath.Join(dir, "x")) {
+		t.Error("a file out of the pins removed")
+	}
+	postTo(t, base+"pin", s("ok")+"\n"+s("w3"))
+	if !waitPins(t, base, func(p map[string]pinState) bool { return p["ok"].State == "done" }) {
+		t.Fatal("ok not pinned again")
+	}
+	postTo(t, base+"unpin?all=1", "")
+	if p, size := pinsOf(t, base); len(p) != 0 || size != 0 {
+		t.Error("all unpinned:", p, size)
+	}
+	for range 100 {
+		if g, _ := filepath.Glob(filepath.Join(pinned, "*")); len(g) == 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if g, _ := filepath.Glob(filepath.Join(pinned, ".part-*")); len(g) != 0 {
+		t.Error("parts kept:", g)
+	}
+}
+
+// A song pinned as it plays is downloaded once: done, it goes to the pins; skipped, the
+// pins' lane takes it up; unpinned, it stays a song in the cache; no room, its error shows.
+func TestPinWhilePlayed(t *testing.T) {
+	song := bytes.Repeat([]byte("fLaC0123456789"), 1000)
+	gates := map[string]chan struct{}{"g": make(chan struct{}), "u": make(chan struct{}), "r": make(chan struct{})}
+	var mu sync.Mutex
+	asked := map[string]int{}
+	navidrome := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("id")
+		mu.Lock()
+		asked[id]++
+		n := asked[id]
+		mu.Unlock()
+		if id == "h" && n == 1 {
+			<-r.Context().Done() // skipped before it comes
+			return
+		}
+		if g := gates[id]; g != nil {
+			<-g
+		}
+		http.ServeContent(w, r, "song.flac", time.Time{}, bytes.NewReader(song))
+	}))
+	defer navidrome.Close()
+	dir := t.TempDir()
+	stream := listen(t, navidrome, dir)
+	base := relayBase(stream)
+	pinned, songs := filepath.Join(dir, "pinned"), filepath.Join(dir, "songs")
+	s := func(id string) string { return navidrome.URL + "/rest/stream?id=" + id }
+	times := func(id string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return asked[id]
+	}
+	// Played, and asked of Navidrome; then pinned.
+	play := func(ctx context.Context, id string) chan []byte {
+		got := make(chan []byte, 1)
+		go func() { _, b := fetchSongCtx(ctx, stream(id), ""); got <- b }()
+		for range 300 {
+			if times(id) > 0 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		postTo(t, base+"pin", s(id))
+		if !waitPins(t, base, func(p map[string]pinState) bool { return p[id].State == "loading" }) {
+			t.Fatal(id, "not loading")
+		}
+		return got
+	}
+
+	got := play(context.Background(), "g")
+	close(gates["g"])
+	if b := <-got; !bytes.Equal(b, song) {
+		t.Error("g played:", len(b))
+	}
+	if !waitPins(t, base, func(p map[string]pinState) bool { return p["g"].State == "done" }) {
+		t.Fatal("g not pinned")
+	}
+	if times("g") != 1 || exists(filepath.Join(songs, "g")) || !exists(filepath.Join(pinned, "g")) {
+		t.Error("g asked", times("g"), "times, or not moved to the pins")
+	}
+
+	ctx, stop := context.WithCancel(context.Background())
+	got = play(ctx, "h")
+	stop() // its player gone
+	<-got
+	fetchSong(t, stream("s9"), "") // h skipped
+	if !waitPins(t, base, func(p map[string]pinState) bool { return p["h"].State == "done" }) {
+		t.Fatal("h not pinned once skipped")
+	}
+	if times("h") != 2 {
+		t.Error("h asked", times("h"), "times")
+	}
+
+	got = play(context.Background(), "u")
+	postTo(t, base+"unpin", "u")
+	if p, _ := pinsOf(t, base); p["u"].State != "" {
+		t.Error("u still pinned:", p["u"])
+	}
+	close(gates["u"])
+	if b := <-got; !bytes.Equal(b, song) {
+		t.Error("u stopped by its unpin:", len(b))
+	}
+	if !waitFor(filepath.Join(songs, "u"), true) || exists(filepath.Join(pinned, "u")) {
+		t.Error("u not a song in the cache")
+	}
+
+	play(context.Background(), "r")
+	os.Chmod(pinned, 0o500) // no room
+	defer os.Chmod(pinned, 0o755)
+	close(gates["r"])
+	if !waitPins(t, base, func(p map[string]pinState) bool { return p["r"].State == "error" }) {
+		t.Error("r: no error")
 	}
 }

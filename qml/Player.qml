@@ -224,8 +224,12 @@ QtObject {
         function onMobileDataChanged() {
             if (p.settings.mobileData && p.sweepPaused)
                 p.sweep();
+            if (p.settings.mobileData)
+                Api.resumePins(); // the pins that waited for Wi-Fi
         }
     }
+    // Pins download on mobile data only when this allows it too.
+    readonly property Binding pinsOnMobile: Binding { target: Api; property: "mobileData"; value: p.settings.mobileData }
     function sweepThrough(all) {
         const todo = all.filter(function (t) { return sung[t.id] === undefined; });
         const found = {};

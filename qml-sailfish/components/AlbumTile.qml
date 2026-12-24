@@ -10,6 +10,9 @@ BackgroundItem {
     property bool opens: true
     property ContextMenu menu: null
 
+    // Offline, an album not kept: faint, still there.
+    readonly property bool faint: R.Api.offline && !R.Api.isPinned(album.id)
+
     property bool _menuWasOpen // at the press: still shown (it starts closing at a press anywhere)
 
     signal tapped()
@@ -36,9 +39,16 @@ BackgroundItem {
         radius: Theme.paddingSmall
         size: R.Api.albumCover // the size Go fetched ahead
         coverId: tile.album.cover
+        opacity: tile.faint ? 0.45 : 1
+
+        KeptMark {
+            anchors.fill: parent
+            itemId: tile.album.id
+        }
     }
 
     Column {
+        opacity: tile.faint ? 0.45 : 1
         anchors {
             left: art.left
             right: art.right

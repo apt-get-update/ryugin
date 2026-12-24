@@ -14,6 +14,8 @@
 // Test seam (defined under PLAYER_ENGINE_TEST in player_engine.c).
 GstElement *player_test_playbin(Player *p);
 void player_test_set_sink_factory(Player *p, const char *factory);
+const char *player_test_media_role_for(const char *default_sink);
+const char *player_test_server_media_role(void);
 
 #define RATE 44100
 #define SPB 1024 // samples per buffer (generator)
@@ -663,6 +665,37 @@ static void test_rg(const char *dir)
 	check(near(rb, quiet * pow(10, 0.0 / 20), 0.05), "pre-amp: B at -6+6 dB");
 }
 
+// 7. The media role follows the phone's volume slider: stock PulseAudio moves only
+// x-maemo (its droid sinks are sink.*); Tenrai's PipeWire (droid-sink) and anything
+// unknown keep music. No server at all: music, within the probe's 1 s bound.
+static void test_media_role(void)
+{
+	printf("[7] media role per sound server\n");
+	check(strcmp(player_test_media_role_for("sink.deep_buffer"), "x-maemo") == 0,
+	      "stock PulseAudio deep_buffer -> x-maemo");
+	check(strcmp(player_test_media_role_for("sink.primary_output"), "x-maemo") == 0,
+	      "stock PulseAudio primary_output -> x-maemo");
+	check(strcmp(player_test_media_role_for("droid-sink"), "music") == 0,
+	      "Tenrai droid-sink -> music");
+	check(strcmp(player_test_media_role_for("alsa_output.pci-0000_00_1f.3.analog-stereo"),
+	             "music") == 0, "desktop sink -> music");
+	check(strcmp(player_test_media_role_for(""), "music") == 0, "empty name -> music");
+	check(strcmp(player_test_media_role_for(NULL), "music") == 0, "no default sink -> music");
+
+	char *old = g_strdup(g_getenv("PULSE_SERVER"));
+	g_setenv("PULSE_SERVER", "unix:/nonexistent/ryugin-test-native", TRUE);
+	gint64 t0 = g_get_monotonic_time();
+	const char *role = player_test_server_media_role();
+	gint64 ms = (g_get_monotonic_time() - t0) / 1000;
+	check(strcmp(role, "music") == 0, "no sound server -> music");
+	check(ms < 1500, "no sound server: answered within the 1 s bound");
+	if (old)
+		g_setenv("PULSE_SERVER", old, TRUE);
+	else
+		g_unsetenv("PULSE_SERVER");
+	g_free(old);
+}
+
 int main(int argc, char **argv)
 {
 	gst_init(NULL, NULL);
@@ -680,6 +713,7 @@ int main(int argc, char **argv)
 	test_commands(dir);
 	test_device(dir);
 	test_rg(dir);
+	test_media_role();
 
 	if (work && !getenv("RYUGIN_TEST_KEEP")) {
 		// remove the generated WAVs and the dir

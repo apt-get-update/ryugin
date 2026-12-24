@@ -791,5 +791,76 @@
         <source>%1 dB</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="ryugin-me-pinned">
+        <source>Pinned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-me-download">
+        <source>Download</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-kept_only">
+        <source>On this device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-nothing_kept">
+        <source>Nothing kept yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-pin_hint">
+        <source>Pin an album to keep it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-n_not_here" numerus="yes">
+        <source>%n songs not on this device</source>
+        <translation>
+            <numerusform>%n song not on this device</numerusform>
+            <numerusform>%n songs not on this device</numerusform>
+        </translation>
+    </message>
+    <message id="ryugin-la-not_here">
+        <source>Not on this device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-offline_line">
+        <source>Offline · playing what&apos;s kept</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-downloads">
+        <source>Downloads</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-de-downloads">
+        <source>Pinned albums and playlists</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-bt-clear_pins">
+        <source>Clear all pins?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-unpinning">
+        <source>Unpinning</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-me-show_all">
+        <source>Show all</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-me-show_kept">
+        <source>Show downloaded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-me-unpin">
+        <source>Unpin</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-unpinning_all">
+        <source>Unpinning all</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-not_offline">
+        <source>Not available offline</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

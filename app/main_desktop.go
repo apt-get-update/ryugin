@@ -57,6 +57,9 @@ const iconMin, iconMax = 10, 64
 // The fullscreen player's backdrops are made from each cover (color.go).
 const backdrops = true
 
+// The pinned songs: $XDG_DATA_HOME/ryugin/pinned.
+const dataSub = appID
+
 // A PNG per size, drawn once: sharp at their size (one resized was a blur), and nothing to
 // draw while the app runs (a theme lookup per Icon took a page ~0.7 s more).
 func themeIcons(qmlDir string) (string, string) {

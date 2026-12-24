@@ -8,6 +8,8 @@ Page {
     searchable: true
     searchHint: qsTrId("ryugin-he-songs")
     readonly property bool hidden: album !== null && Api.hidden[album.id] !== undefined
+    readonly property bool pinned: Api.isPinned(albumId)
+    PinWatch { view: page }
     Component.onCompleted: Api.getAlbum(albumId, function (a, t) { if (!page) return; page.album = a; page.tracks = t; })
 
     Flow { // a phone puts the data under the cover
@@ -18,6 +20,7 @@ Page {
             height: width
             Shadow { anchors.fill: art; radius: art.radius; blur: 30; offset.y: 10; color: Qt.rgba(0, 0, 0, 0.45) }
             Cover { id: art; anchors.fill: parent; size: 460; radius: Theme.radiusXl; coverId: page.album ? page.album.cover : "" }
+            Kept { anchors.fill: art; itemId: page.albumId; inset: 10 }
         }
         Item { // the data at the cover's foot (under it on a phone)
             width: info.width
@@ -48,12 +51,29 @@ Page {
                     color: Theme.dim
                     font.pixelSize: 13
                 }
+                Text {
+                    objectName: "keptNote"
+                    visible: text !== ""
+                    text: Api.keptNote(page.albumId)
+                    color: Theme.faint
+                    font.pixelSize: 11
+                }
                 Flow {
                     width: Nav.phone ? page.width - 56 : page.width - 56 - 259
                     spacing: 10
                     topPadding: 10
                     TextButton { icon: "play"; text: /*% "Play album" */ qsTrId("ryugin-me-play_album"); primary: true; height: 42; onClicked: Player.play(page.tracks, 0) }
                     TextButton { icon: "plus"; text: /*% "Add to queue" */ qsTrId("ryugin-me-add_to_queue"); height: 42; onClicked: Player.enqueue(page.tracks) }
+                    // Kept on this device (Go downloads its songs); again: no more.
+                    TextButton {
+                        objectName: "pinAlbum"
+                        visible: page.pinned || (page.album !== null && page.tracks.length > 0)
+                        icon: page.pinned ? "pin" : "download"
+                        text: page.pinned ? /*% "Pinned" */ qsTrId("ryugin-me-pinned") : /*% "Download" */ qsTrId("ryugin-me-download")
+                        held: page.pinned
+                        height: 42
+                        onClicked: page.pinned ? Api.unpin(page.albumId) : Api.pin("album", page.album, page.tracks)
+                    }
                     TextButton {
                         objectName: "hideAlbum"
                         icon: page.hidden ? "eye" : "eye-off"

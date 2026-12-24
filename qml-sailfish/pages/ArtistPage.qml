@@ -65,8 +65,12 @@ Page {
 
         ViewPlaceholder {
             enabled: page.loaded && page.albums.length === 0
-            text: qsTrId("ryugin-la-no_albums")
-            hintText: R.Api.error
+            // Offline, an artist no album known has.
+            text: R.Api.offline
+                  //% "Not available offline"
+                  ? qsTrId("ryugin-la-not_offline")
+                  : qsTrId("ryugin-la-no_albums")
+            hintText: R.Api.offline ? "" : R.Api.error
         }
 
         VerticalScrollDecorator {}

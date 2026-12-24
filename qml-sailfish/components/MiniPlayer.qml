@@ -165,8 +165,21 @@ DockedPanel {
 
             Label {
                 width: parent.width
+                // Offline: a small dot before the title, no banner.
+                leftPadding: R.Api.offline ? offlineDot.width + Theme.paddingSmall : 0
                 truncationMode: TruncationMode.Fade
                 text: R.Player.current ? R.Player.current.title : ""
+
+                Rectangle {
+                    id: offlineDot
+
+                    visible: R.Api.offline
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.round(6 * Theme.pixelRatio)
+                    height: width
+                    radius: width / 2
+                    color: palette.highlightColor
+                }
             }
             Label {
                 width: parent.width
