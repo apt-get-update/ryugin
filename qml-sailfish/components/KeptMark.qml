@@ -5,7 +5,7 @@ import "../../qml" as R
 // Over a cover (fills it): an album or a playlist pinned, kept on the phone, shows the pin
 // at the top right, on a dark disc; while its songs download, a thin line at the foot, as
 // far as they got (R.Api.kept).
-Item {
+SilicaItem {
     id: kept
 
     property string itemId
@@ -28,7 +28,7 @@ Item {
             name: "pin"
             thin: true
             size: Theme.iconSizeExtraSmall
-            color: palette.secondaryHighlightColor
+            color: kept.palette.secondaryHighlightColor
         }
     }
     Rectangle {
@@ -39,12 +39,12 @@ Item {
             bottom: parent.bottom
         }
         height: Math.max(2, Math.round(2 * Theme.pixelRatio))
-        color: Theme.rgba(palette.primaryColor, 0.12)
+        color: Theme.rgba(kept.palette.primaryColor, 0.12)
 
         Rectangle {
             width: parent.width * (kept.pins ? kept.pins.fraction : 0)
             height: parent.height
-            color: palette.highlightColor
+            color: kept.palette.highlightColor
         }
     }
 }
