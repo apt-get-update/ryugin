@@ -136,7 +136,8 @@ Page {
             AlbumTile {
                 width: cell.width
                 album: model
-                menu: cell._menuItem
+                menuOpen: cell.menuOpen
+                onCloseMenu: cell.closeMenu()
                 onPressAndHold: cell.openMenu()
             }
         }
