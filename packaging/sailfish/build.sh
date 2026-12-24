@@ -95,7 +95,7 @@ rpmbuild -bb --target aarch64-linux --nodeps --quiet \
     --define "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" \
     --define "debug_package %{nil}" --define "__os_install_post %{nil}" \
     --define "_binary_payload w9.gzdio" --define "_rpmformat 4" \
-    --define "reef $([ "$1" = reef ] && echo 1 || echo 0)" packaging/sailfish/ryugin.spec
+    --define "reef $([ "$1" = reef ] && echo 1 || echo 0)" --define "probes ${PROBES:-0}" packaging/sailfish/ryugin.spec
 rm -rf .rpmbuild
 rpm=$(ls -t RPMS/ryugin-*.aarch64.rpm | head -1)
 echo "built: $rpm"

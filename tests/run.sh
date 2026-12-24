@@ -23,10 +23,10 @@ rc=0
 golangci-lint run ./app/... ./tests/... > "$tmp/lint" 2>&1 || rc=1 # not ./...: makepkg's packaging/arch/pkg is unreadable while it builds
 golangci-lint run --build-tags silica ./app >> "$tmp/lint" 2>&1 || rc=1 # the Sailfish OS build too
 "$QT_BIN/qmllint" -E -I qml --import disable -W 0 qml/*.qml >> "$tmp/lint" 2>&1 || rc=1
-# A phone page that sets forwardNavigation replaces Silica's default (_belowTop: a page is
-# attached): without it a forward swipe peeks the page below and leaves it drawn.
-if grep -rnE '^\s*forwardNavigation:' qml-sailfish | grep -v '_belowTop\|: false' >> "$tmp/lint"; then
-    echo "  ^ forwardNavigation without _belowTop" >> "$tmp/lint"; rc=1
+# A phone page that sets forwardNavigation replaces Silica's default (forward only to a
+# page attached): it must ask pageStack.nextPage, or a forward swipe goes nowhere.
+if grep -rnE '^\s*forwardNavigation:' qml-sailfish | grep -v 'nextPage(\|: false' >> "$tmp/lint"; then
+    echo "  ^ forwardNavigation without pageStack.nextPage" >> "$tmp/lint"; rc=1
 fi
 cat "$tmp/lint"
 if [ $rc -ne 0 ]; then
@@ -63,6 +63,14 @@ grep -q "^Totals: .* 0 failed" "$tmp/log"
 if grep "^QWARN" "$tmp/log" | grep -v "PulseAudioService\|does not support raise\|does not support propagateSizeHints\|id=unresizable\|id=late\|Cannot filter events for objects in a different thread"; then
     echo "QML warnings" >&2
     exit 1
+fi
+# The phone UI's host tests, against a Keel build: KEEL_QML=<keel build>/qml.
+if [ -n "$KEEL_QML" ]; then
+    QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME="$tmp/config" \
+        "$QT_BIN/qmltestrunner" -import "$KEEL_QML" -input tests/sailfish 2>&1 | tee "$tmp/silica" | grep -E "^(PASS|FAIL|Totals)"
+    grep -q "^Totals: .* 0 failed" "$tmp/silica"
+else
+    echo "SKIP   : tests/sailfish (KEEL_QML unset: a Keel build's qml/)"
 fi
 
 # The desktop's conditions, set here so the run does not depend on the session that starts
