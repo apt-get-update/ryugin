@@ -52,6 +52,8 @@ DockedPanel {
             // The window's pages under the bar, turned to the bar's frame (the pages stay in
             // the screen's, the bar turns with the page). The bar is out of the pages
             // (DockedPanel moves to the window's rotating item), so it never captures itself.
+            // Drawn but zero-sized, as Fuyō's Glass: a texture for the filter, nothing on
+            // screen (a visible: false capture is not filled on the phone).
             ShaderEffectSource {
                 id: under
 
@@ -59,13 +61,13 @@ DockedPanel {
                 readonly property bool turned: Math.abs(rotation) % 180 === 90
 
                 anchors.centerIn: frame
-                width: turned ? frame.height : frame.width
-                height: turned ? frame.width : frame.height
+                width: 0
+                height: 0
                 rotation: under.window ? under.window.contentItem.rotation - under.window.screenRotation : 0
-                visible: false
                 live: panel.open // open from the start (a song restored): never "expanded"
                 sourceItem: under.window ? under.window.contentItem : null
-                textureSize: Qt.size(width / 4, height / 4) // the filter takes 192 px at most
+                // the filter takes 192 px at most
+                textureSize: turned ? Qt.size(frame.height / 4, frame.width / 4) : Qt.size(frame.width / 4, frame.height / 4)
                 sourceRect: {
                     // Again when the bar moves or turns.
                     panel.y

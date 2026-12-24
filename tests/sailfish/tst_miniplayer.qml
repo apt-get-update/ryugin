@@ -95,6 +95,8 @@ Item {
             verify(/^QQuickShaderEffectSource/.test(String(under)), "over a ShaderEffectSource: " + under)
             compare(under.sourceItem, root.app.contentItem, "it captures the window's pages")
             verify(under.live, "live while the bar is open")
+            verify(under.visible && under.width === 0 && under.height === 0,
+                   "drawn but zero-sized, as Fuyō's glass (a visible: false capture stays empty on the phone)")
             verify(under.sourceRect.width > 0 && under.sourceRect.height > 0, "cropped to the bar: " + under.sourceRect)
             let light = Theme.colorScheme === Theme.DarkOnLight
             compare(glass.filters.length, 1)
