@@ -124,9 +124,12 @@ Page {
         }
 
         ViewPlaceholder {
-            enabled: page.searched !== "" && page.searched === page.query && page.empty
-            //% "No results"
-            text: qsTrId("ryugin-la-no_results")
+            // Offline, Navidrome searches nothing.
+            enabled: page.empty && (R.Api.offline || page.searched !== "" && page.searched === page.query)
+            text: R.Api.offline
+                  ? qsTrId("ryugin-la-not_offline")
+                  //% "No results"
+                  : qsTrId("ryugin-la-no_results")
         }
 
         VerticalScrollDecorator {}

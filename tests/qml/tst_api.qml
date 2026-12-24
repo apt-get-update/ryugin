@@ -29,6 +29,26 @@ TestCase {
         verify(u.indexOf("none") < 0, u);
     }
 
+    // Through Go's relay, no URL holds the account (the log and MPRIS show them): the relay
+    // is told it once, by POST /auth, and signs. Without a relay, the URL has it.
+    function test_relay_urls_unsigned() {
+        mock.calls(true);
+        Api._told.key = ""; // told by an earlier test: tell again
+        try {
+            Api.streamProxy = mock.url + "/?u=";
+            [Api.cover("c1"), Api.stream("s1")].forEach(function (u) {
+                const inner = decodeURIComponent(u.slice(Api.streamProxy.length));
+                verify(u.startsWith(Api.streamProxy) && inner.startsWith(mock.url + "/rest/"), u);
+                verify(inner.indexOf("&t=") < 0 && inner.indexOf("u=u") < 0 && inner.indexOf("s=s") < 0, inner);
+            });
+            tryVerify(function () { return mock.called("auth", "t=t&s=s"); }, 5000, "the relay told the account");
+            compare(mock.calls(false).filter(function (c) { return c.startsWith("auth?"); }).length, 1, "once");
+        } finally {
+            Api.streamProxy = "";
+        }
+        verify(Api.cover("c1").indexOf("u=u&t=t&s=s") > 0, "straight to Navidrome: signed");
+    }
+
     function test_prefetch_covers() {
         mock.calls(true);
         try {
@@ -390,5 +410,220 @@ TestCase {
         verify(q.changed !== "");
         mock.resetQueue();
         compare(result(Api.playQueue)[0].tracks, [], "none saved: no entry");
+    }
+
+    // Navidrome out of reach (a dead port), then back: Api.offline follows.
+    function goOffline() {
+        Api.settings.url = "http://127.0.0.1:9";
+        result(function (cb) { Api.get("ping", {}, cb); });
+        verify(Api.offline);
+    }
+    function goOnline() {
+        Api.settings.url = mock.url;
+        result(function (cb) { Api.get("ping", {}, cb); });
+        verify(Api.online && !Api.offline);
+    }
+
+    // A pinned album keeps its songs' list (ids, never a URL); offline, its page shows them.
+    // A pinned playlist too; the playlists' list and the artists (from the albums known) stay.
+    function test_offline_browse() {
+        const known = Api.known.albums;
+        try {
+            const a = result(function (cb) { Api.getAlbum("a", cb); });
+            Api.pin("album", a[0], a[1]);
+            verify(Api.isPinned("a"));
+            compare(Object.keys(Api.pinnedSongs).sort(), ["s0", "s1", "s2"]);
+            verify(Api.known.value("album.a", "").indexOf("stream") < 0, "no URL kept");
+            verify(Api.known.value("album.a", "").indexOf("t=t") < 0, "no token kept");
+            const l = result(function (cb) { Api.getPlaylist("p1", cb); });
+            Api.pin("playlist", { id: "p1", name: "Ambient", owner: "u" }, l[0]);
+            result(function (cb) { Api.playlists(cb); }); // the list, kept
+            Api.known.albums = JSON.stringify([{ id: "x1", title: "Green", artist: "Hiroshi Yoshimura", artistId: "ar1", cover: "c" },
+                                               { id: "x2", title: "Pier", artist: "Hiroshi Yoshimura", artistId: "ar1", cover: "c" },
+                                               { id: "x3", title: "Other", artist: "Someone", artistId: "ar2", cover: "c" }]);
+            goOffline();
+            const off = result(function (cb) { Api.getAlbum("a", cb); });
+            compare(off[0].title, "Green");
+            compare(off[1].map(function (t) { return t.id; }), ["s0", "s1", "s2"], "the songs kept");
+            const listed = result(function (cb) { Api.getAlbum("x3", cb); });
+            compare(listed[0].title, "Other", "not pinned: as the list knew it");
+            compare(listed[1], [], "no songs");
+            compare(result(function (cb) { Api.getAlbum("nowhere", cb); })[0], null);
+            const p = result(function (cb) { Api.getPlaylist("p1", cb); });
+            compare(p[0].length, 3);
+            compare(p[1], null, "no error: its songs show");
+            compare(result(function (cb) { Api.getPlaylist("p2", cb); })[0], [], "not pinned: none");
+            compare(result(function (cb) { Api.playlists(cb); })[0].map(function (x) { return x.id; }), ["p1", "p2"]);
+            const artists = result(function (cb) { Api.artists(cb); })[0];
+            compare(artists.map(function (x) { return x.name + ":" + x.albumCount; }), ["Hiroshi Yoshimura:2", "Someone:1"]);
+            const artist = result(function (cb) { Api.getArtist("ar1", cb); });
+            compare(artist[0], "Hiroshi Yoshimura");
+            compare(artist[1].length, 2);
+            compare(Api.keptNote("x3"), "Not on this device");
+        } finally {
+            goOnline();
+            Api.unpinAll();
+            Api.known.albums = known;
+        }
+        verify(!Api.isPinned("a") && !Api.isPinned("p1"));
+        compare(Api.known.value("album.a", ""), "", "its songs' list gone");
+    }
+
+    // tests/silica.sh OFFLINE=1: the calls go to testServer (a dead port) and the server set
+    // stays as it is; a pin's songs shown as kept say so (mirrored, the phone's log line).
+    SignalSpy {
+        id: mirrored
+
+        target: Api
+        signalName: "mirrored"
+    }
+    function test_test_server() {
+        const url = Api.settings.url;
+        try {
+            const a = result(function (cb) { Api.getAlbum("a", cb); });
+            Api.pin("album", a[0], a[1]);
+            const l = result(function (cb) { Api.getPlaylist("p1", cb); });
+            Api.pin("playlist", { id: "p1", name: "Ambient", owner: "u" }, l[0]);
+            mirrored.clear();
+            Api.testServer = "http://127.0.0.1:9";
+            verify(Api.url("ping", {}).startsWith("http://127.0.0.1:9/rest/ping?"), Api.url("ping", {}));
+            result(function (cb) { Api.get("ping", {}, cb); });
+            verify(Api.offline, "a dead port: offline");
+            verify(Api.error.indexOf("127.0.0.1:9") >= 0, Api.error);
+            result(function (cb) { Api.get("ping", {}, cb, true); }); // a form post too
+            verify(Api.offline);
+            compare(Api.settings.url, url, "the server set kept");
+            compare(result(function (cb) { Api.getAlbum("a", cb); })[1].length, 3, "the songs kept");
+            compare(result(function (cb) { Api.getPlaylist("p1", cb); })[0].length, 3);
+            compare(mirrored.count, 2);
+            compare(Array.prototype.slice.call(mirrored.signalArguments[0]), ["album", "a", 3]);
+            compare(Array.prototype.slice.call(mirrored.signalArguments[1]), ["playlist", "p1", 3]);
+            Api.testServer = "";
+            result(function (cb) { Api.getAlbum("a", cb); });
+            verify(Api.online, "the server set again");
+            compare(mirrored.count, 2, "an answer: no mirror");
+        } finally {
+            Api.testServer = "";
+            goOnline();
+            Api.unpinAll();
+        }
+    }
+
+    // Go's answer (GET /pins) gives each song's state: a pinned album is on the device, partly,
+    // or downloading (its fraction counts the bytes of the songs on their way).
+    function test_pin_progress() {
+        try {
+            Api.pinsKnown = false; // asked by the tests before, through the mock's relay
+            Api.pinState = {};
+            const a = result(function (cb) { Api.getAlbum("a", cb); });
+            Api.pin("album", a[0], a[1]);
+            compare(Api.keptNote("a"), "", "Go not asked yet: no note");
+            Api.pinsRead({ songs: { s0: { done: 9, total: 9, state: "done" }, s1: { done: 50, total: 100, state: "loading" },
+                                    s2: { done: 0, total: -1, state: "queued" } }, bytes: 9 });
+            const k = Api.kept("a");
+            compare(k.count, 3);
+            compare(k.missing, 2);
+            verify(k.loading && Api.pinsLoading);
+            compare(k.fraction, 0.5);
+            verify(Api.onDevice("s0") && !Api.onDevice("s1"));
+            compare(Api.keptNote("a"), "2 songs not on this device");
+            compare(Api.kept("b"), null, "not pinned");
+            Api.pinsRead({ songs: { s0: { state: "done" }, s1: { state: "done" }, s2: { state: "done" } }, bytes: 27 });
+            verify(!Api.kept("a").loading && !Api.pinsLoading);
+            compare(Api.kept("a").missing, 0);
+            compare(Api.keptNote("a"), "");
+            compare(Api.pinBytes, 27);
+            // The progress is asked only while a page showing pins is in sight.
+            Api.pinsLoading = true;
+            verify(!Api.pinWatch.running, "no page");
+            Api.watchers++;
+            verify(Api.pinWatch.running);
+            Api.watchers--;
+            verify(!Api.pinWatch.running);
+        } finally {
+            Api.unpinAll();
+            Api.pinsRead({ songs: {}, bytes: 0 });
+            Api.pinsKnown = false;
+        }
+    }
+
+    // What Go's relay hears: POST /pin, a stream URL a line (they live only there: Known keeps
+    // ids); GET /pins, then only the songs it lacks; POST /unpin, the ids; none on mobile data.
+    function test_pin_requests() {
+        const pins = function () { return mock.calls(false).filter(function (c) { return /^(un)?pin\?/.test(c); }); };
+        try {
+            Api.streamProxy = mock.url + "/?u=";
+            tryVerify(function () { return Api.pinsKnown; }, 5000, "Go asked at once");
+            const a = result(function (cb) { Api.getAlbum("a", cb); });
+            mock.calls(true);
+            Api.pin("album", a[0], a[1]);
+            tryVerify(function () { return pins().length === 1; }, 5000, "pinned");
+            const lines = pins()[0].slice(4).split("\n");
+            compare(lines.length, 3);
+            lines.forEach(function (l, i) {
+                verify(l.startsWith(mock.url + "/rest/stream?") && l.indexOf("&t=") < 0 && l.indexOf("u=u") < 0 && l.endsWith("&id=s" + i + "&format=raw&estimateContentLength=true"), l);
+            });
+            const kept = Api.known.pinned + Api.known.value("album.a", "");
+            verify(kept.indexOf("stream") < 0 && kept.indexOf("t=t") < 0 && kept.indexOf("http") < 0, "ids only: " + kept);
+            mock.calls(true);
+            Api.resumePins();
+            tryVerify(function () { return pins().length === 1; }, 5000, "the songs Go lacks, asked again");
+            verify(Api.onDevice("s0") && !Api.onDevice("s1"));
+            compare(Api.pinBytes, 9);
+            const again = pins()[0];
+            verify(again.indexOf("id=s0&") < 0 && again.indexOf("id=s1&") > 0 && again.indexOf("id=s2&") > 0, again);
+            mock.calls(true);
+            mock.meter(true);
+            Api.sendPins(["s1"]);
+            wait(300);
+            compare(pins(), [], "not on mobile data");
+            Api.mobileData = true;
+            Api.sendPins(["s1"]);
+            tryVerify(function () { return pins().length === 1; }, 5000, "allowed on mobile data");
+            mock.calls(true);
+            Api.unpin("a");
+            tryVerify(function () { return pins().length === 1; }, 5000);
+            compare(pins()[0], "unpin?&s0\ns1\ns2");
+            Api.unpinAll();
+            tryVerify(function () { return pins().length === 2; }, 5000);
+            compare(pins()[1], "unpin?all=1&");
+        } finally {
+            mock.meter(false);
+            Api.mobileData = false;
+            Api.unpinAll();
+            Api.streamProxy = "";
+            Api.pinsRead({ songs: {}, bytes: 0 });
+            Api.pinsKnown = false;
+        }
+    }
+
+    // A play offline waits, kept, and goes when Navidrome answers again, with its own time;
+    // a send that fails says nothing (no error shown) and keeps it.
+    function test_scrobble_outbox() {
+        try {
+            Api.known.scrobbles = "[]";
+            goOffline();
+            Api.scrobble("s2", false); // now playing: not kept
+            Api.scrobble("s2", true);
+            tryVerify(function () { return JSON.parse(Api.known.scrobbles).length === 1; }, 5000);
+            const s = JSON.parse(Api.known.scrobbles)[0];
+            compare(s.id, "s2");
+            Api.keepScrobble(s); // the same play twice: once
+            compare(JSON.parse(Api.known.scrobbles).length, 1);
+            Api.online = true; // as if it answered: the plays go, but it does not answer
+            tryVerify(function () { return !Api.sending && !Api.online; }, 5000);
+            compare(JSON.parse(Api.known.scrobbles).length, 1, "kept");
+            Api.error = "x";
+            result(function (cb) { Api.get("scrobble", { id: "s2", submission: true }, cb, false, false, true); });
+            compare(Api.error, "x", "quiet: a send that fails shows no error");
+            Api.error = "";
+            mock.calls(true);
+            goOnline();
+            tryVerify(function () { return JSON.parse(Api.known.scrobbles).length === 0; }, 5000);
+            verify(mock.called("scrobble", "id=s2&submission=true&time=" + s.time), JSON.stringify(mock.calls(false)));
+        } finally {
+            Api.settings.url = mock.url;
+            Api.known.scrobbles = "[]";
+        }
     }
 }

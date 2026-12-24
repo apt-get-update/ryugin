@@ -193,7 +193,8 @@ Rectangle {
                     height: 32
                     radius: 4
                     color: Theme.lit(row.playing, area.containsMouse)
-                    opacity: modelData.index === panel.dragFrom ? 0.35 : 1
+                    // Offline, a song not on this device: faint (it may still play from the cache).
+                    opacity: modelData.index === panel.dragFrom ? 0.35 : Api.offline && !Api.onDevice(modelData.t.id) ? 0.45 : 1
                     HoverHandler { id: hover } // the × too (a button over the row takes its hover)
                     MouseArea {
                         id: area

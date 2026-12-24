@@ -45,7 +45,8 @@ func main() {
 	ctx := qml.UnsafeNewQQmlContext(C.silica_view())
 	bridge := setContext(ctx)
 	// tests/silica.sh's RYUGIN_* switches, as context properties.
-	for name, env := range map[string]string{"goStartPage": "RYUGIN_PAGE", "goShot": "RYUGIN_SHOT", "goScroll": "RYUGIN_SCROLL", "goLandscape": "RYUGIN_LANDSCAPE", "goPerf": "RYUGIN_PERF", "goKeyboard": "RYUGIN_KEYBOARD"} {
+	for name, env := range map[string]string{"goStartPage": "RYUGIN_PAGE", "goShot": "RYUGIN_SHOT", "goScroll": "RYUGIN_SCROLL", "goLandscape": "RYUGIN_LANDSCAPE", "goPerf": "RYUGIN_PERF", "goKeyboard": "RYUGIN_KEYBOARD",
+		"goPin": "RYUGIN_PIN", "goOffline": "RYUGIN_OFFLINE", "goUnpin": "RYUGIN_UNPIN"} {
 		if v := os.Getenv(env); v != "" {
 			ctx.SetContextProperty2(name, qt.NewQVariant14(v))
 		}
@@ -104,7 +105,11 @@ func sailfishEnv() {
 
 const jailDir = "dragon/ryugin"
 
-// The backdrop is the cover itself, blurred by Silica (Backdrop.qml): none made in Go.
+// The pinned songs: ~/.local/share/dragon/ryugin/pinned, the app's own data folder.
+const dataSub = jailDir
+
+// The backdrop is the cover itself, Silica's app wallpaper (background.image, the cover's
+// cached file: coverFileURL): none made in Go.
 const backdrops = false
 
 // Sailfish OS's journal keeps only a few minutes. The last run's: ryugin.log.old.

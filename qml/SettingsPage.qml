@@ -16,7 +16,9 @@ Item {
     signal closeRequested()
     property var used: null
     function showUsed(sizes) { page.used = sizes; }
-    function usedText(kind) { return page.used ? /*% "%1 used" */ qsTrId("ryugin-la-used").arg(Theme.size(page.used[kind])) : ""; }
+    function usedText(kind) { return page.used && page.used[kind] !== undefined ? /*% "%1 used" */ qsTrId("ryugin-la-used").arg(Theme.size(page.used[kind])) : ""; }
+    property bool unpinning: false // Clear all pins asked: a second click does it, within 4 s
+    Timer { id: unpinWait; interval: 4000; onTriggered: page.unpinning = false }
     onVisibleChanged: if (visible) Api.cache({}, showUsed)
     Component.onCompleted: Api.cache({}, showUsed)
 
@@ -322,6 +324,32 @@ Item {
                         iconSize: 16
                         filled: true
                         onClicked: Api.cache({ clear: "covers" }, page.showUsed)
+                    }
+                }
+                // The pins (never cleared with the cache): Clear unpins them all, asked twice.
+                Option {
+                    objectName: "pinsRow"
+                    title: /*% "Downloads" */ qsTrId("ryugin-la-downloads")
+                    desc: page.usedText("pins") + (page.usedText("pins") !== "" ? " · " : "") + /*% "Pinned albums and playlists" */ qsTrId("ryugin-de-downloads")
+                    IconButton {
+                        objectName: "pinsClear"
+                        visible: !page.unpinning
+                        icon: "trash-2"
+                        iconSize: 16
+                        filled: true
+                        onClicked: { page.unpinning = true; unpinWait.restart(); }
+                    }
+                    TextButton {
+                        objectName: "pinsConfirm"
+                        visible: page.unpinning
+                        icon: "trash-2"
+                        text: /*% "Clear all pins?" */ qsTrId("ryugin-bt-clear_pins")
+                        primary: true
+                        onClicked: {
+                            page.unpinning = false;
+                            Api.unpinAll();
+                            Api.cache({}, page.showUsed);
+                        }
                     }
                 }
             }

@@ -71,10 +71,19 @@ func setContext(ctx *qml.QQmlContext) *qt.QObject {
 		ctx.SetContextProperty2("goIconNames", qt.NewQVariant14(iconNames))
 	}
 	cache, _ := os.UserCacheDir()
-	if prefix, err := streamProxy(nil, filepath.Join(cache, appID)); err == nil {
+	if prefix, err := streamProxy(nil, filepath.Join(cache, appID), filepath.Join(dataDir(), dataSub, "pinned")); err == nil {
 		ctx.SetContextProperty2("goStreamProxy", qt.NewQVariant14(prefix))
 	}
 	return bridge
+}
+
+// The pinned songs' root: data, which a cache wipe leaves ($XDG_DATA_HOME, else ~/.local/share).
+func dataDir() string {
+	if d := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(d) {
+		return d
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "share")
 }
 
 // From any goroutine.
@@ -163,7 +172,8 @@ func fromQML(player *mpris, send func(map[string]any)) func(string) {
 					log.Println("cover colour:", noURL(err))
 					return
 				}
-				send(map[string]any{"cmd": "coverColor", "color": c, "wash": w, "flow": f, "url": req.CoverURL})
+				send(map[string]any{"cmd": "coverColor", "color": c, "wash": w, "flow": f, "url": req.CoverURL,
+					"file": coverFileURL(req.CoverURL)})
 			}()
 		case player != nil:
 			player.update(req.playerState)

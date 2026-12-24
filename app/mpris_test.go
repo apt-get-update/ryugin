@@ -310,7 +310,7 @@ func TestMPRISCoverFile(t *testing.T) {
 		w.Write([]byte("\xff\xd8 a jpeg"))
 	}))
 	defer navidrome.Close()
-	prefix, err := streamProxy(navidrome.Client().Transport, t.TempDir())
+	prefix, err := streamProxy(navidrome.Client().Transport, t.TempDir(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,6 +368,19 @@ func TestMPRISCoverFile(t *testing.T) {
 	}
 	if p, _ := coverFile("%"); p != "" {
 		t.Error("a bad URL has a file:", p)
+	}
+	// The wallpaper's file: fetched when not there, at once when it is, none without one.
+	if f := coverFileURL(cover("al-wall")); !strings.HasPrefix(f, "file://") {
+		t.Error("the wallpaper's cover not a file:", f)
+	}
+	if f := coverFileURL(cover("al-wall")); !strings.HasPrefix(f, "file://") {
+		t.Error("the cached wallpaper cover not a file:", f)
+	}
+	if f := coverFileURL(cover("al-none")); f != "" {
+		t.Error("a cover Navidrome failed to send has a file:", f)
+	}
+	if f := coverFileURL("http://x/c"); f != "" {
+		t.Error("a plain URL has a file:", f)
 	}
 }
 

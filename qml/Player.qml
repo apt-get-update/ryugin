@@ -224,8 +224,12 @@ QtObject {
         function onMobileDataChanged() {
             if (p.settings.mobileData && p.sweepPaused)
                 p.sweep();
+            if (p.settings.mobileData)
+                Api.resumePins(); // the pins that waited for Wi-Fi
         }
     }
+    // Pins download on mobile data only when this allows it too.
+    readonly property Binding pinsOnMobile: Binding { target: Api; property: "mobileData"; value: p.settings.mobileData }
     function sweepThrough(all) {
         const todo = all.filter(function (t) { return sung[t.id] === undefined; });
         const found = {};
@@ -706,6 +710,8 @@ QtObject {
     property real backdropSide: 1000
     onBackdropSideChanged: lookCover()
     function lookCover() {
+        if (current && !current.cover)
+            Theme.coverFile = ""; // no cover: Go is not asked, the last song's goes
         if (bridge && current)
             bridge.objectName = JSON.stringify({ coverUrl: Api.cover(current.cover, 128), side: backdropSide, nonce: Math.random() });
     }
@@ -943,6 +949,7 @@ QtObject {
                 Theme.seed = c.color;
                 Theme.wash = c.wash || "";
                 Theme.flow = c.flow || "";
+                Theme.coverFile = c.file || "";
             }
             break;
         case "pause": media.pause(); break;

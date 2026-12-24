@@ -186,6 +186,14 @@ func main() {
 			calls = nil
 		}
 	})
+	// Go's relay, as QML sees it: the account it signs with (logged as "auth?<body>").
+	http.HandleFunc("POST /auth", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		calls = append(calls, "auth?"+string(body))
+		mu.Unlock()
+		w.WriteHeader(http.StatusAccepted)
+	})
 	// Go's relay, as QML sees it: the covers to fetch ahead (logged as "prefetch?<body>").
 	http.HandleFunc("/prefetch", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -210,6 +218,24 @@ func main() {
 		calls = append(calls, "ahead?"+r.URL.Query().Get("u")+" after="+r.URL.Query().Get("after"))
 		mu.Unlock()
 		w.WriteHeader(http.StatusAccepted)
+	})
+	// Go's relay, as QML sees it: the pins (logged as "pin?<body>", "unpin?<query>&<body>"),
+	// and their state: s0 on the device.
+	http.HandleFunc("POST /pin", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		calls = append(calls, "pin?"+string(body))
+		mu.Unlock()
+		w.WriteHeader(http.StatusAccepted)
+	})
+	http.HandleFunc("POST /unpin", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		calls = append(calls, "unpin?"+r.URL.RawQuery+"&"+string(body))
+		mu.Unlock()
+	})
+	http.HandleFunc("GET /pins", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"songs":{"s0":{"done":9,"total":9,"state":"done"}},"bytes":9}`)
 	})
 	// LRCLIB: "Snow" is found by get, "Rain" only by search; both synced.
 	http.HandleFunc("/lrclib/", func(w http.ResponseWriter, r *http.Request) {

@@ -22,6 +22,8 @@ ListItem {
     readonly property color heartColor: palette.highlightColor
     readonly property color markColor: current || highlighted ? palette.secondaryHighlightColor : palette.secondaryColor // in an icon, palette is its own
     readonly property string lyricsKind: R.Player.lyricsMark(track.id)
+    readonly property bool here: R.Api.onDevice(track.id) // pinned, on the phone
+    readonly property real ink: R.Api.offline && !here ? 0.45 : 1 // offline and not here: faint
 
     contentHeight: Theme.itemSizeMedium
     onClicked: queued ? R.Player.jump(index) : R.Player.play(tracks, index)
@@ -86,6 +88,7 @@ ListItem {
             verticalCenter: parent.verticalCenter
         }
         width: visible ? Theme.itemSizeExtraSmall / 2 : 0
+        opacity: item.ink
         color: item.current ? palette.highlightColor : palette.secondaryColor
         font.pixelSize: Theme.fontSizeSmall
         text: item.track.number || ""
@@ -104,12 +107,14 @@ ListItem {
         height: width
         radius: Theme.paddingSmall / 2
         size: 128
+        opacity: item.ink
         coverId: item.track.cover // hidden: no width, nothing loaded
     }
 
     Column {
         id: lines
 
+        opacity: item.ink
         anchors {
             left: item.showNumber ? number.right : art.right
             leftMargin: item.showNumber ? Theme.paddingMedium : Theme.paddingLarge
@@ -162,6 +167,7 @@ ListItem {
         }
         y: lines.y + title.y + (title.height - height) / 2
         spacing: Theme.paddingSmall
+        opacity: item.ink
 
         Loader {
             visible: active
@@ -187,6 +193,17 @@ ListItem {
                 }
             }
         }
+        Loader { // on the phone: a faint check before the length
+            visible: active
+            active: item.here
+            anchors.verticalCenter: parent.verticalCenter
+            sourceComponent: R.Icon {
+                name: "check"
+                thin: true
+                size: Theme.iconSizeExtraSmall
+                color: markColor
+            }
+        }
         Label {
             font.pixelSize: Theme.fontSizeExtraSmall
             color: markColor
@@ -194,6 +211,7 @@ ListItem {
         }
     }
     Loader {
+        opacity: item.ink
         active: lyricsKind !== "" && item.showArtist
         anchors {
             right: parent.right

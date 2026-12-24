@@ -3,7 +3,7 @@
 # "Sailfish OS". For Reef (build.sh reef): --define "reef 1" leaves out what its review
 # refuses: the Settings › Apps entry (a file outside the app's paths).
 Name:       ryugin
-Version:    2.2.1
+Version:    2.3.0
 Release:    1
 Summary:    Navidrome player with synced lyrics (Go + Qt 6 QML)
 License:    AGPL-3.0-or-later
@@ -14,7 +14,8 @@ BuildRequires: qt6-qtdeclarative-devel
 BuildRequires: qt6-qtmultimedia-devel
 BuildRequires: qt6-qtshadertools
 BuildRequires: pkgconfig(gstreamer-1.0)
-Requires:   shipwright-keel-silica >= 0.1.0-36.8
+BuildRequires: pkgconfig(libpulse)
+Requires:   shipwright-keel-silica >= 0.1.0-36.15
 Requires:   shipwright-keel-sailfishapp >= 0.1.0-17.1
 # Nemo.Ngf: the haptics (Silica's pulley, the player's tick); without it they are silently gone.
 Requires:   shipwright-keel-nemo-compat
@@ -59,6 +60,9 @@ cd %{src}
 install -Dm755 %{name} %{buildroot}%{_bindir}/%{name}
 install -d %{buildroot}%{_datadir}/%{name}
 cp -r qml qml-sailfish %{buildroot}%{_datadir}/%{name}/ # qml-sailfish/ uses qml/'s Api, Player, Theme
+%if !0%{?probes}
+rm -rf %{buildroot}%{_datadir}/%{name}/qml-sailfish/debug # tests/silica.sh's probes: PROBES=1 keeps them
+%endif
 rm %{buildroot}%{_datadir}/%{name}/qml/translations/*.ts # the .qm only
 find %{buildroot} -name .claude -prune -exec rm -rf {} + # a tool's scratch folders, if any
 install -Dm644 packaging/sailfish/%{name}.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop

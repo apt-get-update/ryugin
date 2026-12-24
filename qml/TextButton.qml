@@ -7,6 +7,7 @@ Item {
     property string icon: ""
     property bool primary: false
     property bool flat: false
+    property bool held: false // a state held (Pinned), drawn checked
     signal clicked()
     implicitWidth: btn.implicitWidth
     implicitHeight: btn.implicitHeight
@@ -19,6 +20,7 @@ Item {
         text: b.text
         highlighted: b.primary
         flat: b.flat
+        checked: b.held
         focusPolicy: Qt.TabFocus // a click takes no focus: no theme focus mark left on it
         icon.name: Icons.theme[b.icon] || ""
         // Not in the theme: Lucide's, as Go wrote it in the buttons' text colour (KDE's style

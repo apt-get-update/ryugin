@@ -13,6 +13,15 @@ Page {
     // A playlist's page: it is shared, and its songs taken out by its owner (editable).
     property string playlistId
     property bool editable
+    readonly property bool pinned: playlistId !== "" && R.Api.isPinned(playlistId)
+
+    R.PinWatch {
+        view: page
+    }
+
+    RemorsePopup {
+        id: remorse
+    }
 
     SilicaListView {
         anchors.fill: parent
@@ -29,6 +38,19 @@ Page {
         PullDownMenu {
             enabled: page.tracks.length > 0
 
+            // A playlist kept on the phone; Pinned again: no more, after a remorse.
+            MenuItem {
+                visible: page.playlistId !== ""
+                text: page.pinned ? qsTrId("ryugin-me-pinned") + "  ✓" : qsTrId("ryugin-me-download")
+                onClicked: {
+                    var id = page.playlistId
+                    if (!page.pinned) {
+                        R.Api.pin("playlist", { id: id, name: page.title, owner: page.editable ? R.Api.settings.user : "" }, page.tracks)
+                        return
+                    }
+                    remorse.execute(qsTrId("ryugin-la-unpinning"), function () { R.Api.unpin(id) })
+                }
+            }
             MenuItem {
                 visible: page.playlistId !== "" && R.Api.canShare
                 //% "Share"
@@ -50,7 +72,9 @@ Page {
         header: PageHeader {
             title: page.title
             //% "%n songs"
-            description: page.loaded ? qsTrId("ryugin-la-n_songs", page.tracks.length) : ""
+            // and the songs not on the phone yet (offline, a playlist not kept)
+            description: page.loaded ? [qsTrId("ryugin-la-n_songs", page.tracks.length), page.playlistId !== "" ? R.Api.keptNote(page.playlistId) : ""]
+                                       .filter(function (x) { return x !== "" }).join("  ·  ") : ""
         }
 
         delegate: TrackItem {

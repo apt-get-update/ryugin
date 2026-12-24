@@ -15,7 +15,10 @@ Page {
     // Locked from the first touch on the cover: the page's swipe sees each move before the
     // cover does, so waiting for cover.moving let a page turn slip through.
     backNavigation: !panel.seeking && !coverTouch.active && !cover.moving
-    forwardNavigation: !panel.seeking && !coverTouch.active && !cover.moving
+    // Forward only while the queue is attached, as Silica's default: a forward swipe with
+    // no page to open has nowhere to go.
+    forwardNavigation: status === PageStatus.Active && pageStack.nextPage(page) !== null
+                       && !panel.seeking && !coverTouch.active && !cover.moving
 
     onStatusChanged: {
         // Once: attached again on the way back (a quick swipe left then right), it replaced

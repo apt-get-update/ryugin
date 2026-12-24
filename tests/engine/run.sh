@@ -10,7 +10,7 @@ cd "$(dirname "$0")/../.."
 # GSourceFunc parameter (gst_bus_add_watch does the same cast); the source's
 # dispatch calls it with bus+msg. A documented false positive, not a hidden bug.
 CFLAGS="-std=c11 -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-cast-function-type -DPLAYER_ENGINE_TEST"
-PKG="gstreamer-1.0 glib-2.0"
+PKG="gstreamer-1.0 glib-2.0 libpulse"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

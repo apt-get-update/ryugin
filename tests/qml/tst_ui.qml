@@ -1354,5 +1354,133 @@ TestCase {
         w.goCommand = JSON.stringify({ cmd: "toggleWindow", n: 5 });
         verify(!w.visible);
     }
+
+    // ---- Offline (pins): a pinned album's card has the pin, gold, or while it downloads a
+    // gold line as far as it got; offline, the cards not kept are faint, the songs not on
+    // this device too, and one line over the player bar says so.
+    // As a call with no answer leaves it (the URL kept: every cover would load anew).
+    function offline(on) {
+        Api.asked = true;
+        Api.online = !on;
+        compare(Api.offline, on);
+    }
+    function test_pinned_card_and_page() {
+        try {
+            const page = create("AlbumPage.qml", { albumId: "a", width: 1000, height: 800 });
+            tryVerify(function () { return page.tracks.length === 3; }, 5000);
+            const button = findChild(page, "pinAlbum");
+            compare(button.text, "Download");
+            button.clicked();
+            verify(Api.isPinned("a"));
+            compare(button.text, "Pinned");
+            verify(button.held);
+            const card = create("AlbumCard.qml", { album: album() });
+            const mark = findChild(card, "pinMark");
+            const line = findChild(card, "pinProgress");
+            verify(mark.visible && !line.visible, "pinned: the pin");
+            Api.pinsRead({ songs: { s0: { done: 9, total: 9, state: "done" }, s1: { done: 50, total: 100, state: "loading" } }, bytes: 9 });
+            verify(!mark.visible && line.visible, "downloading: the line");
+            compare(line.children[0].width, card.width * 0.5);
+            compare(findChild(page, "keptNote").text, "2 songs not on this device");
+            compare(findChildren(page, "onDevice").filter(function (l) { return l.active; }).length, 1, "a check on the song here");
+            const other = create("AlbumCard.qml", { album: { id: "b", title: "Wet Land", artist: "Hiroshi Yoshimura", cover: "c" } });
+            const main = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Main.qml")), root);
+            const lineOff = findChild(main.contentItem, "offlineLine");
+            verify(!lineOff.visible);
+            offline(true);
+            compare(card.opacity, 1, "kept: as it is");
+            compare(other.opacity, 0.45, "not kept: faint");
+            verify(lineOff.visible);
+            compare(lineOff.height, 24);
+            offline(false);
+            verify(!lineOff.visible);
+            button.clicked();
+            verify(!Api.isPinned("a"));
+            compare(button.text, "Download");
+        } finally {
+            Api.online = true;
+            Api.unpinAll();
+            Api.pinsRead({ songs: {}, bytes: 0 });
+            Api.pinsKnown = false;
+        }
+    }
+    // ---- On this device: the albums pinned only; none yet, an empty grid that says so.
+    function test_albums_on_this_device() {
+        const page = create("AlbumsPage.qml", { width: 1200, height: 800 });
+        const grid = findChild(page, "albumGrid");
+        tryVerify(function () { return grid.count === 4; }, 5000);
+        try {
+            const chip = findChild(page, "keptChip");
+            mouseClick(chip);
+            verify(page.keptOnly);
+            compare(grid.count, 0);
+            verify(findChild(page, "nothingKept").visible);
+            Api.pin("album", page.albums[1], [{ id: "s1" }]);
+            compare(grid.count, 1);
+            verify(!findChild(page, "nothingKept").visible);
+            mouseClick(chip);
+            compare(grid.count, 4);
+        } finally {
+            Api.unpinAll();
+        }
+    }
+    // ---- Offline: the queue's songs not on this device are faint; an artist with no album
+    // known and the search say, in one faint line, that they need Navidrome.
+    function test_offline_queue_artist_search() {
+        const queue = Player.queue;
+        try {
+            Player.queue = [{ id: "s0", title: "a", artist: "b", album: "c", albumId: "a", cover: "" },
+                            { id: "s1", title: "d", artist: "b", album: "c", albumId: "a", cover: "" }];
+            Api.pinsRead({ songs: { s0: { done: 9, total: 9, state: "done" } }, bytes: 9 });
+            const panel = create("QueuePanel.qml", { width: 360, height: 600 });
+            tryVerify(function () { return findChildren(panel, "queueSong").length === 2; }, 2000);
+            const rows = findChildren(panel, "queueSong").map(function (a) { return a.parent; });
+            const ink = function () { return rows.map(function (r) { return r.modelData.t.id + ":" + r.opacity; }).sort(); };
+            compare(ink(), ["s0:1", "s1:1"], "online: as they are");
+            const artist = create("ArtistPage.qml", { artistId: "ar1", width: 1000, height: 800 });
+            tryVerify(function () { return artist.loaded; }, 5000);
+            const note = findChild(artist, "offlineNote");
+            const search = create("SearchPage.qml", { width: 1200, height: 800 });
+            const searchNote = findChild(search, "searchNote");
+            verify(!note.visible && !searchNote.visible);
+            offline(true);
+            compare(ink(), ["s0:1", "s1:0.45"], "offline: the song not here faint");
+            verify(!note.visible, "its albums known: no note");
+            artist.albums = [];
+            verify(note.visible);
+            compare(note.text, "Not available offline");
+            verify(searchNote.visible);
+            compare(searchNote.text, "Not available offline");
+            offline(false);
+            verify(!note.visible && !searchNote.visible);
+        } finally {
+            Api.online = true;
+            Player.queue = queue;
+            Api.pinsRead({ songs: {}, bytes: 0 });
+            Api.pinsKnown = false;
+        }
+    }
+    // ---- Downloads (Settings › Cache): their size; Clear asks again, for 4 s, then unpins all.
+    function test_settings_downloads() {
+        const page = create("SettingsPage.qml", { width: 800, height: 900, section: "cache" });
+        try {
+            Api.pin("album", album(), [{ id: "s0" }]);
+            page.showUsed({ songs: 1, covers: 1, pins: 5 << 20 });
+            compare(findChild(page, "pinsRow").desc, "5 MB used · Pinned albums and playlists");
+            const clear = findChild(page, "pinsClear");
+            const confirm = findChild(page, "pinsConfirm");
+            verify(clear.visible && !confirm.visible);
+            clear.clicked();
+            verify(!clear.visible && confirm.visible, "asked again");
+            verify(Api.isPinned("a"), "not yet");
+            confirm.clicked();
+            verify(!Api.isPinned("a"));
+            verify(clear.visible);
+            clear.clicked();
+            tryVerify(function () { return clear.visible; }, 6000, "4 s later, as it was");
+        } finally {
+            Api.unpinAll();
+        }
+    }
 }
 }

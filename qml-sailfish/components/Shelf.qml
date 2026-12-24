@@ -11,6 +11,18 @@ Column {
     property var _held: null // the album or song whose menu is open
     property ContextMenu _menu: null
 
+    // Shown, until it has closed (it starts closing at a press anywhere).
+    readonly property bool _menuShown: _menu !== null && _menu.parent === menuSpace
+
+    // The page's flickable the shelf is in (as Silica's ContextMenu finds its own).
+    function _pageFlickable(): Flickable {
+        for (let p = shelf.parent; p; p = p.parent) {
+            if (p instanceof Flickable)
+                return p as Flickable
+        }
+        return null
+    }
+
     width: parent.width
     visible: albums.length + songs.length > 0
 
@@ -34,8 +46,8 @@ Column {
             width: Theme.itemSizeHuge * 1.4
             album: modelData
             opens: shelf.songs.length === 0
-            menu: shelf._menu
-            highlighted: down || (menu !== null && menu.active && shelf._held === modelData)
+            menuOpen: shelf._menuShown // the press closed it already (a press outside a menu does)
+            highlighted: down || (menuOpen && shelf._held === modelData) // as Silica's ListItem
             onTapped: R.Player.play(shelf.songs, index)
             onPressAndHold: {
                 shelf._held = modelData
@@ -58,7 +70,7 @@ Column {
         width: parent.width
         height: shelf._menu !== null && shelf._menu.parent === menuSpace ? shelf._menu.height : 0
         onHeightChanged: {
-            var f = shelf._menu !== null && shelf._menu.active ? shelf._menu._flickable : null
+            var f = shelf._menu !== null && shelf._menu.active ? shelf._pageFlickable() : null
             if (f) {
                 var end = menuSpace.mapToItem(f.contentItem, 0, height).y
                 var shown = f.contentY + f.height - R.Nav.playerRoom

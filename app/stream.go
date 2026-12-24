@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -46,8 +48,10 @@ func newStore(dir string, limit int64) *store {
 }
 
 // Only the song playing (now) and the next (want) download: a song skipped stops costing data.
+// Pinned songs download in a lane of their own, which a song played stops not.
 type relay struct {
 	songs, covers        *store
+	pinned               *store // never trimmed: the user's, kept for offline
 	client               *http.Client
 	fetching             atomic.Bool
 	loader               *http.Client // no time limit: a song takes long
@@ -55,31 +59,75 @@ type relay struct {
 	loads                map[string]*download // by song id
 	now, want, after     string               // the song playing; the one asked ahead, and the one it follows
 	next                 *url.URL             // want, to download once the song playing is there
+	pinq                 []*url.URL           // pins waiting their turn (in memory only)
+	pins                 map[string]*download // pins downloading, 2 at most, and failed ones until asked again
 	stall, retry, giveUp time.Duration
 	metered              func() bool
+	sign                 *signer
+}
+
+// signer adds the account (u, t, s) to the requests for its server only: QML's URLs, the
+// log and MPRIS's cover never hold the token, and no other host gets it.
+type signer struct {
+	next http.RoundTripper
+	mu   sync.Mutex
+	base *url.URL
+	auth url.Values
+}
+
+func (s *signer) set(base *url.URL, auth url.Values) {
+	s.mu.Lock()
+	s.base, s.auth = base, auth
+	s.mu.Unlock()
+}
+
+func (s *signer) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.mu.Lock()
+	base, auth := s.base, s.auth
+	s.mu.Unlock()
+	if base != nil && r.URL.Scheme == base.Scheme && r.URL.Host == base.Host && strings.HasPrefix(r.URL.Path, base.Path+"/rest/") {
+		r = r.Clone(r.Context())
+		q := r.URL.Query()
+		for k, v := range auth {
+			q[k] = v
+		}
+		r.URL.RawQuery = q.Encode()
+	}
+	return s.next.RoundTrip(r)
 }
 
 func isCover(u *url.URL) bool { return strings.HasSuffix(u.Path, "/rest/getCoverArt") }
 
 // Plain http on 127.0.0.1: Sailfish's FFmpeg has no https. Also the song and cover cache.
-// QML asks prefix + escaped URL; prefix + "cache" | "prefetch" | "ahead?after=<id>&u=" | "network".
-func streamProxy(rt http.RoundTripper, dir string) (prefix string, err error) {
+// QML asks prefix + escaped URL; prefix + "cache" | "prefetch" | "ahead?after=<id>&u=" | "network"
+// | "pin" | "unpin" | "pins" | "auth". Pinned songs go in pins, out of the cache (dir).
+// The prefix holds a key drawn for this run: other users and programs can't use the relay.
+// The URLs carry no account: POST auth gives it, and the relay signs (signer).
+func streamProxy(rt http.RoundTripper, dir, pins string) (prefix string, err error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return "", err
 	}
+	if rt == nil {
+		rt = http.DefaultTransport
+	}
+	sign := &signer{next: rt}
+	key := "/" + rand.Text()
 	cache := &relay{
 		songs:  newStore(filepath.Join(dir, "songs"), songCacheLimit),
 		covers: newStore(filepath.Join(dir, "covers"), math.MaxInt64),
-		client: &http.Client{Transport: rt, Timeout: time.Minute},
-		loader: &http.Client{Transport: rt},
+		pinned: newStore(pins, math.MaxInt64),
+		client: &http.Client{Transport: sign, Timeout: time.Minute},
+		loader: &http.Client{Transport: sign},
 		loads:  map[string]*download{},
+		pins:   map[string]*download{},
 		stall:  stallAfter, retry: retryAfter, giveUp: giveUpAfter,
 		metered: onMeter,
+		sign:    sign,
 	}
 	relayed = cache
 	target := func(r *http.Request) *url.URL { return relayable(r.URL.Query().Get("u")) }
-	proxy := &httputil.ReverseProxy{Transport: rt, Rewrite: func(r *httputil.ProxyRequest) {
+	proxy := &httputil.ReverseProxy{Transport: sign, Rewrite: func(r *httputil.ProxyRequest) {
 		r.Out.URL = target(r.In)
 		r.Out.Host = ""
 	}, ModifyResponse: func(res *http.Response) error {
@@ -89,6 +137,12 @@ func streamProxy(rt http.RoundTripper, dir string) (prefix string, err error) {
 		return nil
 	}}
 	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rest, ok := strings.CutPrefix(r.URL.Path, key)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		r.URL.Path = rest
 		if cache.answer(w, r) {
 			return
 		}
@@ -108,7 +162,7 @@ func streamProxy(rt http.RoundTripper, dir string) (prefix string, err error) {
 		}
 	})
 	go func() { _ = http.Serve(ln, serve) }() // stops only with the program
-	return "http://" + ln.Addr().String() + "/?u=", nil
+	return "http://" + ln.Addr().String() + key + "/?u=", nil
 }
 
 func (c *relay) answer(w http.ResponseWriter, r *http.Request) bool {
@@ -119,6 +173,14 @@ func (c *relay) answer(w http.ResponseWriter, r *http.Request) bool {
 		c.prefetch(w, r)
 	case "/network":
 		_, _ = fmt.Fprintf(w, `{"metered":%t}`, c.metered())
+	case "/pin":
+		c.pin(w, r)
+	case "/unpin":
+		c.unpin(w, r)
+	case "/pins":
+		c.listPins(w)
+	case "/auth":
+		c.auth(w, r)
 	default:
 		return false
 	}
@@ -151,6 +213,23 @@ func coverFile(art string) (string, string) {
 		return "", ""
 	}
 	return filepath.Join(relayed.covers.dir, cacheKey(u)), u.String()
+}
+
+// coverFileURL is the cover as the relay's cached file, a file URL (fetched first when
+// not there yet): Silica's app wallpaper (background.image) reads only files. "" when art
+// is no cover through the relay, or Navidrome did not send it.
+func coverFileURL(art string) string {
+	p, u := coverFile(art)
+	if p == "" {
+		return ""
+	}
+	if !exists(p) {
+		relayed.fetch(u)
+	}
+	if !exists(p) {
+		return ""
+	}
+	return fileURL(p)
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -202,7 +281,8 @@ func (c *relay) fetch(s string) int {
 	return 1
 }
 
-// All optional: on=1|0 and limit=<GB> (songs), clear=songs|covers. Answers the bytes held.
+// All optional: on=1|0 and limit=<GB> (songs), clear=songs|covers. Answers the bytes held,
+// the pins' too (never cleared here).
 func (c *relay) control(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if on := q.Get("on"); on != "" {
@@ -217,7 +297,21 @@ func (c *relay) control(w http.ResponseWriter, r *http.Request) {
 	case "covers":
 		trim(c.covers.dir, 0, 0)
 	}
-	_, _ = fmt.Fprintf(w, `{"songs":%d,"covers":%d}`, c.songs.fit(), c.covers.fit())
+	_, pins := held(c.pinned.dir)
+	_, _ = fmt.Fprintf(w, `{"songs":%d,"covers":%d,"pins":%d}`, c.songs.fit(), c.covers.fit(), pins)
+}
+
+// The files in dir by name, and their bytes; not the parts being downloaded.
+func held(dir string) (map[string]int64, int64) {
+	entries, _ := os.ReadDir(dir)
+	files, size := map[string]int64{}, int64(0)
+	for _, e := range entries {
+		if i, err := e.Info(); err == nil && !strings.HasPrefix(e.Name(), ".part-") {
+			files[e.Name()] = i.Size()
+			size += i.Size()
+		}
+	}
+	return files, size
 }
 
 // Off (the songs' switch): only the song playing and the next stay.
@@ -372,11 +466,13 @@ var errBad = errors.New("not a song")
 // relay.mu guards it. The player reads it as it fills; a seek further on waits.
 type download struct {
 	file     string // the part as it fills, then the song in the store
+	to       *store // that store: the songs' or the pins'
 	n, total int64  // bytes there; the size (-1: unknown)
 	kind     string
 	ready    bool // Navidrome answered: total and kind known
 	done     bool // every byte there, or failed
 	failed   bool
+	pin      *url.URL      // a song's download pinned meanwhile: its URL, should it stop
 	wake     chan struct{} // closed at each change
 	cancel   context.CancelFunc
 }
@@ -386,7 +482,7 @@ func (d *download) changed() {
 	d.wake = make(chan struct{})
 }
 
-// From the store, else as it downloads, else (no id, Navidrome's error, no room) proxied.
+// From the pins, the store, else as it downloads, else (no id, Navidrome's error, no room) proxied.
 func (c *relay) song(w http.ResponseWriter, r *http.Request, u *url.URL, proxy http.Handler) {
 	id := cacheKey(u)
 	if id == "" {
@@ -394,7 +490,7 @@ func (c *relay) song(w http.ResponseWriter, r *http.Request, u *url.URL, proxy h
 		return
 	}
 	c.play(id)
-	if !c.songs.serve(w, r, id) && !c.send(w, r, c.start(u, id)) {
+	if !c.pinned.serve(w, r, id) && !c.songs.serve(w, r, id) && !c.send(w, r, c.start(u, id)) {
 		proxy.ServeHTTP(w, r)
 	}
 }
@@ -414,14 +510,20 @@ func (c *relay) play(id string) {
 	c.keep()
 }
 
-// relay.mu held. Stops every download but now and want.
+// relay.mu held. Stops every download but now and want; not the pins' (a lane apart): a
+// song pinned as it downloaded waits there.
 func (c *relay) keep() {
 	for id, d := range c.loads {
 		if id != c.now && id != c.want {
 			d.cancel()
 			delete(c.loads, id) // gone now: a start or ahead of it begins anew (finish checks)
+			if c.pins[id] == d {
+				delete(c.pins, id)
+				c.pinq = append(c.pinq, d.pin)
+			}
 		}
 	}
+	c.pinNext()
 }
 
 // nil: no room for it.
@@ -431,21 +533,46 @@ func (c *relay) start(u *url.URL, id string) *download {
 	if d := c.loads[id]; d != nil {
 		return d
 	}
-	return c.begin(u, id)
+	if d := c.pinning(id); d != nil { // played as it is pinned: one download
+		return d
+	}
+	return c.begin(c.songs, u, id)
 }
 
-// relay.mu held.
-func (c *relay) begin(u *url.URL, id string) *download {
-	_ = os.MkdirAll(c.songs.dir, 0o755)
-	f, err := os.CreateTemp(c.songs.dir, ".part-*")
+// relay.mu held. Into the store to, listed in its lane.
+func (c *relay) begin(to *store, u *url.URL, id string) *download {
+	_ = os.MkdirAll(to.dir, 0o755)
+	f, err := os.CreateTemp(to.dir, ".part-*")
 	if err != nil {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &download{file: f.Name(), total: -1, wake: make(chan struct{}), cancel: cancel}
-	c.loads[id] = d
+	d := &download{file: f.Name(), to: to, total: -1, wake: make(chan struct{}), cancel: cancel}
+	c.lane(to)[id] = d
 	go c.load(ctx, d, f, u, id)
 	return d
+}
+
+// relay.mu held. The downloads into the store to.
+func (c *relay) lane(to *store) map[string]*download {
+	if to == c.pinned {
+		return c.pins
+	}
+	return c.loads
+}
+
+// relay.mu held. The pin of id downloading, or nil.
+func (c *relay) pinning(id string) *download {
+	if d := c.pins[id]; d != nil && !d.failed {
+		return d
+	}
+	return nil
+}
+
+// relay.mu held. On the disk, or on its way.
+func (c *relay) has(id string) bool {
+	return exists(filepath.Join(c.songs.dir, id)) || exists(filepath.Join(c.pinned.dir, id)) ||
+		c.loads[id] != nil || c.pinning(id) != nil
 }
 
 // Downloaded once the others are done, unless the store has it.
@@ -458,14 +585,14 @@ func (c *relay) ahead(u *url.URL, after string) {
 	defer c.mu.Unlock()
 	c.want, c.after, c.next = id, after, nil
 	c.keep()
-	if _, err := os.Stat(filepath.Join(c.songs.dir, id)); err == nil || c.loads[id] != nil {
+	if c.has(id) {
 		return
 	}
 	if len(c.loads) > 0 {
 		c.next = u
 		return
 	}
-	c.begin(u, id)
+	c.begin(c.songs, u, id)
 }
 
 func (c *relay) load(ctx context.Context, d *download, f *os.File, u *url.URL, id string) {
@@ -579,12 +706,17 @@ func (c *relay) answered(d *download, res *http.Response, from int64) error {
 	return nil
 }
 
+// A pin unpinned meanwhile is not kept; a song stopped by keep is. A song pinned as it
+// downloaded goes to the pins (failed: its error shown).
 func (c *relay) finish(d *download, id string, ok bool) {
 	c.mu.Lock()
-	if c.loads[id] == d {
-		delete(c.loads, id)
+	mine, adopted := c.release(d, id)
+	to := d.to
+	if adopted {
+		to = c.pinned
 	}
-	if p := filepath.Join(c.songs.dir, id); ok && os.Rename(d.file, p) == nil {
+	kept := ok && (mine || d.to == c.songs)
+	if p := filepath.Join(to.dir, id); kept && os.Rename(d.file, p) == nil {
 		d.file = p
 	} else {
 		_ = os.Remove(d.file)
@@ -592,14 +724,183 @@ func (c *relay) finish(d *download, id string, ok bool) {
 	}
 	d.done = true
 	d.changed()
-	if u := c.next; u != nil && len(c.loads) == 0 {
-		c.next = nil
-		c.begin(u, cacheKey(u))
-	}
+	c.then(d, id, mine && d.to == c.pinned || adopted)
 	c.mu.Unlock()
-	if ok {
+	if ok && d.to == c.songs {
 		c.songs.fit()
 	}
+}
+
+// relay.mu held. d out of its lane (mine: it was there), and out of the pins when a song's
+// download was pinned meanwhile (adopted).
+func (c *relay) release(d *download, id string) (mine, adopted bool) {
+	loads := c.lane(d.to)
+	if mine = loads[id] == d; mine {
+		delete(loads, id)
+	}
+	if adopted = d.to == c.songs && c.pins[id] == d; adopted {
+		delete(c.pins, id)
+	}
+	return mine, adopted
+}
+
+// relay.mu held. After a download (pin: still pinned): the next pin, or the song asked ahead.
+func (c *relay) then(d *download, id string, pin bool) {
+	if pin && d.failed {
+		c.pins[id] = d // its error shown, until asked again
+	}
+	c.pinNext()
+	if u := c.next; u != nil && d.to == c.songs && len(c.loads) == 0 {
+		c.next = nil
+		c.begin(c.songs, u, cacheKey(u))
+	}
+}
+
+// POST, a form: url (the server), u, t and s, kept in memory only. Requests to that server
+// get them; to another, nothing.
+func (c *relay) auth(w http.ResponseWriter, r *http.Request) {
+	if !posted(w, r) {
+		return
+	}
+	_ = r.ParseForm()
+	base, _ := url.Parse(r.PostForm.Get("url"))
+	c.sign.set(base, url.Values{"u": {r.PostForm.Get("u")}, "t": {r.PostForm.Get("t")}, "s": {r.PostForm.Get("s")}})
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// A link (a GET) changes nothing.
+func posted(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return false
+	}
+	return true
+}
+
+// Body: a stream URL a line, kept in memory only. The songs not pinned yet
+// wait their turn.
+func (c *relay) pin(w http.ResponseWriter, r *http.Request) {
+	if !posted(w, r) {
+		return
+	}
+	body, _ := io.ReadAll(r.Body)
+	c.mu.Lock()
+	for _, s := range strings.Fields(string(body)) {
+		if u := relayable(s); u != nil && !isCover(u) && cacheKey(u) != "" {
+			c.queue(u, cacheKey(u))
+		}
+	}
+	c.pinNext()
+	c.mu.Unlock()
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// relay.mu held. A song in the cache moves to the pins, and one downloading (playing) goes
+// there once done: nothing downloaded twice.
+func (c *relay) queue(u *url.URL, id string) {
+	p := filepath.Join(c.pinned.dir, id)
+	if exists(p) || c.pinning(id) != nil || slices.ContainsFunc(c.pinq, same(id)) {
+		return
+	}
+	delete(c.pins, id) // failed: once more
+	if os.Rename(filepath.Join(c.songs.dir, id), p) == nil {
+		return
+	}
+	if d := c.loads[id]; d != nil {
+		d.pin = u
+		c.pins[id] = d
+		return
+	}
+	c.pinq = append(c.pinq, u)
+}
+
+func same(id string) func(*url.URL) bool {
+	return func(u *url.URL) bool { return cacheKey(u) == id }
+}
+
+// relay.mu held. 2 pins download at a time.
+func (c *relay) pinNext() {
+	for len(c.pinq) > 0 && c.pinsLoading() < 2 {
+		u := c.pinq[0]
+		c.pinq = c.pinq[1:]
+		if id := cacheKey(u); c.begin(c.pinned, u, id) == nil { // no room
+			c.pins[id] = &download{total: -1, done: true, failed: true}
+		}
+	}
+}
+
+// relay.mu held.
+func (c *relay) pinsLoading() int {
+	n := 0
+	for _, d := range c.pins {
+		if !d.done {
+			n++
+		}
+	}
+	return n
+}
+
+// Body: a song id a line; all=1: every pin. Their files go, and their downloads stop.
+func (c *relay) unpin(w http.ResponseWriter, r *http.Request) {
+	if !posted(w, r) {
+		return
+	}
+	body, _ := io.ReadAll(r.Body)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if r.URL.Query().Get("all") == "1" {
+		for id := range c.pins {
+			c.drop(id)
+		}
+		c.pinq = nil
+		trim(c.pinned.dir, 0, 0)
+	}
+	for _, id := range strings.Fields(string(body)) {
+		c.drop(id)
+	}
+}
+
+// relay.mu held.
+func (c *relay) drop(id string) {
+	if !plain(id) { // not a file name: "..", "a/b"
+		return
+	}
+	if d := c.pins[id]; d != nil {
+		if !d.done && d.to == c.pinned { // a failed one is stopped already; a song plays on
+			d.cancel()
+		}
+		delete(c.pins, id)
+	}
+	c.pinq = slices.DeleteFunc(c.pinq, same(id))
+	_ = os.Remove(filepath.Join(c.pinned.dir, id))
+}
+
+type pinState struct {
+	Done  int64  `json:"done"`
+	Total int64  `json:"total"` // -1: not known yet
+	State string `json:"state"` // queued, loading, done, error
+}
+
+// Read only, and cheap: the pins' folder and lane.
+func (c *relay) listPins(w http.ResponseWriter) {
+	files, size := held(c.pinned.dir)
+	songs := map[string]pinState{}
+	for id, n := range files {
+		songs[id] = pinState{n, n, "done"}
+	}
+	c.mu.Lock()
+	for _, u := range c.pinq {
+		songs[cacheKey(u)] = pinState{0, -1, "queued"}
+	}
+	for id, d := range c.pins {
+		st := "loading"
+		if d.failed {
+			st = "error"
+		}
+		songs[id] = pinState{d.n, d.total, st}
+	}
+	c.mu.Unlock()
+	_ = json.NewEncoder(w).Encode(map[string]any{"songs": songs, "bytes": size})
 }
 
 // false: d is nil or failed before Navidrome answered; the proxy then asks, so Navidrome's

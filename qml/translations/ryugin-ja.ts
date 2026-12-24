@@ -781,5 +781,75 @@
         <source>%1 dB</source>
         <translation>%1 dB</translation>
     </message>
+    <message id="ryugin-me-pinned">
+        <source>Pinned</source>
+        <translation>ピン留め済み</translation>
+    </message>
+    <message id="ryugin-me-download">
+        <source>Download</source>
+        <translation>ダウンロード</translation>
+    </message>
+    <message id="ryugin-la-kept_only">
+        <source>On this device</source>
+        <translation>この端末にあるもの</translation>
+    </message>
+    <message id="ryugin-la-nothing_kept">
+        <source>Nothing kept yet</source>
+        <translation>まだ何も保存されていません</translation>
+    </message>
+    <message id="ryugin-la-pin_hint">
+        <source>Pin an album to keep it</source>
+        <translation>アルバムをピン留めすると保存されます</translation>
+    </message>
+    <message id="ryugin-la-n_not_here" numerus="yes">
+        <source>%n songs not on this device</source>
+        <translation>
+            <numerusform>%n曲はこの端末にありません</numerusform>
+        </translation>
+    </message>
+    <message id="ryugin-la-not_here">
+        <source>Not on this device</source>
+        <translation>この端末にはありません</translation>
+    </message>
+    <message id="ryugin-la-offline_line">
+        <source>Offline · playing what&apos;s kept</source>
+        <translation>オフライン · 保存済みの曲を再生中</translation>
+    </message>
+    <message id="ryugin-la-downloads">
+        <source>Downloads</source>
+        <translation>ダウンロード</translation>
+    </message>
+    <message id="ryugin-de-downloads">
+        <source>Pinned albums and playlists</source>
+        <translation>ピン留めしたアルバムとプレイリスト</translation>
+    </message>
+    <message id="ryugin-bt-clear_pins">
+        <source>Clear all pins?</source>
+        <translation>すべてのピンを外しますか？</translation>
+    </message>
+    <message id="ryugin-la-unpinning">
+        <source>Unpinning</source>
+        <translation>ピンを外しています</translation>
+    </message>
+    <message id="ryugin-me-show_all">
+        <source>Show all</source>
+        <translation>すべて表示</translation>
+    </message>
+    <message id="ryugin-me-show_kept">
+        <source>Show downloaded</source>
+        <translation>ダウンロード済みを表示</translation>
+    </message>
+    <message id="ryugin-me-unpin">
+        <source>Unpin</source>
+        <translation>ピンを外す</translation>
+    </message>
+    <message id="ryugin-la-unpinning_all">
+        <source>Unpinning all</source>
+        <translation>すべてのピンを外しています</translation>
+    </message>
+    <message id="ryugin-la-not_offline">
+        <source>Not available offline</source>
+        <translation>オフラインでは使えません</translation>
+    </message>
 </context>
 </TS>

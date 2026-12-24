@@ -786,5 +786,76 @@
         <source>%1 dB</source>
         <translation>%1 dB</translation>
     </message>
+    <message id="ryugin-me-pinned">
+        <source>Pinned</source>
+        <translation>Épinglé</translation>
+    </message>
+    <message id="ryugin-me-download">
+        <source>Download</source>
+        <translation>Télécharger</translation>
+    </message>
+    <message id="ryugin-la-kept_only">
+        <source>On this device</source>
+        <translation>Sur cet appareil</translation>
+    </message>
+    <message id="ryugin-la-nothing_kept">
+        <source>Nothing kept yet</source>
+        <translation>Rien de gardé pour l’instant</translation>
+    </message>
+    <message id="ryugin-la-pin_hint">
+        <source>Pin an album to keep it</source>
+        <translation>Épinglez un album pour le garder</translation>
+    </message>
+    <message id="ryugin-la-n_not_here" numerus="yes">
+        <source>%n songs not on this device</source>
+        <translation>
+            <numerusform>%n morceau absent de cet appareil</numerusform>
+            <numerusform>%n morceaux absents de cet appareil</numerusform>
+        </translation>
+    </message>
+    <message id="ryugin-la-not_here">
+        <source>Not on this device</source>
+        <translation>Pas sur cet appareil</translation>
+    </message>
+    <message id="ryugin-la-offline_line">
+        <source>Offline · playing what&apos;s kept</source>
+        <translation>Hors ligne · lecture de ce qui est gardé</translation>
+    </message>
+    <message id="ryugin-la-downloads">
+        <source>Downloads</source>
+        <translation>Téléchargements</translation>
+    </message>
+    <message id="ryugin-de-downloads">
+        <source>Pinned albums and playlists</source>
+        <translation>Albums et listes de lecture épinglés</translation>
+    </message>
+    <message id="ryugin-bt-clear_pins">
+        <source>Clear all pins?</source>
+        <translation>Tout désépingler ?</translation>
+    </message>
+    <message id="ryugin-la-unpinning">
+        <source>Unpinning</source>
+        <translation>Désépinglage</translation>
+    </message>
+    <message id="ryugin-me-show_all">
+        <source>Show all</source>
+        <translation>Tout afficher</translation>
+    </message>
+    <message id="ryugin-me-show_kept">
+        <source>Show downloaded</source>
+        <translation>Afficher les téléchargés</translation>
+    </message>
+    <message id="ryugin-me-unpin">
+        <source>Unpin</source>
+        <translation>Désépingler</translation>
+    </message>
+    <message id="ryugin-la-unpinning_all">
+        <source>Unpinning all</source>
+        <translation>Désépinglage de tout</translation>
+    </message>
+    <message id="ryugin-la-not_offline">
+        <source>Not available offline</source>
+        <translation>Indisponible hors ligne</translation>
+    </message>
 </context>
 </TS>

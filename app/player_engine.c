@@ -8,6 +8,7 @@
 // next_uri is the one field the streaming thread touches, under lock.
 #include <gst/gst.h>
 #include <string.h>
+#include <pulse/pulseaudio.h>
 
 #include "player_engine.h"
 
@@ -105,11 +106,100 @@ static void emit_if_changed(Player *p)
 		p->on_state(p->ud, p->pos_ms, p->dur_ms, state, p->status);
 }
 
-// Build the audio sink. pulsesink carries media.role=music (Tenrai music sink)
-// and the app's name and icon, as mixers show them (volume.go finds the stream
-// by this process's id). The device is pinned only when one was asked for: else
-// the sound server moves the stream to each new default output. The tests swap
-// the factory to fakesink so this same path runs without a sound server.
+// Which sound server answers: stock PulseAudio names its droid sinks "sink.*" and its
+// media volume only reaches the x-maemo role (module-stream-restore-nemo). PipeWire
+// (Tenrai) names the sink "droid-sink" and carries the media step on the multimedia
+// role-loopback, which the music role rides. The stream must take the role that the
+// platform's slider actually moves, or it plays at full volume, deaf to the slider.
+// Any failure -> music: the Tenrai behaviour, never a regression.
+static const char *media_role_for(const char *default_sink)
+{
+	return default_sink && g_str_has_prefix(default_sink, "sink.") ? "x-maemo" : "music";
+}
+
+struct vol_probe {
+	pa_mainloop *ml;
+	const char *role;
+};
+
+static void probe_info_cb(pa_context *c, const pa_server_info *i, void *ud)
+{
+	struct vol_probe *p = ud;
+	if (i)
+		p->role = media_role_for(i->default_sink_name);
+	// Disconnect, then let probe_state_cb quit on TERMINATED: libpulse frees its
+	// protocol state only once the context is fully down, not on a bare quit.
+	pa_context_disconnect(c);
+}
+
+static void probe_state_cb(pa_context *c, void *ud)
+{
+	struct vol_probe *p = ud;
+	switch (pa_context_get_state(c)) {
+	case PA_CONTEXT_READY: {
+		pa_operation *op = pa_context_get_server_info(c, probe_info_cb, p);
+		if (op)
+			pa_operation_unref(op);
+		else
+			pa_mainloop_quit(p->ml, 0);
+		break;
+	}
+	case PA_CONTEXT_FAILED:
+	case PA_CONTEXT_TERMINATED:
+		pa_mainloop_quit(p->ml, 0);
+		break;
+	default:
+		break;
+	}
+}
+
+static void probe_timeout_cb(pa_mainloop_api *api, pa_time_event *e,
+                             const struct timeval *tv, void *ud)
+{
+	struct vol_probe *p = ud;
+	(void)api; (void)e; (void)tv;
+	pa_mainloop_quit(p->ml, 0);
+}
+
+// The media role for the sound server that answers (see media_role_for).
+static const char *server_media_role(void)
+{
+	struct vol_probe p = { .ml = NULL, .role = "music" };
+	p.ml = pa_mainloop_new();
+	if (!p.ml)
+		return p.role;
+	pa_mainloop_api *api = pa_mainloop_get_api(p.ml);
+	pa_context *c = pa_context_new(api, "ryugin-volume");
+	if (!c) {
+		pa_mainloop_free(p.ml);
+		return p.role;
+	}
+	pa_context_set_state_callback(c, probe_state_cb, &p);
+	if (pa_context_connect(c, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0) {
+		pa_context_unref(c);
+		pa_mainloop_free(p.ml);
+		return p.role;
+	}
+	// Bound the wait: a local server answers in ms; never block the pipeline on it.
+	struct timeval now;
+	pa_gettimeofday(&now);
+	now.tv_sec += 1;
+	pa_time_event *te = api->time_new(api, &now, probe_timeout_cb, &p);
+	pa_mainloop_run(p.ml, NULL);
+	if (te)
+		api->time_free(te);
+	pa_context_disconnect(c);
+	pa_context_unref(c);
+	pa_mainloop_free(p.ml);
+	return p.role;
+}
+
+// Build the audio sink. pulsesink carries the media role the platform's volume slider
+// moves (x-maemo on stock PulseAudio, music on Tenrai) and the app's name and icon, as
+// mixers show them (volume.go finds the stream by this process's id). The device is
+// pinned only when one was asked for: else the sound server moves the stream to each
+// new default output. The tests swap the factory to fakesink so this same path runs
+// without a sound server.
 static GstElement *make_sink(Player *p)
 {
 	GstElement *sink = gst_element_factory_make(p->sink_factory, "audio-sink");
@@ -117,7 +207,8 @@ static GstElement *make_sink(Player *p)
 		return NULL;
 	gst_object_ref_sink(sink);
 	if (g_strcmp0(p->sink_factory, "pulsesink") == 0) {
-		GstStructure *props = gst_structure_new("props", "media.role", G_TYPE_STRING, "music",
+		GstStructure *props = gst_structure_new("props", "media.role", G_TYPE_STRING,
+			server_media_role(),
 			"application.icon_name", G_TYPE_STRING, "ryugin", NULL);
 		g_object_set(sink, "client-name", "Ryūgin", "stream-properties", props, NULL);
 		gst_structure_free(props);
@@ -557,5 +648,16 @@ void player_test_set_sink_factory(Player *p, const char *factory)
 {
 	g_free(p->sink_factory);
 	p->sink_factory = g_strdup(factory);
+}
+
+// The media-role choice: the rule, and the probe against whatever server answers.
+const char *player_test_media_role_for(const char *default_sink)
+{
+	return media_role_for(default_sink);
+}
+
+const char *player_test_server_media_role(void)
+{
+	return server_media_role();
 }
 #endif

@@ -207,11 +207,13 @@ Page {
                     //% "Songs"
                     { kind: "songs", label: qsTrId("ryugin-la-songs") },
                     //% "Covers"
-                    { kind: "covers", label: qsTrId("ryugin-la-covers") }
+                    { kind: "covers", label: qsTrId("ryugin-la-covers") },
+                    //% "Downloads"
+                    { kind: "pins", label: qsTrId("ryugin-la-downloads") }
                 ]
 
                 // A tap (or a long press) offers Clear, with a remorse: the songs kept for
-                // offline go.
+                // offline go. Downloads: every pin undone (the cache's Clear never touches them).
                 delegate: ListItem {
                     id: cached
 
@@ -222,9 +224,14 @@ Page {
                             MenuItem {
                                 //% "Clear"
                                 text: qsTrId("ryugin-me-clear")
-                                //% "Clearing"
-                                onClicked: cached.remorseAction(qsTrId("ryugin-la-clearing"), function () {
-                                    R.Api.cache({ clear: modelData.kind }, page.showUsed)
+                                onClicked: cached.remorseAction(modelData.kind === "pins" ? /*% "Unpinning all" */ qsTrId("ryugin-la-unpinning_all")
+                                                                                          : /*% "Clearing" */ qsTrId("ryugin-la-clearing"), function () {
+                                    if (modelData.kind === "pins") {
+                                        R.Api.unpinAll()
+                                        R.Api.cache({}, page.showUsed)
+                                    } else {
+                                        R.Api.cache({ clear: modelData.kind }, page.showUsed)
+                                    }
                                 })
                             }
                         }
@@ -242,7 +249,7 @@ Page {
                             verticalCenter: parent.verticalCenter
                         }
                         color: palette.secondaryColor
-                        text: page.used ? R.Theme.size(page.used[modelData.kind]) : ""
+                        text: page.used && page.used[modelData.kind] !== undefined ? R.Theme.size(page.used[modelData.kind]) : ""
                     }
                 }
             }

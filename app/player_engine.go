@@ -5,7 +5,7 @@
 package main
 
 /*
-#cgo pkg-config: gstreamer-1.0
+#cgo pkg-config: gstreamer-1.0 libpulse
 #include <stdlib.h>
 #include <stdint.h>
 #include "player_engine.h"
