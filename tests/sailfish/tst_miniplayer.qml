@@ -174,6 +174,22 @@ Item {
             white.destroy()
         }
 
+        // Landscape: the capture is in the screen's frame (a tall strip beside the turned
+        // bar); the filtered picture turns with it, never stretched across the bar.
+        function test_glass_turns_in_landscape() {
+            let page = root.app.pageStack.currentPage
+            page.allowedOrientations = Orientation.Landscape
+            let glass = root.findName(root.app, "miniGlass")
+            let under = glass.sourceItem
+            tryVerify(function () { return under.turned }, 3000, "the bar turned: rotation " + under.rotation)
+            compare(glass.rotation, under.rotation, "the picture turns as the capture")
+            let r = under.sourceRect
+            verify(r.height > r.width, "the capture is a strip in the screen's frame: " + r)
+            verify(glass.height > glass.width, "drawn as that strip, turned: " + glass.width + "x" + glass.height)
+            let box = glass.mapToItem(glass.parent, 0, 0, glass.width, glass.height)
+            fuzzyCompare(box.width, glass.parent.width, 1, "turned, it spans the bar")
+            page.allowedOrientations = Orientation.Portrait
+        }
         // Nothing hand-made from Keel's insides: no MultiEffect, no Backdrop, no Keel file.
         function test_no_keel_internals() {
             let keelWallpaper = root.findName(root.app, "keelAppWallpaper")

@@ -131,9 +131,15 @@ DockedPanel {
                 width: parent.width
                 height: parent.height - y
             }
+            // The capture's picture is in the screen's frame and FilteredImage reads its texture
+            // as it is: turned and sized as the capture, so in landscape it is not a tall strip
+            // stretched across the bar.
             FilteredImage {
                 objectName: "miniGlass"
-                anchors.fill: frame
+                anchors.centerIn: frame
+                width: under.turned ? frame.height : frame.width
+                height: under.turned ? frame.width : frame.height
+                rotation: under.rotation
                 sourceItem: under
                 filters: [glass.light ? Filters.glassBlurLight : Filters.glassBlurDark]
             }
