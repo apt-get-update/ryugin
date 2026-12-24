@@ -186,6 +186,14 @@ func main() {
 			calls = nil
 		}
 	})
+	// Go's relay, as QML sees it: the account it signs with (logged as "auth?<body>").
+	http.HandleFunc("POST /auth", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		calls = append(calls, "auth?"+string(body))
+		mu.Unlock()
+		w.WriteHeader(http.StatusAccepted)
+	})
 	// Go's relay, as QML sees it: the covers to fetch ahead (logged as "prefetch?<body>").
 	http.HandleFunc("/prefetch", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)

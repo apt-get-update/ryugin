@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,36 +59,75 @@ type relay struct {
 	loads                map[string]*download // by song id
 	now, want, after     string               // the song playing; the one asked ahead, and the one it follows
 	next                 *url.URL             // want, to download once the song playing is there
-	pinq                 []*url.URL           // pins waiting their turn (in memory only: the token)
+	pinq                 []*url.URL           // pins waiting their turn (in memory only)
 	pins                 map[string]*download // pins downloading, 2 at most, and failed ones until asked again
 	stall, retry, giveUp time.Duration
 	metered              func() bool
+	sign                 *signer
+}
+
+// signer adds the account (u, t, s) to the requests for its server only: QML's URLs, the
+// log and MPRIS's cover never hold the token, and no other host gets it.
+type signer struct {
+	next http.RoundTripper
+	mu   sync.Mutex
+	base *url.URL
+	auth url.Values
+}
+
+func (s *signer) set(base *url.URL, auth url.Values) {
+	s.mu.Lock()
+	s.base, s.auth = base, auth
+	s.mu.Unlock()
+}
+
+func (s *signer) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.mu.Lock()
+	base, auth := s.base, s.auth
+	s.mu.Unlock()
+	if base != nil && r.URL.Scheme == base.Scheme && r.URL.Host == base.Host && strings.HasPrefix(r.URL.Path, base.Path+"/rest/") {
+		r = r.Clone(r.Context())
+		q := r.URL.Query()
+		for k, v := range auth {
+			q[k] = v
+		}
+		r.URL.RawQuery = q.Encode()
+	}
+	return s.next.RoundTrip(r)
 }
 
 func isCover(u *url.URL) bool { return strings.HasSuffix(u.Path, "/rest/getCoverArt") }
 
 // Plain http on 127.0.0.1: Sailfish's FFmpeg has no https. Also the song and cover cache.
 // QML asks prefix + escaped URL; prefix + "cache" | "prefetch" | "ahead?after=<id>&u=" | "network"
-// | "pin" | "unpin" | "pins". Pinned songs go in pins, out of the cache (dir).
+// | "pin" | "unpin" | "pins" | "auth". Pinned songs go in pins, out of the cache (dir).
+// The prefix holds a key drawn for this run: other users and programs can't use the relay.
+// The URLs carry no account: POST auth gives it, and the relay signs (signer).
 func streamProxy(rt http.RoundTripper, dir, pins string) (prefix string, err error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return "", err
 	}
+	if rt == nil {
+		rt = http.DefaultTransport
+	}
+	sign := &signer{next: rt}
+	key := "/" + rand.Text()
 	cache := &relay{
 		songs:  newStore(filepath.Join(dir, "songs"), songCacheLimit),
 		covers: newStore(filepath.Join(dir, "covers"), math.MaxInt64),
 		pinned: newStore(pins, math.MaxInt64),
-		client: &http.Client{Transport: rt, Timeout: time.Minute},
-		loader: &http.Client{Transport: rt},
+		client: &http.Client{Transport: sign, Timeout: time.Minute},
+		loader: &http.Client{Transport: sign},
 		loads:  map[string]*download{},
 		pins:   map[string]*download{},
 		stall:  stallAfter, retry: retryAfter, giveUp: giveUpAfter,
 		metered: onMeter,
+		sign:    sign,
 	}
 	relayed = cache
 	target := func(r *http.Request) *url.URL { return relayable(r.URL.Query().Get("u")) }
-	proxy := &httputil.ReverseProxy{Transport: rt, Rewrite: func(r *httputil.ProxyRequest) {
+	proxy := &httputil.ReverseProxy{Transport: sign, Rewrite: func(r *httputil.ProxyRequest) {
 		r.Out.URL = target(r.In)
 		r.Out.Host = ""
 	}, ModifyResponse: func(res *http.Response) error {
@@ -97,6 +137,12 @@ func streamProxy(rt http.RoundTripper, dir, pins string) (prefix string, err err
 		return nil
 	}}
 	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rest, ok := strings.CutPrefix(r.URL.Path, key)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		r.URL.Path = rest
 		if cache.answer(w, r) {
 			return
 		}
@@ -116,7 +162,7 @@ func streamProxy(rt http.RoundTripper, dir, pins string) (prefix string, err err
 		}
 	})
 	go func() { _ = http.Serve(ln, serve) }() // stops only with the program
-	return "http://" + ln.Addr().String() + "/?u=", nil
+	return "http://" + ln.Addr().String() + key + "/?u=", nil
 }
 
 func (c *relay) answer(w http.ResponseWriter, r *http.Request) bool {
@@ -133,6 +179,8 @@ func (c *relay) answer(w http.ResponseWriter, r *http.Request) bool {
 		c.unpin(w, r)
 	case "/pins":
 		c.listPins(w)
+	case "/auth":
+		c.auth(w, r)
 	default:
 		return false
 	}
@@ -691,6 +739,18 @@ func (c *relay) then(d *download, id string, pin bool) {
 	}
 }
 
+// POST, a form: url (the server), u, t and s, kept in memory only. Requests to that server
+// get them; to another, nothing.
+func (c *relay) auth(w http.ResponseWriter, r *http.Request) {
+	if !posted(w, r) {
+		return
+	}
+	_ = r.ParseForm()
+	base, _ := url.Parse(r.PostForm.Get("url"))
+	c.sign.set(base, url.Values{"u": {r.PostForm.Get("u")}, "t": {r.PostForm.Get("t")}, "s": {r.PostForm.Get("s")}})
+	w.WriteHeader(http.StatusAccepted)
+}
+
 // A link (a GET) changes nothing.
 func posted(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != http.MethodPost {
@@ -700,7 +760,7 @@ func posted(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// Body: a stream URL a line, kept in memory only (the token). The songs not pinned yet
+// Body: a stream URL a line, kept in memory only. The songs not pinned yet
 // wait their turn.
 func (c *relay) pin(w http.ResponseWriter, r *http.Request) {
 	if !posted(w, r) {

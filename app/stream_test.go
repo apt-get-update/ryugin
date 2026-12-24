@@ -24,6 +24,59 @@ import (
 	"github.com/godbus/dbus/v5/prop"
 )
 
+// The relay adds the account to its server's requests only (QML's URLs hold no token),
+// once told it by POST auth; a URL without the run's key is refused.
+func TestRelaySigns(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	heard := func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		got = append(got, r.URL.Query().Get("u")+r.URL.Query().Get("t")+r.URL.Query().Get("s"))
+		mu.Unlock()
+		w.Write([]byte("\xff\xd8 a jpeg"))
+	}
+	navidrome := httptest.NewTLSServer(http.HandlerFunc(heard))
+	defer navidrome.Close()
+	other := httptest.NewTLSServer(http.HandlerFunc(heard))
+	defer other.Close()
+	prefix, err := streamProxy(navidrome.Client().Transport, t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := strings.TrimSuffix(prefix, "?u=")
+	cover := func(server, id string) string {
+		res, err := http.Get(prefix + url.QueryEscape(server+"/rest/getCoverArt?size=1&id="+id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		return got[len(got)-1]
+	}
+	if a := cover(navidrome.URL, "a"); a != "" {
+		t.Error("signed before auth:", a)
+	}
+	if res, err := http.Get(base + "auth"); err != nil || res.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatal("auth by GET:", err, res)
+	}
+	res, err := http.PostForm(base+"auth", url.Values{"url": {navidrome.URL}, "u": {"me"}, "t": {"tok"}, "s": {"salt"}})
+	if err != nil || res.StatusCode != http.StatusAccepted {
+		t.Fatal("auth:", err, res)
+	}
+	if a := cover(navidrome.URL, "b"); a != "metoksalt" {
+		t.Error("its server, not signed:", a)
+	}
+	if a := cover(other.URL, "c"); a != "" {
+		t.Error("another server got the token:", a)
+	}
+	p, _ := url.Parse(prefix)
+	res, err = http.Get("http://" + p.Host + "/?u=" + url.QueryEscape(navidrome.URL+"/rest/getCoverArt?size=1&id=d"))
+	if err != nil || res.StatusCode != http.StatusNotFound {
+		t.Error("no key, not refused:", err, res)
+	}
+}
+
 // The phone's player gets Navidrome's https stream over plain http, and can seek in it.
 func TestStreamProxy(t *testing.T) {
 	song := bytes.Repeat([]byte("fLaC0123456789"), 1000)

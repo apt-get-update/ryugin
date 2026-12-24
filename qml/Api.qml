@@ -144,9 +144,10 @@ QtObject {
     // Navidrome's name for this device (its players, the play queue's changedBy): the
     // phone's UI sets its own, so each device knows the queues the other saved.
     property string client: "ryugin"
-    function query(params) {
-        let q = "u=" + encodeURIComponent(settings.user) + "&t=" + settings.token + "&s=" + settings.salt
-            + "&v=1.16.1&c=" + encodeURIComponent(client) + "&f=json";
+    // unsigned: without the account (u, t, s), for Go's relay, which adds it.
+    function query(params, unsigned) {
+        let q = (unsigned ? "" : "u=" + encodeURIComponent(settings.user) + "&t=" + settings.token + "&s=" + settings.salt + "&")
+            + "v=1.16.1&c=" + encodeURIComponent(client) + "&f=json";
         for (const k in params)
             if (params[k] !== undefined)
                 q += [].concat(params[k]).map(function (v) { return "&" + k + "=" + encodeURIComponent(v); }).join("");
@@ -158,8 +159,31 @@ QtObject {
     function base() {
         return testServer || settings.url;
     }
-    function url(method, params) {
-        return base() + "/rest/" + method + "?" + query(params);
+    function url(method, params, unsigned) {
+        return base() + "/rest/" + method + "?" + query(params, unsigned);
+    }
+    // A URL for Go's relay: no token in it, so none in the log or on D-Bus (MPRIS's cover).
+    // The relay signs it for this server only (signer, stream.go); told the account first.
+    function relayUrl(method, params) {
+        tellRelay();
+        return url(method, params, true);
+    }
+    // What the relay was told last; changed in place, so no binding hears it.
+    readonly property var _told: ({ key: "" })
+    function tellRelay() {
+        const key = [streamProxy, base(), settings.user, settings.token, settings.salt].join(" ");
+        if (streamProxy === "" || _told.key === key)
+            return;
+        _told.key = key;
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", streamProxy.replace("?u=", "auth"), false); // before the URL it signs
+        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+        xhr.send("url=" + encodeURIComponent(base()) + "&u=" + encodeURIComponent(settings.user)
+                 + "&t=" + settings.token + "&s=" + settings.salt);
+    }
+    // Through the relay when there is one, else straight to Navidrome.
+    function relayed(method, params) {
+        return streamProxy !== "" ? streamProxy + encodeURIComponent(relayUrl(method, params)) : url(method, params);
     }
 
     // post: the parameters go in a form body (OpenSubsonic formPost), for long lists a
@@ -271,7 +295,7 @@ QtObject {
 
     function cover(id, size) {
         // size 0: the original picture.
-        return id ? relay(url("getCoverArt", { id: id, size: size === 0 ? undefined : size || 300 })) : "";
+        return id ? relayed("getCoverArt", { id: id, size: size === 0 ? undefined : size || 300 }) : "";
     }
     // The covers fetched ahead are this size.
     readonly property int albumCover: 360
@@ -301,15 +325,12 @@ QtObject {
             return;
         allAlbums(function (list) {
             const urls = list.filter(function (a) { return a.cover; }).map(function (a) {
-                return url("getCoverArt", { id: a.cover, size: albumCover });
+                return relayUrl("getCoverArt", { id: a.cover, size: albumCover });
             });
             const xhr = new XMLHttpRequest();
             xhr.open("POST", streamProxy.replace("?u=", "prefetch"));
             xhr.send(urls.join("\n"));
         });
-    }
-    function relay(u) {
-        return streamProxy !== "" ? streamProxy + encodeURIComponent(u) : u;
     }
     property string streamProxy: ""
     // params: see stream.go's control.
@@ -325,10 +346,10 @@ QtObject {
         });
     }
     function stream(id) {
-        return relay(streamUrl(id));
+        return relayed("stream", streamParams(id));
     }
-    function streamUrl(id) {
-        return url("stream", { id: id, format: "raw", estimateContentLength: true }); // raw: seekable
+    function streamParams(id) {
+        return { id: id, format: "raw", estimateContentLength: true }; // raw: seekable
     }
     function metered(cb) {
         if (streamProxy === "")
@@ -496,7 +517,7 @@ QtObject {
         metered(function (paid) {
             if (paid && !mobileData)
                 return;
-            relayPost("pin", ids.map(streamUrl));
+            relayPost("pin", ids.map(function (id) { return relayUrl("stream", streamParams(id)); }));
             pinsLoading = true;
         });
     }

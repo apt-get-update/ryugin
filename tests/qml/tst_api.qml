@@ -29,6 +29,26 @@ TestCase {
         verify(u.indexOf("none") < 0, u);
     }
 
+    // Through Go's relay, no URL holds the account (the log and MPRIS show them): the relay
+    // is told it once, by POST /auth, and signs. Without a relay, the URL has it.
+    function test_relay_urls_unsigned() {
+        mock.calls(true);
+        Api._told.key = ""; // told by an earlier test: tell again
+        try {
+            Api.streamProxy = mock.url + "/?u=";
+            [Api.cover("c1"), Api.stream("s1")].forEach(function (u) {
+                const inner = decodeURIComponent(u.slice(Api.streamProxy.length));
+                verify(u.startsWith(Api.streamProxy) && inner.startsWith(mock.url + "/rest/"), u);
+                verify(inner.indexOf("&t=") < 0 && inner.indexOf("u=u") < 0 && inner.indexOf("s=s") < 0, inner);
+            });
+            tryVerify(function () { return mock.called("auth", "t=t&s=s"); }, 5000, "the relay told the account");
+            compare(mock.calls(false).filter(function (c) { return c.startsWith("auth?"); }).length, 1, "once");
+        } finally {
+            Api.streamProxy = "";
+        }
+        verify(Api.cover("c1").indexOf("u=u&t=t&s=s") > 0, "straight to Navidrome: signed");
+    }
+
     function test_prefetch_covers() {
         mock.calls(true);
         try {
@@ -541,7 +561,7 @@ TestCase {
             const lines = pins()[0].slice(4).split("\n");
             compare(lines.length, 3);
             lines.forEach(function (l, i) {
-                verify(l.startsWith(mock.url + "/rest/stream?") && l.indexOf("t=t&s=s") > 0 && l.endsWith("&id=s" + i + "&format=raw&estimateContentLength=true"), l);
+                verify(l.startsWith(mock.url + "/rest/stream?") && l.indexOf("&t=") < 0 && l.indexOf("u=u") < 0 && l.endsWith("&id=s" + i + "&format=raw&estimateContentLength=true"), l);
             });
             const kept = Api.known.pinned + Api.known.value("album.a", "");
             verify(kept.indexOf("stream") < 0 && kept.indexOf("t=t") < 0 && kept.indexOf("http") < 0, "ids only: " + kept);

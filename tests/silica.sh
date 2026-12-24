@@ -78,6 +78,10 @@ EOF
     if grep -E "non-existent property|TypeError|ReferenceError|Binding loop|is not defined" "tests/phone/$name.log" >/dev/null; then
         echo "FAIL   : a QML error on $page"
     fi
+    # A Subsonic token (32 hex, t=) in the log: the relay's URLs must hold none.
+    if grep -Eq '(t%3D|[?&]t=)[0-9a-f]{32}' "tests/phone/$name.log"; then
+        echo "FAIL   : a token in the log of $page"
+    fi
     # A page left drawn behind the current one once the stack settles (SCROLL=1's panes trace).
     if grep -q "STRAY" "tests/phone/$name.log"; then
         grep "STRAY" "tests/phone/$name.log" | head -3
