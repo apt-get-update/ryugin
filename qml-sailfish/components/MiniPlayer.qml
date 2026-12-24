@@ -7,6 +7,7 @@ DockedPanel {
     id: panel
 
     property Item backdrop
+    property ApplicationWindow window // the window under the bar, for its glass
     readonly property var songPalette: content.palette
     readonly property bool _songPage: pageStack.currentPage !== null
                                       && ["NowPlayingPage", "QueuePage", "LyricsPage"].indexOf(pageStack.currentPage.objectName) >= 0
@@ -54,7 +55,7 @@ DockedPanel {
             Item {
                 id: under
 
-                readonly property Item window: __silica_applicationwindow_instance // qmllint disable unqualified
+                readonly property ApplicationWindow window: panel.window
 
                 y: -2 * Theme.paddingLarge
                 width: parent.width
@@ -62,7 +63,7 @@ DockedPanel {
                 visible: false
 
                 Repeater {
-                    model: panel.backdrop ? [panel.backdrop, under.window.contentItem] : [under.window.contentItem]
+                    model: !under.window ? [] : panel.backdrop ? [panel.backdrop, under.window.contentItem] : [under.window.contentItem]
 
                     ShaderEffectSource {
                         readonly property bool turned: Math.abs(rotation) % 180 === 90
