@@ -42,12 +42,55 @@ DockedPanel {
             palette.highlightBackgroundColor: pageStack.palette.highlightBackgroundColor
             palette.highlightDimmerColor: pageStack.palette.highlightDimmerColor
 
-            // Without the song's colours, a base the page's text cannot show through.
+            // Without the song's cover, a base the page's text cannot show through.
             Rectangle {
                 anchors.fill: parent
                 visible: opacity > 0
                 color: glass.light ? "white" : "black"
-                opacity: 0.85 * (1 - R.Theme.k) // fades as the song's colours come
+                opacity: wall.visible ? 0 : 0.85
+            }
+            // The song's cover is Lipstick's wallpaper, in its own window under this one: a
+            // window cannot capture another, and the pages are clear, so the bar draws the
+            // same picture as its opaque base, placed as the wallpaper window places it (the
+            // picture's silica-square crop, a square of the screen's height centred on the
+            // screen), blurred by Silica's glass filter, with Lipstick's 60 % dim over it.
+            Item {
+                id: wall
+
+                readonly property string image: under.window ? String(under.window.background.image) : ""
+                // Where the screen's square lands in the bar: mapped from the window's pages
+                // (the screen's frame), turned with them; again when the capture's rect moves.
+                readonly property var at: {
+                    under.sourceRect // qmllint disable confusing-expression-statement
+                    var s = under.sourceItem
+                    if (!s)
+                        return { x: 0, y: 0, r: 0 }
+                    var left = (s.width - Screen.height) / 2
+                    var a = glass.mapFromItem(s, left, 0)
+                    var b = glass.mapFromItem(s, left + 1, 0)
+                    return { x: a.x, y: a.y, r: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI }
+                }
+
+                objectName: "miniWall"
+                visible: image !== ""
+                x: at.x
+                y: at.y
+                width: Screen.height
+                height: Screen.height
+                rotation: at.r
+                transformOrigin: Item.TopLeft
+
+                FilteredImage {
+                    anchors.fill: parent
+                    source: wall.visible ? "image://silica-square/" + encodeURIComponent(wall.image) : ""
+                    asynchronous: true
+                    filters: [glass.light ? Filters.glassBlurLight : Filters.glassBlurDark]
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    color: glass.light ? "white" : "black"
+                    opacity: 0.6
+                }
             }
             // The window's pages under the bar, turned to the bar's frame (the pages stay in
             // the screen's, the bar turns with the page). The bar is out of the pages
