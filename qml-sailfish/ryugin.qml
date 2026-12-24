@@ -372,7 +372,12 @@ ApplicationWindow {
             var p = drawn()
             if (p !== panes) {
                 panes = p
-                console.log("panes:", Date.now() % 100000, "busy", pageStack.busy, "drag", pageStack.dragInProgress, "|", p)
+                var cur = pageStack._currentContainer
+                var name = function (c) { return !c ? "-" : c.page ? c.page.objectName || String(c.source).split("/").pop() : "?" }
+                console.log("panes:", Date.now() % 100000, "busy", pageStack.busy, "drag", pageStack.dragInProgress,
+                            "dir", pageStack.dragDirection, "fwd", pageStack.forwardNavigation,
+                            "att", name(cur && cur.attachedContainer), "pend", name(pageStack._pendingContainer),
+                            "partner", name(cur && cur.transitionPartner), "|", p)
             }
             if (pageStack.currentPage && (page !== pageStack.currentPage || !view)) {
                 page = pageStack.currentPage

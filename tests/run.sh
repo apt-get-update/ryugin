@@ -23,6 +23,11 @@ rc=0
 golangci-lint run ./app/... ./tests/... > "$tmp/lint" 2>&1 || rc=1 # not ./...: makepkg's packaging/arch/pkg is unreadable while it builds
 golangci-lint run --build-tags silica ./app >> "$tmp/lint" 2>&1 || rc=1 # the Sailfish OS build too
 "$QT_BIN/qmllint" -E -I qml --import disable -W 0 qml/*.qml >> "$tmp/lint" 2>&1 || rc=1
+# A phone page that sets forwardNavigation replaces Silica's default (_belowTop: a page is
+# attached): without it a forward swipe peeks the page below and leaves it drawn.
+if grep -rnE '^\s*forwardNavigation:' qml-sailfish | grep -v '_belowTop\|: false' >> "$tmp/lint"; then
+    echo "  ^ forwardNavigation without _belowTop" >> "$tmp/lint"; rc=1
+fi
 cat "$tmp/lint"
 if [ $rc -ne 0 ]; then
     n=$(grep -cE '^[^ :]+:[0-9]+:[0-9]+: |^Warning' "$tmp/lint" || true)
