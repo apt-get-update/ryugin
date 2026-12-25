@@ -2,6 +2,9 @@
 // serves a fixed library, and records the calls it gets (GET /calls lists them).
 //
 //	go run ./tests/mocknavidrome -addr 127.0.0.1:4533
+//
+// No song has sound (stream answers 404), unless -audio names a folder with <song id>.flac
+// (tests/phone-sim.sh); -seconds is then their length.
 package main
 
 import (
@@ -16,6 +19,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,6 +37,9 @@ var (
 	pq          playQueue
 	saves       int
 	featuresOff = map[string]bool{}
+
+	audio   = flag.String("audio", "", "folder of the songs' sound, <song id>.flac")
+	seconds = flag.Int("seconds", 245, "the songs' length")
 )
 
 type playQueue struct {
@@ -52,7 +59,7 @@ func ok(w http.ResponseWriter, body map[string]any) {
 func song(i int) map[string]any {
 	titles := []string{"Blink", "Creek", "Feel"}
 	return map[string]any{"id": fmt.Sprint("s", i), "title": titles[i], "artist": "Hiroshi Yoshimura", "artistId": "ar1",
-		"album": "Green", "albumId": "a", "coverArt": "c", "duration": 245, "track": i + 1, "starred": i == 1}
+		"album": "Green", "albumId": "a", "coverArt": "c", "duration": *seconds, "track": i + 1, "starred": i == 1}
 }
 
 func songs() []map[string]any { return []map[string]any{song(0), song(1), song(2)} }
@@ -325,7 +332,11 @@ func main() {
 			}
 			w.Write(cover.Bytes())
 		case "stream":
-			http.NotFound(w, r)
+			if *audio == "" {
+				http.NotFound(w, r)
+				return
+			}
+			http.ServeFile(w, r, filepath.Join(*audio, filepath.Base(q.Get("id"))+".flac"))
 		case "getAlbumList2":
 			ok(w, map[string]any{"albumList2": map[string]any{"album": albums(q.Get("type") + "-")}})
 		case "getAlbum":
