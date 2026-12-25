@@ -7,6 +7,7 @@
 // are marshalled to the loop thread so all shared state lives on one thread;
 // next_uri is the one field the streaming thread touches, under lock.
 #include <gst/gst.h>
+#include <glib/gstdio.h>
 #include <string.h>
 #include <pulse/pulseaudio.h>
 
@@ -15,7 +16,9 @@
 // Audio-only: audio | soft-volume. Never the 0x717 default — its video sinks
 // crash on FLAC cover art. soft-volume keeps playbin's volume
 // element so volume control needs no separate gain stage.
-#define AUDIO_FLAGS (0x2 | 0x10)
+// download: the song in a file of its own while it plays. Over plain HTTP, a seek in a
+// FLAC with no seek table (FFmpeg writes none) landed in the wrong place, or on an error.
+#define AUDIO_FLAGS (0x2 | 0x10 | 0x80)
 
 struct Player {
 	GstElement *playbin; // owned ref
@@ -25,8 +28,9 @@ struct Player {
 	GSource *bus_source; // owned watch on ctx
 	GSource *pos_source; // owned 100 ms timeout on ctx
 
-	GMutex lock;       // guards next_uri, next_rg and rgvol (streaming thread vs loop thread)
+	GMutex lock;       // guards next_uri, spliced, next_rg and rgvol (streaming thread vs loop thread)
 	char *next_uri;    // owned; NULL or "" = none
+	char *spliced;     // owned; the next song, handed to playbin but not heard yet; else NULL
 	int next_rg;       // the next song's ReplayGain mode, applied at the splice
 	GstElement *rgvol; // borrowed: playbin's audio-filter ref keeps it alive; NULL = off
 	double preamp;     // dB added to the tag's gain (settings)
@@ -37,6 +41,15 @@ struct Player {
 	PlayerTrackFn on_track;
 	PlayerErrorFn on_error;
 	void *ud;
+
+	char *uri;          // owned; the song heard
+	int rg;             // its ReplayGain mode
+	char *next_error;   // owned; the next song cannot play: told when this one is over
+	int next_code;      // its GError code
+	int stuck;          // ticks since the position moved, once next_error is set
+	long reload_ms;     // where the song being loaded again goes on; -1 = not loading
+	int reload_play;    // and whether it plays then
+	int retry;          // Play after a pause: a sound server gone meanwhile shows only now
 
 	GstState cur_state; // last playbin state from the bus
 	int status;         // MediaStatus
@@ -94,7 +107,9 @@ static int state_to_playback(GstState s)
 // Emit the state callback only when something changed. Loop thread only.
 static void emit_if_changed(Player *p)
 {
-	int state = p->status == PlayerEndOfMedia ? PlayerStopped : state_to_playback(p->cur_state);
+	int state = p->status == PlayerEndOfMedia ? PlayerStopped :
+		p->reload_ms >= 0 ? (p->reload_play ? PlayerPlaying : PlayerPaused) :
+		state_to_playback(p->cur_state);
 	if (p->pos_ms == p->last_pos && p->dur_ms == p->last_dur &&
 	    state == p->last_state && p->status == p->last_status)
 		return;
@@ -283,29 +298,10 @@ static void rg_install(Player *p, int mode)
 
 static gboolean do_rg_at_splice(gpointer d); // defined with the loop-thread commands
 
-typedef struct {
-	Player *p;
-	char *uri; // owned
-} TrackEvent;
-
-static gboolean fire_track(gpointer d)
-{
-	TrackEvent *t = d;
-	if (t->p->on_track)
-		t->p->on_track(t->p->ud, t->uri);
-	return G_SOURCE_REMOVE;
-}
-
-static void track_event_free(gpointer d)
-{
-	TrackEvent *t = d;
-	g_free(t->uri);
-	g_free(t);
-}
-
 // about-to-finish runs on the streaming thread. Set the next uri here in pure C
-// (no Go, no mainthread.Wait), then post an idle so the track callback fires on
-// the loop thread. Consume next_uri: QML recomputes it on trackChanged.
+// (no Go, no mainthread.Wait); this song still sounds for a second or two, so the
+// track callback waits for STREAM_START. Consume next_uri: QML recomputes it on
+// trackChanged.
 static void on_about_to_finish(GstElement *playbin, gpointer d)
 {
 	Player *p = d;
@@ -324,13 +320,107 @@ static void on_about_to_finish(GstElement *playbin, gpointer d)
 	g_object_set(playbin, "uri", next, NULL);
 	if (fix) // the filter itself must appear or go: the loop thread does that
 		post(p, do_rg_at_splice, cmd_new(p, NULL, 0, nrg, 0));
-	TrackEvent *t = g_new0(TrackEvent, 1);
-	t->p = p;
-	t->uri = next;
-	g_main_context_invoke_full(p->ctx, G_PRIORITY_DEFAULT, fire_track, t, track_event_free);
+	g_mutex_lock(&p->lock);
+	g_free(p->spliced);
+	p->spliced = next;
+	g_mutex_unlock(&p->lock);
 }
 
 // --- loop thread: bus, position, commands ---------------------------------
+
+// The next song becomes the one heard. FALSE: none was handed to playbin.
+static gboolean splice(Player *p)
+{
+	g_mutex_lock(&p->lock);
+	char *uri = p->spliced;
+	p->spliced = NULL;
+	int rg = p->next_rg;
+	g_mutex_unlock(&p->lock);
+	if (!uri)
+		return FALSE;
+	g_free(p->uri);
+	p->uri = uri;
+	p->rg = rg;
+	p->pos_ms = p->dur_ms = 0;
+	if (p->on_track)
+		p->on_track(p->ud, uri);
+	return TRUE;
+}
+
+// Take the next song back from playbin, which goes on with (or back to) the one heard.
+// FALSE: none was handed over.
+static gboolean unsplice(Player *p)
+{
+	g_clear_pointer(&p->next_error, g_free);
+	g_mutex_lock(&p->lock);
+	char *uri = p->spliced;
+	p->spliced = NULL;
+	if (uri && !p->next_uri)
+		p->next_uri = uri;
+	else
+		g_free(uri);
+	if (uri)
+		rg_install(p, p->rg);
+	g_mutex_unlock(&p->lock);
+	if (uri)
+		g_object_set(p->playbin, "uri", p->uri, NULL);
+	return uri != NULL;
+}
+
+// Load the song again from nothing, a new stream to the sound server included, and go
+// on at ms (on_bus, once it is ready).
+static void reload(Player *p, long ms, int play)
+{
+	gst_element_set_state(p->playbin, GST_STATE_NULL);
+	p->cur_state = GST_STATE_NULL;
+	p->status = PlayerLoading;
+	p->pos_ms = p->reload_ms = ms;
+	p->reload_play = play;
+	gst_element_set_state(p->playbin, GST_STATE_PAUSED);
+	emit_if_changed(p);
+}
+
+// Playback is over with an error. NULL: playbin would stay "playing", mute, and deaf to
+// Play. A next song that failed is the one heard from now on.
+static void fail(Player *p, int code, const char *what)
+{
+	char *msg = g_strdup(what);
+	gst_element_set_state(p->playbin, GST_STATE_NULL);
+	p->cur_state = GST_STATE_NULL;
+	p->status = PlayerInvalid;
+	p->reload_ms = -1;
+	p->retry = 0;
+	g_clear_pointer(&p->next_error, g_free);
+	splice(p);
+	emit_if_changed(p);
+	if (p->on_error)
+		p->on_error(p->ud, code, msg);
+	g_free(msg);
+}
+
+static void on_error_msg(Player *p, GstMessage *msg)
+{
+	GError *err = NULL;
+	gst_message_parse_error(msg, &err, NULL);
+	g_mutex_lock(&p->lock);
+	int ahead = p->spliced != NULL;
+	g_mutex_unlock(&p->lock);
+	if (GST_OBJECT_FLAG_IS_SET(GST_MESSAGE_SRC(msg), GST_ELEMENT_FLAG_SINK))
+		ahead = 0; // the sound server, not a song
+	if (ahead) { // the song heard plays to its end first (on_position)
+		if (!p->next_error) {
+			p->next_error = g_strdup(err->message);
+			p->next_code = err->code;
+			p->stuck = 0;
+		}
+	} else if (p->retry) {
+		p->retry = 0;
+		reload(p, p->pos_ms, 1);
+	} else {
+		fail(p, err->code, err->message);
+	}
+	g_error_free(err);
+}
 
 static gboolean on_bus(GstBus *bus, GstMessage *msg, gpointer d)
 {
@@ -357,25 +447,36 @@ static gboolean on_bus(GstBus *bus, GstMessage *msg, gpointer d)
 		emit_if_changed(p);
 		break;
 	}
+	case GST_MESSAGE_STREAM_START:
+		if (splice(p))
+			emit_if_changed(p);
+		break;
+	case GST_MESSAGE_ASYNC_DONE: { // the song loaded again is ready: on from where it was
+		long ms = p->reload_ms;
+		if (ms < 0)
+			break;
+		p->reload_ms = -1;
+		if (ms > 0)
+			gst_element_seek_simple(p->playbin, GST_FORMAT_TIME,
+				GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT, (gint64)ms * GST_MSECOND);
+		if (p->reload_play)
+			gst_element_set_state(p->playbin, GST_STATE_PLAYING);
+		break;
+	}
 	case GST_MESSAGE_EOS:
+		if (p->next_error) {
+			fail(p, p->next_code, p->next_error);
+			break;
+		}
 		// With a next uri set, about-to-finish already swapped it and playbin
 		// suppresses this EOS. Reaching here means the queue truly ended.
 		p->status = PlayerEndOfMedia;
 		p->pos_ms = p->dur_ms;
 		emit_if_changed(p);
 		break;
-	case GST_MESSAGE_ERROR: {
-		GError *err = NULL;
-		gchar *dbg = NULL;
-		gst_message_parse_error(msg, &err, &dbg);
-		p->status = PlayerInvalid;
-		emit_if_changed(p);
-		if (p->on_error)
-			p->on_error(p->ud, err ? err->code : 0, err ? err->message : "unknown");
-		g_clear_error(&err);
-		g_free(dbg);
+	case GST_MESSAGE_ERROR:
+		on_error_msg(p, msg);
 		break;
-	}
 	default:
 		break;
 	}
@@ -388,11 +489,18 @@ static gboolean on_position(gpointer d)
 	Player *p = d;
 	if (p->cur_state != GST_STATE_PLAYING || p->status == PlayerEndOfMedia)
 		return G_SOURCE_CONTINUE;
+	long was = p->pos_ms;
 	gint64 pos = 0, dur = 0;
 	if (gst_element_query_position(p->playbin, GST_FORMAT_TIME, &pos))
 		p->pos_ms = (long)(pos / GST_MSECOND);
 	if (gst_element_query_duration(p->playbin, GST_FORMAT_TIME, &dur))
 		p->dur_ms = (long)(dur / GST_MSECOND);
+	if (p->pos_ms != was)
+		p->retry = p->stuck = 0;
+	else if (p->next_error && ++p->stuck > 4) { // over: playbin tells no end after an error
+		fail(p, p->next_code, p->next_error);
+		return G_SOURCE_CONTINUE;
+	}
 	emit_if_changed(p);
 	return G_SOURCE_CONTINUE;
 }
@@ -403,7 +511,14 @@ static gboolean do_set_uri(gpointer d)
 	Player *p = c->p;
 	g_mutex_lock(&p->lock);
 	rg_install(p, c->rg); // before the rebuild below, so the filter is in the new chain
+	g_clear_pointer(&p->spliced, g_free);
 	g_mutex_unlock(&p->lock);
+	g_clear_pointer(&p->next_error, g_free);
+	g_free(p->uri);
+	p->uri = g_strdup(c->str);
+	p->rg = c->rg;
+	p->reload_ms = -1;
+	p->retry = 0;
 	gst_element_set_state(p->playbin, GST_STATE_READY); // stop current, async preroll next
 	g_object_set(p->playbin, "uri", c->str, NULL);
 	p->status = PlayerLoading;
@@ -445,6 +560,7 @@ static gboolean do_set_rg(gpointer d)
 	Player *p = c->p;
 	g_mutex_lock(&p->lock);
 	p->preamp = c->preamp;
+	p->rg = c->rg;
 	rg_install(p, c->rg);
 	g_mutex_unlock(&p->lock);
 	return G_SOURCE_REMOVE;
@@ -454,8 +570,18 @@ static gboolean do_play(gpointer d)
 {
 	Cmd *c = d;
 	Player *p = c->p;
-	if (p->status == PlayerEndOfMedia || p->status == PlayerInvalid)
+	if (p->status == PlayerInvalid) {
+		reload(p, p->pos_ms, 1);
+		return G_SOURCE_REMOVE;
+	}
+	if (p->reload_ms >= 0) {
+		p->reload_play = 1;
+		emit_if_changed(p);
+		return G_SOURCE_REMOVE;
+	}
+	if (p->status == PlayerEndOfMedia)
 		p->status = PlayerBuffered;
+	p->retry = p->cur_state == GST_STATE_PAUSED && p->status != PlayerLoading;
 	gst_element_set_state(p->playbin, GST_STATE_PLAYING);
 	emit_if_changed(p);
 	return G_SOURCE_REMOVE;
@@ -464,7 +590,13 @@ static gboolean do_play(gpointer d)
 static gboolean do_pause(gpointer d)
 {
 	Cmd *c = d;
-	gst_element_set_state(c->p->playbin, GST_STATE_PAUSED);
+	Player *p = c->p;
+	if (p->reload_ms >= 0) {
+		p->reload_play = 0;
+		emit_if_changed(p);
+	} else if (p->status != PlayerInvalid) { // failed: nothing to pause
+		gst_element_set_state(p->playbin, GST_STATE_PAUSED);
+	}
 	return G_SOURCE_REMOVE;
 }
 
@@ -472,7 +604,9 @@ static gboolean do_stop(gpointer d)
 {
 	Cmd *c = d;
 	Player *p = c->p;
+	p->reload_ms = -1;
 	gst_element_set_state(p->playbin, GST_STATE_READY);
+	unsplice(p); // Play starts the song shown, not the next one
 	p->status = PlayerLoaded;
 	p->pos_ms = 0;
 	emit_if_changed(p);
@@ -483,6 +617,17 @@ static gboolean do_seek(gpointer d)
 {
 	Cmd *c = d;
 	Player *p = c->p;
+	if (p->reload_ms >= 0 || p->status == PlayerInvalid) { // where it will start
+		p->pos_ms = c->ms;
+		if (p->reload_ms >= 0)
+			p->reload_ms = c->ms;
+		emit_if_changed(p);
+		return G_SOURCE_REMOVE;
+	}
+	if (unsplice(p)) { // playbin is at the next song already
+		reload(p, c->ms, p->cur_state == GST_STATE_PLAYING);
+		return G_SOURCE_REMOVE;
+	}
 	if (p->status == PlayerEndOfMedia)
 		p->status = PlayerBuffered;
 	gst_element_seek_simple(p->playbin, GST_FORMAT_TIME,
@@ -569,9 +714,30 @@ static gpointer engine_thread(gpointer d)
 	return NULL;
 }
 
+// The songs a killed run left behind: the download flag's files, <program>-XXXXXX in the
+// user's cache folder. One still played by another window stays readable to it.
+static void sweep_downloads(void)
+{
+	const char *dir = g_get_user_cache_dir();
+	GDir *d = g_dir_open(dir, 0, NULL);
+	char *prefix = g_strdup_printf("%s-", g_get_prgname() ? g_get_prgname() : "(null)");
+	const char *name;
+	while (d && (name = g_dir_read_name(d))) {
+		char *path = g_build_filename(dir, name, NULL);
+		if (g_str_has_prefix(name, prefix) && strlen(name) == strlen(prefix) + 6 &&
+		    g_file_test(path, G_FILE_TEST_IS_REGULAR))
+			g_unlink(path);
+		g_free(path);
+	}
+	if (d)
+		g_dir_close(d);
+	g_free(prefix);
+}
+
 Player *player_new(PlayerStateFn sf, PlayerTrackFn tf, PlayerErrorFn ef, void *ud)
 {
 	gst_init(NULL, NULL);
+	sweep_downloads();
 	Player *p = g_new0(Player, 1);
 	p->on_state = sf;
 	p->on_track = tf;
@@ -583,6 +749,7 @@ Player *player_new(PlayerStateFn sf, PlayerTrackFn tf, PlayerErrorFn ef, void *u
 	p->device = g_strdup("");
 	p->status = PlayerNoMedia;
 	p->cur_state = GST_STATE_NULL;
+	p->reload_ms = -1;
 	p->last_state = -1; // force the first emit
 	p->last_status = -1;
 
@@ -627,6 +794,9 @@ void player_free(Player *p)
 	gst_element_set_state(p->playbin, GST_STATE_NULL);
 	gst_object_unref(p->playbin);
 	g_free(p->next_uri);
+	g_free(p->spliced);
+	g_free(p->uri);
+	g_free(p->next_error);
 	g_free(p->sink_factory);
 	g_free(p->device);
 	g_mutex_clear(&p->lock);

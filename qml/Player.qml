@@ -350,7 +350,7 @@ QtObject {
                 p.resumeAt = 0;
             }
         }
-        onErrorOccurred: { p.going = false; p.failed(); }
+        onErrorOccurred: { p.going = false; p.report(false, false); p.failed(); }
         onTrackChanged: function (uri) {
             adopting = true;
             source = uri;
