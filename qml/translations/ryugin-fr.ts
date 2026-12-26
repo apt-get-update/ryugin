@@ -763,20 +763,20 @@
         <translation>Mettez en pause ici, reprenez ailleurs : votre autre appareil reprend la file d’attente, le morceau et la seconde (via Navidrome)</translation>
     </message>
     <message id="ryugin-la-replaygain">
-        <source>Even volume (ReplayGain)</source>
-        <translation>Volume égal (ReplayGain)</translation>
+        <source>Even volume</source>
+        <translation>Volume égal</translation>
     </message>
     <message id="ryugin-de-replaygain">
-        <source>The songs&apos; own ReplayGain tags: album gain within an album, track gain otherwise</source>
-        <translation>Les balises ReplayGain des morceaux : gain d’album dans un album, gain de piste sinon</translation>
+        <source>Every song at the same loudness. Each is measured once, after its first download</source>
+        <translation>Tous les morceaux au même volume. Chacun est mesuré une fois, après son premier téléchargement</translation>
     </message>
     <message id="ryugin-la-rg_preamp">
         <source>Pre-amp</source>
         <translation>Préamplification</translation>
     </message>
     <message id="ryugin-de-rg_preamp">
-        <source>dB added to the tag&apos;s gain</source>
-        <translation>dB ajoutés au gain de la balise</translation>
+        <source>dB added to every song, as far as it can go without distortion</source>
+        <translation>dB ajoutés à chaque morceau, tant que le son ne sature pas</translation>
     </message>
     <message id="ryugin-la-db_unit">
         <source>dB</source>

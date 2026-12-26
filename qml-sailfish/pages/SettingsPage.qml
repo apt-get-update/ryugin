@@ -168,9 +168,9 @@ Page {
                 onCheckedChanged: R.Player.settings.syncQueue = checked
             }
             TextSwitch {
-                //% "Even volume (ReplayGain)"
+                //% "Even volume"
                 text: qsTrId("ryugin-la-replaygain")
-                //% "The songs' own ReplayGain tags: album gain within an album, track gain otherwise"
+                //% "Every song at the same loudness. Each is measured once, after its first download"
                 description: qsTrId("ryugin-de-replaygain")
                 checked: R.Player.settings.replayGain
                 onCheckedChanged: R.Player.settings.replayGain = checked

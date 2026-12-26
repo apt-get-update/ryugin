@@ -36,6 +36,9 @@ func TestEngine(t *testing.T) {
 	var got []map[string]any
 	e := newEngine(func(m map[string]any) { mu.Lock(); got = append(got, m); mu.Unlock() }, func(f func()) { f() })
 	defer e.free()
+	if len(got) != 1 || got[0]["cmd"] != "engine" {
+		t.Fatal("QML is not asked for its settings:", got)
+	}
 	other := ""
 	route := e.route(func(msg string) { other = msg })
 	waitFor := func(what string, ok func(map[string]any) bool) {
@@ -58,9 +61,12 @@ func TestEngine(t *testing.T) {
 	if other != `{"status":"Playing"}` {
 		t.Fatal("not a player command: not handed on")
 	}
-	cmd("setRg", `"rg":1,"preamp":0`)
-	cmd("setUri", `"uri":"`+a+`","rg":1`)
-	cmd("setNextUri", `"uri":"`+b+`","rg":1`)
+	cmd("setRg", `"rg":1,"preamp":0,"uri":""`)
+	defer loud.set(false)
+	loud.told()
+	waitFor("a song measured", func(m map[string]any) bool { return m["cmd"] == "loudness" })
+	cmd("setUri", `"uri":"`+a+`"`)
+	cmd("setNextUri", `"uri":"`+b+`"`)
 	cmd("play", `"ms":0`)
 	waitFor("the splice to b", func(m map[string]any) bool { return m["cmd"] == "playerTrack" && m["uri"] == b })
 	waitFor("the end", func(m map[string]any) bool { return m["mediaStatus"] == statusEndOfMedia })

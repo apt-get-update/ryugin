@@ -126,6 +126,7 @@ func streamProxy(rt http.RoundTripper, dir, pins string) (prefix string, err err
 		sign:    sign,
 	}
 	relayed = cache
+	loud.open(filepath.Join(dir, "loudness"), cache.songs.dir, cache.pinned.dir)
 	target := func(r *http.Request) *url.URL { return relayable(r.URL.Query().Get("u")) }
 	proxy := &httputil.ReverseProxy{Transport: sign, Rewrite: func(r *httputil.ProxyRequest) {
 		r.Out.URL = target(r.In)
@@ -198,18 +199,23 @@ func relayable(s string) *url.URL {
 	return nil
 }
 
+// asked is the Subsonic URL in one through the relay, or nil.
+func asked(s string) *url.URL {
+	a, err := url.Parse(s)
+	if err != nil {
+		return nil
+	}
+	return relayable(a.Query().Get("u"))
+}
+
 // The relay, for MPRIS's cover as a file.
 var relayed *relay
 
 // coverFile is the cache's file for a cover URL through the relay, and the cover's own URL;
 // "" when art is no such URL.
 func coverFile(art string) (string, string) {
-	a, err := url.Parse(art)
-	if err != nil || relayed == nil {
-		return "", ""
-	}
-	u := relayable(a.Query().Get("u"))
-	if u == nil || !isCover(u) || cacheKey(u) == "" {
+	u := asked(art)
+	if relayed == nil || u == nil || !isCover(u) || cacheKey(u) == "" {
 		return "", ""
 	}
 	return filepath.Join(relayed.covers.dir, cacheKey(u)), u.String()
@@ -729,6 +735,7 @@ func (c *relay) finish(d *download, id string, ok bool) {
 	if ok && d.to == c.songs {
 		c.songs.fit()
 	}
+	loud.look()
 }
 
 // relay.mu held. d out of its lane (mine: it was there), and out of the pins when a song's

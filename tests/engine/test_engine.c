@@ -9,6 +9,7 @@
 #include <string.h>
 #include <math.h>
 
+#include "loudness.h"
 #include "player_engine.h"
 
 // Test seam (defined under PLAYER_ENGINE_TEST in player_engine.c).
@@ -340,8 +341,8 @@ static void test_splice(const char *dir)
 	Player *p = player_new(state_cb, track_cb, error_cb, &c);
 	set_sink(p, make_render_bin(out));
 	char *ua = uri_for(a), *ub = uri_for(b);
-	player_set_uri(p, ua, PlayerRgOff);
-	player_set_next_uri(p, ub, PlayerRgOff);
+	player_set_uri(p, ua, 0);
+	player_set_next_uri(p, ub, 0);
 	player_play(p);
 	check(wait_for(&c, pred_track, WAIT_MS), "track callback fired (splice)");
 	check(wait_for(&c, pred_eos, WAIT_MS), "reached EndOfMedia after B");
@@ -383,8 +384,8 @@ static void test_pts(const char *dir)
 	gst_object_unref(pad);
 
 	char *ua = uri_for(a), *ub = uri_for(b);
-	player_set_uri(p, ua, PlayerRgOff);
-	player_set_next_uri(p, ub, PlayerRgOff);
+	player_set_uri(p, ua, 0);
+	player_set_next_uri(p, ub, 0);
 	player_play(p);
 	check(wait_for(&c, pred_track, WAIT_MS), "track callback fired (splice)");
 	check(wait_for(&c, pred_eos, WAIT_MS), "reached EndOfMedia");
@@ -441,8 +442,8 @@ static void test_eos_empty(const char *dir)
 	Player *p = player_new(state_cb, track_cb, error_cb, &c);
 	set_sink(p, make_fakesink(0));
 	char *ua = uri_for(a);
-	player_set_uri(p, ua, PlayerRgOff);
-	player_set_next_uri(p, "", PlayerRgOff); // none
+	player_set_uri(p, ua, 0);
+	player_set_next_uri(p, "", 0); // none
 	player_play(p);
 	check(wait_for(&c, pred_eos, WAIT_MS), "EndOfMedia at end of A");
 	check(!c.got_track, "no track callback (no next)");
@@ -464,11 +465,11 @@ static void test_replace(const char *dir)
 	Player *p = player_new(state_cb, track_cb, error_cb, &c);
 	set_sink(p, make_fakesink(1)); // sync=true: realtime, so we can replace mid-play
 	char *ua = uri_for(a), *ub = uri_for(b);
-	player_set_uri(p, ua, PlayerRgOff);
+	player_set_uri(p, ua, 0);
 	player_play(p);
 	check(wait_for(&c, pred_playing, WAIT_MS), "A playing");
 	check(wait_for(&c, pred_pos_over, WAIT_MS), "A position advanced");
-	player_set_uri(p, ub, PlayerRgOff); // replace mid-play
+	player_set_uri(p, ub, 0); // replace mid-play
 	check(wait_for(&c, pred_eos, WAIT_MS), "B played to EndOfMedia after replace");
 	check(!c.got_track, "manual replace is not a gapless track event");
 	check(!c.got_error, "no engine error on replace");
@@ -490,7 +491,7 @@ static void test_commands(const char *dir)
 	Player *p = player_new(state_cb, track_cb, error_cb, &c);
 	set_sink(p, make_fakesink(1));
 	char *ua = uri_for(a);
-	player_set_uri(p, ua, PlayerRgOff);
+	player_set_uri(p, ua, 0);
 	player_play(p);
 	check(wait_for(&c, pred_playing, WAIT_MS), "playing");
 	check(wait_for(&c, pred_pos_over, WAIT_MS), "position advanced");
@@ -520,7 +521,7 @@ static void test_device(const char *dir)
 	player_test_set_sink_factory(p, "fakesink"); // recreate path without a sound server
 	set_sink(p, make_fakesink(0));
 	char *ua = uri_for(a);
-	player_set_uri(p, ua, PlayerRgOff);
+	player_set_uri(p, ua, 0);
 	player_play(p);
 	check(wait_for(&c, pred_playing, WAIT_MS), "playing");
 	for (int i = 0; i < 5; i++) {
@@ -533,136 +534,257 @@ static void test_device(const char *dir)
 	ctx_clear(&c);
 }
 
-// --- [6] ReplayGain: the stream's tags set the gain, per track across the splice ---
+// --- [6] even volume: each song at its own gain, from its first sample to its last ---
 
-// A sine FLAC of num_buffers*SPB samples carrying ReplayGain tags (flacenc
-// writes them as Vorbis comments; flacdec sends them back as tag events, which
-// rgvolume reads). Same shape as make_wav, so the sample count is exact.
-static int gen_flac_rg(const char *path, int num_buffers, double tg, double ag, double vol)
+// A mono S16 FLAC of num_buffers*SPB samples, 440 Hz. A square's samples are all +-vol: they
+// tell the gain one by one. tag: a ReplayGain tag in dB, which must change nothing; 0 = none.
+static int gen_flac(const char *path, const char *wave, double freq, double vol, int num_buffers, double tag)
 {
-	GstElement *pipe = gst_pipeline_new("gen");
-	GstElement *src = gst_element_factory_make("audiotestsrc", NULL);
-	GstElement *caps = gst_element_factory_make("capsfilter", NULL);
-	GstElement *enc = gst_element_factory_make("flacenc", NULL);
-	GstElement *sink = gst_element_factory_make("filesink", NULL);
-	g_object_set(src, "wave", 0, "num-buffers", num_buffers,
-		"samplesperbuffer", SPB, "is-live", FALSE, "volume", vol, NULL);
-	GstCaps *c = gst_caps_new_simple("audio/x-raw", "format", G_TYPE_STRING, "S16LE",
-		"rate", G_TYPE_INT, RATE, "channels", G_TYPE_INT, 1, NULL);
-	g_object_set(caps, "caps", c, NULL);
-	gst_caps_unref(c);
-	g_object_set(sink, "location", path, "sync", FALSE, "async", FALSE, NULL);
-	GstTagList *tags = gst_tag_list_new_empty();
-	gst_tag_list_add(tags, GST_TAG_MERGE_REPLACE,
-		GST_TAG_TRACK_GAIN, tg, GST_TAG_ALBUM_GAIN, ag,
-		GST_TAG_TRACK_PEAK, 1.0, GST_TAG_ALBUM_PEAK, 1.0, NULL);
-	gst_tag_setter_merge_tags(GST_TAG_SETTER(enc), tags, GST_TAG_MERGE_REPLACE);
-	gst_tag_list_unref(tags);
-	gst_bin_add_many(GST_BIN(pipe), src, caps, enc, sink, NULL);
-	gst_element_link_many(src, caps, enc, sink, NULL);
+	char *desc = g_strdup_printf("audiotestsrc wave=%s freq=%f volume=%f num-buffers=%d samplesperbuffer=%d ! "
+		"audio/x-raw,format=S16LE,rate=%d,channels=1 ! flacenc name=enc ! filesink location=%s",
+		wave, freq, vol, num_buffers, SPB, RATE, path);
+	GstElement *pipe = gst_parse_launch(desc, NULL);
+	g_free(desc);
+	if (tag != 0) {
+		GstElement *enc = gst_bin_get_by_name(GST_BIN(pipe), "enc");
+		gst_tag_setter_add_tags(GST_TAG_SETTER(enc), GST_TAG_MERGE_REPLACE, GST_TAG_TRACK_GAIN, tag,
+			GST_TAG_ALBUM_GAIN, tag, GST_TAG_TRACK_PEAK, 1.0, GST_TAG_ALBUM_PEAK, 1.0, NULL);
+		gst_object_unref(enc);
+	}
 	int ok = pipeline_to_eos(pipe, WAIT_MS);
 	gst_object_unref(pipe);
 	return ok;
 }
 
-// RMS of the S16 samples in [from,to) seconds of a 44-byte-header WAV. A sine
-// of amplitude A has RMS A/sqrt(2); a gain of g dB scales it by 10^(g/20).
-static double rms_region(const char *path, double from, double to)
+// The n samples from frame from on, of a mono S16 WAV with a 44-byte header. Freed by the caller.
+static int16_t *samples(const char *path, long from, long n)
 {
+	int16_t *s = g_new0(int16_t, n);
 	FILE *f = fopen(path, "rb");
-	if (!f)
-		return -1;
-	long a = (long)(from * RATE), b = (long)(to * RATE);
-	fseek(f, 44 + a * 2, SEEK_SET);
-	double sum = 0;
-	long n = 0;
-	for (long i = a; i < b; i++) {
-		int16_t s;
-		if (fread(&s, 2, 1, f) != 1)
-			break;
-		sum += (double)s * (double)s;
-		n++;
-	}
-	fclose(f);
-	return n ? sqrt(sum / n) : -1;
+	if (!f || fseek(f, 44 + from * 2, SEEK_SET) || fread(s, 2, n, f) != (size_t)n)
+		s[0] = 1; // no silence, no match
+	if (f)
+		fclose(f);
+	return s;
 }
 
-static int near(double got, double want, double tol)
+static int same_samples(const char *a, const char *b, long from_b, long n)
 {
-	return got > 0 && fabs(got - want) <= tol * want;
+	int16_t *x = samples(a, 0, n), *y = samples(b, from_b, n);
+	int same = memcmp(x, y, n * 2) == 0;
+	g_free(x);
+	g_free(y);
+	return same;
 }
 
-// Render A->B through the engine with the given mode and pre-amp. The songs
-// are n*SPB samples each; return the rendered frame count and each region's RMS.
-static long rg_run(const char *a, const char *b, const char *out, int mode,
-		   double preamp, long n, double *ra, double *rb)
+// The quietest and the loudest sample (of a square: the same) in a WAV's frames [from, from+n).
+static void range(const char *path, long from, long n, int *lo, int *hi)
+{
+	int16_t *s = samples(path, from, n);
+	*lo = 40000;
+	*hi = 0;
+	for (long i = 0; i < n; i++) {
+		*lo = MIN(*lo, abs(s[i]));
+		*hi = MAX(*hi, abs(s[i]));
+	}
+	g_free(s);
+}
+
+static int all_at(const char *path, long from, long n, double want)
+{
+	int lo, hi;
+	range(path, from, n, &lo, &hi);
+	printf("  samples %d to %d (expect %.0f)\n", lo, hi, want);
+	return fabs(lo - want) <= 2 && fabs(hi - want) <= 2;
+}
+
+// The gain the app gives the song (loudness.go: to -18 LUFS, its peak not over full scale).
+static double even(const char *path)
+{
+	double lufs, peak;
+	check(loudness_measure(path, &lufs, &peak), "measured");
+	double gain = MIN(-18 - lufs, -20 * log10(peak));
+	printf("  %.2f LUFS, peak %.3f: gain %.2f dB\n", lufs, peak, gain);
+	return gain;
+}
+
+// Play A then B with their gains into a WAV; the rendered frame count.
+static long rg_run(const char *a, const char *b, const char *out, int on, double ga, double gb)
 {
 	Ctx c;
 	ctx_init(&c);
 	Player *p = player_new(state_cb, track_cb, error_cb, &c);
 	set_sink(p, make_render_bin(out));
 	char *ua = uri_for(a), *ub = uri_for(b);
-	player_set_rg(p, mode, preamp);
-	player_set_uri(p, ua, mode);
-	player_set_next_uri(p, ub, mode);
+	player_set_rg(p, on, ga);
+	player_set_uri(p, ua, ga);
+	player_set_next_uri(p, ub, gb);
 	player_play(p);
-	check(wait_for(&c, pred_track, WAIT_MS), "track callback fired (RG splice)");
-	check(wait_for(&c, pred_eos, WAIT_MS), "reached EndOfMedia (RG splice)");
-	check(!c.got_error, "no engine error (RG splice)");
+	check(wait_for(&c, pred_track, WAIT_MS), "track callback fired (even volume)");
+	check(wait_for(&c, pred_eos, WAIT_MS), "reached EndOfMedia (even volume)");
+	check(!c.got_error, "no engine error (even volume)");
 	player_stop(p);
 	player_free(p);
 	g_free(ua);
 	g_free(ub);
 	ctx_clear(&c);
-	double t = (double)n / RATE;
-	*ra = rms_region(out, 0, t);
-	*rb = rms_region(out, t, 2 * t);
 	return wav_frames(out);
 }
 
 static void test_rg(const char *dir)
 {
-	printf("[6] ReplayGain: the stream's tags set the gain, per track across the splice\n");
-	char a[512], b[512], out[512];
-	snprintf(a, sizeof a, "%s/rga.flac", dir);
-	snprintf(b, sizeof b, "%s/rgb.flac", dir);
+	printf("[6] even volume: each song at its own gain, switched at the splice\n");
+	char a[512], b[512], t[512], wa[512], wb[512], out[512];
+	snprintf(a, sizeof a, "%s/loud.flac", dir);
+	snprintf(b, sizeof b, "%s/quiet.flac", dir);
+	snprintf(t, sizeof t, "%s/ticks.flac", dir);
+	snprintf(wa, sizeof wa, "%s/A.wav", dir);
+	snprintf(wb, sizeof wb, "%s/B.wav", dir);
 	snprintf(out, sizeof out, "%s/rgout.wav", dir);
-	const int nb = 44; // 44*SPB samples each, ~1 s
-	check(gen_flac_rg(a, nb, -12.0, -6.0, 1.0), "generate A (track -12 dB, album -6 dB)");
-	check(gen_flac_rg(b, nb, -6.0, -12.0, 1.0), "generate B (track -6 dB, album -12 dB)");
-	long n = (long)nb * SPB;
-	double full = 32767.0 / sqrt(2.0); // the sine's RMS at unity gain
+	const int nb = 44; // ~1 s each
+	const long n = (long)nb * SPB;
+	check(gen_flac(a, "square", 440, 0.8, nb, -12), "generate a loud song, with a wrong tag");
+	check(gen_flac(b, "square", 440, 0.08, nb, 0), "generate a song 20 dB under, with no tag");
+	check(gen_flac(t, "ticks sine-periods-per-tick=1", 440, 0.9, 4 * nb, 0), "generate a quiet song with high peaks");
 
-	// Off: no filter, the tags are ignored, bit-perfect as before.
-	double ra, rb;
-	long got = rg_run(a, b, out, PlayerRgOff, 0, n, &ra, &rb);
-	check(got == 2 * n, "off: gapless frames preserved");
-	check(near(ra, full, 0.05) && near(rb, full, 0.05), "off: unity gain despite the tags");
+	check(rg_run(wa, wb, out, 0, -9, -3) == 150 * SPB, "off: gapless frames preserved");
+	check(same_samples(wa, out, 0, 100 * SPB) && same_samples(wb, out, 100 * SPB, 50 * SPB),
+	      "off: every sample as in the files");
 
-	// Track mode: each song's own track gain, switched at the splice.
-	got = rg_run(a, b, out, PlayerRgTrack, 0, n, &ra, &rb);
-	check(got == 2 * n, "track: gapless frames preserved");
-	check(near(ra, full * pow(10, -12.0 / 20), 0.05), "track: A at its track gain (-12 dB)");
-	check(near(rb, full * pow(10, -6.0 / 20), 0.05), "track: B at its track gain (-6 dB)");
+	double ga = even(a), gb = even(b), full = 32767;
+	check(fabs(gb - ga - 20) < 0.1, "the quiet song gets 20 dB more");
+	check(rg_run(a, b, out, 1, ga, gb) == 2 * n, "loud, quiet: gapless frames preserved");
+	check(all_at(out, 0, n, full * 0.8 * pow(10, ga / 20)), "the loud song at its gain, to its last sample");
+	check(all_at(out, n, n, full * 0.8 * pow(10, ga / 20)), "the quiet one as loud, from its first sample");
+	check(rg_run(b, a, out, 1, gb, ga) == 2 * n, "quiet, loud: gapless frames preserved");
+	check(all_at(out, 0, 2 * n, full * 0.8 * pow(10, ga / 20)), "the same the other way round");
 
-	// Album mode: the same files, the album gains — the mode flipped at the splice.
-	got = rg_run(a, b, out, PlayerRgAlbum, 0, n, &ra, &rb);
-	check(got == 2 * n, "album: gapless frames preserved");
-	check(near(ra, full * pow(10, -6.0 / 20), 0.05), "album: A at its album gain (-6 dB)");
-	check(near(rb, full * pow(10, -12.0 / 20), 0.05), "album: B at its album gain (-12 dB)");
+	double gt = even(t), lufs, peak;
+	int lo, hi;
+	check(loudness_measure(t, &lufs, &peak) && lufs + gt < -20, "high peaks: left under the others");
+	rg_run(t, a, out, 1, gt, ga);
+	range(out, 0, 4 * n, &lo, &hi);
+	printf("  highest sample %d\n", hi);
+	check(hi > 32000 && hi <= 32767, "high peaks: up to full scale, not over");
+}
 
-	// Pre-amp: +6 dB on top of the track gain. A quieter sine (peak -12 dBFS):
-	// rglimiter's soft knee starts at -6 dBFS, so it stays out of the way and
-	// the expected gains are exact.
-	char a2[512], b2[512];
-	snprintf(a2, sizeof a2, "%s/rga2.flac", dir);
-	snprintf(b2, sizeof b2, "%s/rgb2.flac", dir);
-	check(gen_flac_rg(a2, nb, -12.0, -6.0, 0.25), "generate quiet A");
-	check(gen_flac_rg(b2, nb, -6.0, -12.0, 0.25), "generate quiet B");
-	double quiet = full * 0.25;
-	got = rg_run(a2, b2, out, PlayerRgTrack, 6.0, n, &ra, &rb);
-	check(near(ra, quiet * pow(10, -6.0 / 20), 0.05), "pre-amp: A at -12+6 dB");
-	check(near(rb, quiet * pow(10, 0.0 / 20), 0.05), "pre-amp: B at -6+6 dB");
+// --- [6b] even volume, live: what the sink gets while the song plays ---
+
+typedef struct {
+	gint level; // atomic: the highest sample of the last buffer
+} Level;
+
+static GstPadProbeReturn level_probe(GstPad *pad, GstPadProbeInfo *info, gpointer d)
+{
+	Level *l = d;
+	GstMapInfo map;
+	int hi = 0;
+	(void)pad;
+	if (gst_buffer_map(GST_PAD_PROBE_INFO_BUFFER(info), &map, GST_MAP_READ)) {
+		const int16_t *s = (const int16_t *)map.data;
+		for (gsize i = 0; i < map.size / 2; i++)
+			hi = MAX(hi, abs(s[i]));
+		gst_buffer_unmap(GST_PAD_PROBE_INFO_BUFFER(info), &map);
+	}
+	g_atomic_int_set(&l->level, hi);
+	return GST_PAD_PROBE_OK;
+}
+
+static int heard(Level *l, double want)
+{
+	for (int i = 0; i < 100; i++) { // 5 s
+		if (fabs(g_atomic_int_get(&l->level) - want) <= 2)
+			return 1;
+		g_usleep(50000);
+	}
+	printf("  heard %d (expect %.0f)\n", g_atomic_int_get(&l->level), want);
+	return 0;
+}
+
+static long pos_of(Ctx *c)
+{
+	g_mutex_lock(&c->mutex);
+	long pos = c->pos;
+	g_mutex_unlock(&c->mutex);
+	return pos;
+}
+
+static void test_rg_live(const char *dir)
+{
+	printf("[6b] even volume switched, and its gain changed, while a song plays\n");
+	char a[512];
+	snprintf(a, sizeof a, "%s/long.flac", dir);
+	check(gen_flac(a, "square", 440, 0.5, 430, 0), "generate a song of 10 s");
+	Ctx c;
+	ctx_init(&c);
+	Player *p = player_new(state_cb, track_cb, error_cb, &c);
+	GstElement *sink = gst_parse_bin_from_description(
+		"audioconvert ! audio/x-raw,format=S16LE ! fakesink name=f sync=true", TRUE, NULL);
+	gst_object_ref_sink(sink);
+	GstElement *f = gst_bin_get_by_name(GST_BIN(sink), "f");
+	GstPad *pad = gst_element_get_static_pad(f, "sink");
+	Level l = { 0 };
+	gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, level_probe, &l, NULL);
+	gst_object_unref(pad);
+	gst_object_unref(f);
+	set_sink(p, sink);
+	char *ua = uri_for(a);
+	const double full = 0.5 * 32767;
+	player_set_rg(p, 0, -6);
+	player_set_uri(p, ua, -6);
+	check(heard(&l, full), "off: as in the file");
+	check(wait_for(&c, pred_pos_over, WAIT_MS), "position advanced");
+	long before = pos_of(&c);
+	player_set_rg(p, 1, -6);
+	check(heard(&l, full * pow(10, -6.0 / 20)), "switched on in the song: heard at once");
+	g_usleep(300000);
+	check(pos_of(&c) >= before, "and the song goes on from there");
+	player_set_rg(p, 1, -12);
+	check(heard(&l, full * pow(10, -12.0 / 20)), "another gain: heard at once");
+	player_seek(p, 3000);
+	g_usleep(300000);
+	check(heard(&l, full * pow(10, -12.0 / 20)), "the same after a seek");
+	player_stop(p);
+	player_play(p);
+	check(wait_for(&c, pred_playing, WAIT_MS) && heard(&l, full * pow(10, -12.0 / 20)), "and after stop and play");
+	player_set_rg(p, 0, -12);
+	check(heard(&l, full), "switched off: as in the file");
+	player_pause(p);
+	check(wait_for(&c, pred_paused, WAIT_MS), "paused");
+	player_set_rg(p, 1, -6);
+	g_usleep(500000);
+	check(pred_paused(&c), "switched on while paused: still paused");
+	player_play(p);
+	check(wait_for(&c, pred_playing, WAIT_MS) && heard(&l, full * pow(10, -6.0 / 20)), "and heard on play");
+	check(!c.got_error, "no engine error");
+	player_free(p);
+	g_free(ua);
+	ctx_clear(&c);
+}
+
+// 8. The measurement itself, against what the standard says of a sine: at 997 Hz, both
+// channels at -23 dBFS are -23 LUFS.
+static void test_loudness(const char *dir)
+{
+	printf("[8] loudness\n");
+	char a[512];
+	double lufs = 0, peak = 0;
+	snprintf(a, sizeof a, "%s/sine.flac", dir);
+	check(gen_flac(a, "sine", 997, pow(10, -23.0 / 20), 130, 9), "generate a sine at -23 dBFS");
+	check(loudness_measure(a, &lufs, &peak) && fabs(lufs + 23) < 0.1 && fabs(peak - 0.0708) < 0.001,
+	      "-23 LUFS, and its peak");
+	GstElement *pipe = gst_parse_launch("audiotestsrc freq=997 volume=0.0708 num-buffers=130 ! audio/x-raw,format=S16LE,"
+		"rate=44100,channels=6,channel-mask=(bitmask)0x3f ! wavenc ! filesink name=f", NULL);
+	GstElement *f = gst_bin_get_by_name(GST_BIN(pipe), "f");
+	g_object_set(f, "location", a, NULL);
+	gst_object_unref(f);
+	check(pipeline_to_eos(pipe, WAIT_MS) && loudness_measure(a, &lufs, &peak) && fabs(lufs + 18.2) < 0.1 &&
+	      fabs(peak - 0.0708) < 0.001, "the same in 6 channels: three times the power, the same peak");
+	gst_object_unref(pipe);
+	check(gen_flac(a, "silence", 440, 1, 130, 0) && loudness_measure(a, &lufs, &peak) && lufs == -70 && peak == 0,
+	      "silence: -70");
+	check(!loudness_measure("/nonexistent", &lufs, &peak), "no file: said");
+	check(g_file_set_contents(a, "no song", -1, NULL) && !loudness_measure(a, &lufs, &peak), "no song: said");
 }
 
 // 7. The media role follows the phone's volume slider: stock PulseAudio moves only
@@ -713,13 +835,15 @@ int main(int argc, char **argv)
 	test_commands(dir);
 	test_device(dir);
 	test_rg(dir);
+	test_rg_live(dir);
 	test_media_role();
+	test_loudness(dir);
 
 	if (work && !getenv("RYUGIN_TEST_KEEP")) {
 		// remove the generated WAVs and the dir
 		char path[512];
 		const char *names[] = { "A.wav", "B.wav", "out.wav", "long.wav", "cmd.wav",
-			"rga.flac", "rgb.flac", "rga2.flac", "rgb2.flac", "rgout.wav" };
+			"loud.flac", "quiet.flac", "ticks.flac", "long.flac", "sine.flac", "rgout.wav" };
 		for (guint i = 0; i < G_N_ELEMENTS(names); i++) {
 			g_snprintf(path, sizeof path, "%s/%s", work, names[i]);
 			g_remove(path);

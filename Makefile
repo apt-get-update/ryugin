@@ -12,7 +12,7 @@ LRELEASE ?= /usr/lib/qt6/bin/lrelease
 ARCH = packaging/arch
 SAILFISH = packaging/sailfish/build.sh
 
-.PHONY: help docs all arch arch-install arch-git arch-git-install phone phone-install phone-test test secrets vulns test-car bench shaders ts qm clean
+.PHONY: help docs all arch arch-install arch-git arch-git-install phone phone-install phone-test test sim secrets vulns test-car bench shaders ts qm clean
 
 help:
 	@echo "make arch            Arch package of the release ($(ARCH)/*.pkg.tar.zst)"
@@ -23,7 +23,8 @@ help:
 	@echo "make phone-install   build and install it on PHONE"
 	@echo "make all             both packages"
 	@echo "make docs            the Harpoon QR code (docs/add-to-harpoon.png)"
-	@echo "make test            lint and every test (tests/run.sh), then make secrets and make vulns"
+	@echo "make test            lint and every test (tests/run.sh, tests/engine, make sim), then make secrets and make vulns"
+	@echo "make sim             Ryūgin playing on Tenrai's fake phone, no sound; CASE=call for one (tests/phone-sim.sh -l lists them)"
 	@echo "make secrets         gitleaks: the git history, the changes and the new files (.gitleaksignore)"
 	@echo "make vulns           govulncheck: known vulnerabilities the code reaches, desktop and Sailfish builds"
 	@echo "make phone-test      every page on PHONE, the keyboard, landscape, quitting, offline"
@@ -59,7 +60,10 @@ phone-install:
 	$(SAILFISH) install $(PHONE)
 
 test:
-	@rc=0; tests/run.sh || rc=1; tests/engine/run.sh || rc=1; tests/secrets.sh || rc=1; tests/vulns.sh || rc=1; exit $$rc
+	@rc=0; tests/run.sh || rc=1; tests/engine/run.sh || rc=1; tests/phone-sim.sh || rc=1; tests/secrets.sh || rc=1; tests/vulns.sh || rc=1; exit $$rc
+
+sim:
+	tests/phone-sim.sh $(CASE)
 
 secrets:
 	tests/secrets.sh

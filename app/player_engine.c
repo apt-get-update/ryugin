@@ -5,8 +5,10 @@
 // free), the GMainContext/GMainLoop/GThread, the bus and position GSources, and
 // the g_strdup'd strings. playbin owns the audio-sink ref we hand it. Commands
 // are marshalled to the loop thread so all shared state lives on one thread;
-// next_uri is the one field the streaming thread touches, under lock.
+// the fields under lock are the ones the streaming thread touches.
 #include <gst/gst.h>
+#include <glib/gstdio.h>
+#include <math.h>
 #include <string.h>
 #include <pulse/pulseaudio.h>
 
@@ -15,7 +17,9 @@
 // Audio-only: audio | soft-volume. Never the 0x717 default — its video sinks
 // crash on FLAC cover art. soft-volume keeps playbin's volume
 // element so volume control needs no separate gain stage.
-#define AUDIO_FLAGS (0x2 | 0x10)
+// download: the song in a file of its own while it plays. Over plain HTTP, a seek in a
+// FLAC with no seek table (FFmpeg writes none) landed in the wrong place, or on an error.
+#define AUDIO_FLAGS (0x2 | 0x10 | 0x80)
 
 struct Player {
 	GstElement *playbin; // owned ref
@@ -25,11 +29,12 @@ struct Player {
 	GSource *bus_source; // owned watch on ctx
 	GSource *pos_source; // owned 100 ms timeout on ctx
 
-	GMutex lock;       // guards next_uri, next_rg and rgvol (streaming thread vs loop thread)
+	GMutex lock;       // guards the fields down to group (streaming thread vs loop thread)
 	char *next_uri;    // owned; NULL or "" = none
-	int next_rg;       // the next song's ReplayGain mode, applied at the splice
-	GstElement *rgvol; // borrowed: playbin's audio-filter ref keeps it alive; NULL = off
-	double preamp;     // dB added to the tag's gain (settings)
+	char *spliced;     // owned; the next song, handed to playbin but not heard yet; else NULL
+	double gain, next_gain, spliced_gain; // dB: of the song heard, of next_uri, of spliced
+	guint group;       // the stream in the even-volume filter; 0 = none since the song was loaded
+	GstElement *rgvol; // the filter's volume. Borrowed: playbin's audio-filter ref keeps it alive; NULL = off
 	char *sink_factory; // owned; "pulsesink", or $RYUGIN_AUDIOSINK
 	char *device;      // owned; "" = server default (no pin)
 
@@ -37,6 +42,14 @@ struct Player {
 	PlayerTrackFn on_track;
 	PlayerErrorFn on_error;
 	void *ud;
+
+	char *uri;          // owned; the song heard
+	char *next_error;   // owned; the next song cannot play: told when this one is over
+	int next_code;      // its GError code
+	int stuck;          // ticks since the position moved, once next_error is set
+	long reload_ms;     // where the song being loaded again goes on; -1 = not loading
+	int reload_play;    // and whether it plays then
+	int retry;          // Play after a pause: a sound server gone meanwhile shows only now
 
 	GstState cur_state; // last playbin state from the bus
 	int status;         // MediaStatus
@@ -50,18 +63,18 @@ typedef struct {
 	Player *p;
 	char *str;
 	long ms;
-	int rg;       // ReplayGain mode (setUri/setNextUri/setRg)
-	double preamp; // dB (setRg)
+	int on;       // even volume (setRg)
+	double gain;  // dB (setUri/setNextUri/setRg)
 } Cmd;
 
-static Cmd *cmd_new(Player *p, const char *str, long ms, int rg, double preamp)
+static Cmd *cmd_new(Player *p, const char *str, long ms, int on, double gain)
 {
 	Cmd *c = g_new0(Cmd, 1);
 	c->p = p;
 	c->str = g_strdup(str);
 	c->ms = ms;
-	c->rg = rg;
-	c->preamp = preamp;
+	c->on = on;
+	c->gain = gain;
 	return c;
 }
 
@@ -94,7 +107,9 @@ static int state_to_playback(GstState s)
 // Emit the state callback only when something changed. Loop thread only.
 static void emit_if_changed(Player *p)
 {
-	int state = p->status == PlayerEndOfMedia ? PlayerStopped : state_to_playback(p->cur_state);
+	int state = p->status == PlayerEndOfMedia ? PlayerStopped :
+		p->reload_ms >= 0 ? (p->reload_play ? PlayerPlaying : PlayerPaused) :
+		state_to_playback(p->cur_state);
 	if (p->pos_ms == p->last_pos && p->dur_ms == p->last_dur &&
 	    state == p->last_state && p->status == p->last_status)
 		return;
@@ -227,110 +242,184 @@ static void install_sink(Player *p, GstElement *sink)
 	gst_object_unref(sink);
 }
 
-// --- ReplayGain: rgvolume ! rglimiter as playbin's audio-filter --------------
+// --- even volume: a volume as playbin's audio-filter --------------------------
 //
-// rgvolume reads the stream's own ReplayGain / R128 tags (R128 wins when both
-// are there), so the gain switches sample-exact at the gapless splice — no
-// server round-trip, no second gain stage. album-mode picks the album gain over
-// the track gain. rglimiter keeps a positive gain from clipping. Off = no filter
-// in the pipeline at all, bit-perfect as before.
+// Each song's gain comes with its uri (loudness.go: measured, not from its tags, and never
+// past its peak: no limiter). Off = no filter in the pipeline at all, bit-perfect.
 
-// Build the filter bin and hand it to playbin (which owns it, as the sink).
-// Returns the rgvolume inside, borrowed: playbin's ref keeps it alive while
-// installed. NULL when the plugin is missing — playback then stays unfiltered.
-static GstElement *make_rg(Player *p)
+static void set_gain(GstElement *vol, double db)
 {
-	GstElement *vol = gst_element_factory_make("rgvolume", "rg-volume");
-	GstElement *lim = gst_element_factory_make("rglimiter", "rg-limiter");
-	if (!vol || !lim) {
-		if (vol)
-			gst_object_unref(vol);
-		if (lim)
-			gst_object_unref(lim);
-		return NULL;
-	}
-	g_object_set(vol, "pre-amp", p->preamp, NULL);
-	GstElement *bin = gst_bin_new("rg-bin");
-	gst_bin_add_many(GST_BIN(bin), vol, lim, NULL);
-	gst_element_link(vol, lim);
-	GstPad *sink = gst_element_get_static_pad(vol, "sink");
-	GstPad *src = gst_element_get_static_pad(lim, "src");
-	gst_element_add_pad(bin, gst_ghost_pad_new("sink", sink));
-	gst_element_add_pad(bin, gst_ghost_pad_new("src", src));
-	gst_object_unref(sink);
-	gst_object_unref(src);
-	gst_object_ref_sink(bin);
-	g_object_set(p->playbin, "audio-filter", bin, NULL);
-	gst_object_unref(bin); // playbin took its own ref
-	return vol;
+	g_object_set(vol, "volume", CLAMP(pow(10, db / 20), 0.0, 10.0), NULL);
 }
 
-// Match the filter to the mode: install, remove, or just retune. The lock is
-// held: the streaming thread reads rgvol at the splice.
-static void rg_install(Player *p, int mode)
+// A song's STREAM_START runs through the filter just ahead of its first sample: its gain is
+// set there. The same stream announced again (group) changes nothing.
+static GstPadProbeReturn on_filter_event(GstPad *pad, GstPadProbeInfo *info, gpointer d)
 {
-	if (mode > 0 && !p->rgvol) {
-		p->rgvol = make_rg(p);
-	} else if (mode == 0 && p->rgvol) {
-		g_object_set(p->playbin, "audio-filter", NULL, NULL);
-		p->rgvol = NULL;
+	Player *p = d;
+	GstEvent *e = GST_PAD_PROBE_INFO_EVENT(info);
+	guint group = 0;
+	if (GST_EVENT_TYPE(e) != GST_EVENT_STREAM_START)
+		return GST_PAD_PROBE_OK;
+	gst_event_parse_group_id(e, &group);
+	g_mutex_lock(&p->lock);
+	int first = p->group == 0, new = group != p->group;
+	double db = first || !p->spliced ? p->gain : p->spliced_gain;
+	p->group = group;
+	g_mutex_unlock(&p->lock);
+	if (new)
+		set_gain(GST_PAD_PARENT(pad), db);
+	return GST_PAD_PROBE_OK;
+}
+
+// Loop thread. playbin takes a filter, or its removal, when it next loads a song.
+static void rg_install(Player *p, int on)
+{
+	GstElement *bin = NULL;
+	p->rgvol = NULL;
+	if (on) { // float: a loud 16-bit song turned down keeps its detail
+		bin = gst_parse_bin_from_description("capsfilter caps=audio/x-raw,format=F32LE ! volume name=rg-volume", TRUE, NULL);
+		p->rgvol = gst_bin_get_by_name(GST_BIN(bin), "rg-volume");
+		gst_object_unref(p->rgvol); // the bin's ref holds it
+		GstPad *pad = gst_element_get_static_pad(p->rgvol, "sink");
+		gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM, on_filter_event, p, NULL);
+		gst_object_unref(pad);
+		set_gain(p->rgvol, p->gain);
 	}
-	if (p->rgvol)
-		g_object_set(p->rgvol, "album-mode", mode == PlayerRgAlbum, "pre-amp", p->preamp, NULL);
+	g_object_set(p->playbin, "audio-filter", bin, NULL);
 }
 
 // --- streaming thread: the one pure-C gapless handler ---------------------
 
-static gboolean do_rg_at_splice(gpointer d); // defined with the loop-thread commands
-
-typedef struct {
-	Player *p;
-	char *uri; // owned
-} TrackEvent;
-
-static gboolean fire_track(gpointer d)
-{
-	TrackEvent *t = d;
-	if (t->p->on_track)
-		t->p->on_track(t->p->ud, t->uri);
-	return G_SOURCE_REMOVE;
-}
-
-static void track_event_free(gpointer d)
-{
-	TrackEvent *t = d;
-	g_free(t->uri);
-	g_free(t);
-}
-
 // about-to-finish runs on the streaming thread. Set the next uri here in pure C
-// (no Go, no mainthread.Wait), then post an idle so the track callback fires on
-// the loop thread. Consume next_uri: QML recomputes it on trackChanged.
+// (no Go, no mainthread.Wait); this song still sounds for a second or two, so the
+// track callback waits for STREAM_START. Consume next_uri: QML recomputes it on
+// trackChanged.
 static void on_about_to_finish(GstElement *playbin, gpointer d)
 {
 	Player *p = d;
 	g_mutex_lock(&p->lock);
 	char *next = p->next_uri;
 	p->next_uri = NULL;
-	int nrg = p->next_rg;
-	if (p->rgvol) // the gain flips with the splice, sample-exact
-		g_object_set(p->rgvol, "album-mode", nrg == PlayerRgAlbum, NULL);
-	int fix = (nrg > 0 && !p->rgvol) || (nrg == 0 && p->rgvol);
+	double gain = p->next_gain;
 	g_mutex_unlock(&p->lock);
 	if (!next || !*next) {
 		g_free(next);
 		return; // empty: let playbin reach EOS
 	}
+	g_mutex_lock(&p->lock); // before playbin has the uri, so its stream finds its gain
+	g_free(p->spliced);
+	p->spliced = g_strdup(next);
+	p->spliced_gain = gain;
+	g_mutex_unlock(&p->lock);
 	g_object_set(playbin, "uri", next, NULL);
-	if (fix) // the filter itself must appear or go: the loop thread does that
-		post(p, do_rg_at_splice, cmd_new(p, NULL, 0, nrg, 0));
-	TrackEvent *t = g_new0(TrackEvent, 1);
-	t->p = p;
-	t->uri = next;
-	g_main_context_invoke_full(p->ctx, G_PRIORITY_DEFAULT, fire_track, t, track_event_free);
+	g_free(next);
 }
 
 // --- loop thread: bus, position, commands ---------------------------------
+
+// The next song becomes the one heard. FALSE: none was handed to playbin.
+static gboolean splice(Player *p)
+{
+	g_mutex_lock(&p->lock);
+	char *uri = p->spliced;
+	p->spliced = NULL;
+	if (uri)
+		p->gain = p->spliced_gain;
+	g_mutex_unlock(&p->lock);
+	if (!uri)
+		return FALSE;
+	g_free(p->uri);
+	p->uri = uri;
+	p->pos_ms = p->dur_ms = 0;
+	if (p->on_track)
+		p->on_track(p->ud, uri);
+	return TRUE;
+}
+
+// Take the next song back from playbin, which goes on with (or back to) the one heard.
+// FALSE: none was handed over.
+static gboolean unsplice(Player *p)
+{
+	g_clear_pointer(&p->next_error, g_free);
+	g_mutex_lock(&p->lock);
+	char *uri = p->spliced;
+	p->spliced = NULL;
+	if (uri && !p->next_uri) {
+		p->next_uri = uri;
+		p->next_gain = p->spliced_gain;
+	} else {
+		g_free(uri);
+	}
+	g_mutex_unlock(&p->lock);
+	if (uri)
+		g_object_set(p->playbin, "uri", p->uri, NULL);
+	return uri != NULL;
+}
+
+// playbin is stopped: the next stream in the filter is the song's own.
+static void forget_stream(Player *p)
+{
+	g_mutex_lock(&p->lock);
+	p->group = 0;
+	g_mutex_unlock(&p->lock);
+}
+
+// Load the song again from nothing, a new stream to the sound server included, and go
+// on at ms (on_bus, once it is ready).
+static void reload(Player *p, long ms, int play)
+{
+	gst_element_set_state(p->playbin, GST_STATE_NULL);
+	forget_stream(p);
+	p->cur_state = GST_STATE_NULL;
+	p->status = PlayerLoading;
+	p->pos_ms = p->reload_ms = ms;
+	p->reload_play = play;
+	gst_element_set_state(p->playbin, GST_STATE_PAUSED);
+	emit_if_changed(p);
+}
+
+// Playback is over with an error. NULL: playbin would stay "playing", mute, and deaf to
+// Play. A next song that failed is the one heard from now on.
+static void fail(Player *p, int code, const char *what)
+{
+	char *msg = g_strdup(what);
+	gst_element_set_state(p->playbin, GST_STATE_NULL);
+	p->cur_state = GST_STATE_NULL;
+	p->status = PlayerInvalid;
+	p->reload_ms = -1;
+	p->retry = 0;
+	g_clear_pointer(&p->next_error, g_free);
+	splice(p);
+	emit_if_changed(p);
+	if (p->on_error)
+		p->on_error(p->ud, code, msg);
+	g_free(msg);
+}
+
+static void on_error_msg(Player *p, GstMessage *msg)
+{
+	GError *err = NULL;
+	gst_message_parse_error(msg, &err, NULL);
+	g_mutex_lock(&p->lock);
+	int ahead = p->spliced != NULL;
+	g_mutex_unlock(&p->lock);
+	if (GST_OBJECT_FLAG_IS_SET(GST_MESSAGE_SRC(msg), GST_ELEMENT_FLAG_SINK))
+		ahead = 0; // the sound server, not a song
+	if (ahead) { // the song heard plays to its end first (on_position)
+		if (!p->next_error) {
+			p->next_error = g_strdup(err->message);
+			p->next_code = err->code;
+			p->stuck = 0;
+		}
+	} else if (p->retry) {
+		p->retry = 0;
+		reload(p, p->pos_ms, 1);
+	} else {
+		fail(p, err->code, err->message);
+	}
+	g_error_free(err);
+}
 
 static gboolean on_bus(GstBus *bus, GstMessage *msg, gpointer d)
 {
@@ -357,25 +446,36 @@ static gboolean on_bus(GstBus *bus, GstMessage *msg, gpointer d)
 		emit_if_changed(p);
 		break;
 	}
+	case GST_MESSAGE_STREAM_START:
+		if (splice(p))
+			emit_if_changed(p);
+		break;
+	case GST_MESSAGE_ASYNC_DONE: { // the song loaded again is ready: on from where it was
+		long ms = p->reload_ms;
+		if (ms < 0)
+			break;
+		p->reload_ms = -1;
+		if (ms > 0)
+			gst_element_seek_simple(p->playbin, GST_FORMAT_TIME,
+				GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT, (gint64)ms * GST_MSECOND);
+		if (p->reload_play)
+			gst_element_set_state(p->playbin, GST_STATE_PLAYING);
+		break;
+	}
 	case GST_MESSAGE_EOS:
+		if (p->next_error) {
+			fail(p, p->next_code, p->next_error);
+			break;
+		}
 		// With a next uri set, about-to-finish already swapped it and playbin
 		// suppresses this EOS. Reaching here means the queue truly ended.
 		p->status = PlayerEndOfMedia;
 		p->pos_ms = p->dur_ms;
 		emit_if_changed(p);
 		break;
-	case GST_MESSAGE_ERROR: {
-		GError *err = NULL;
-		gchar *dbg = NULL;
-		gst_message_parse_error(msg, &err, &dbg);
-		p->status = PlayerInvalid;
-		emit_if_changed(p);
-		if (p->on_error)
-			p->on_error(p->ud, err ? err->code : 0, err ? err->message : "unknown");
-		g_clear_error(&err);
-		g_free(dbg);
+	case GST_MESSAGE_ERROR:
+		on_error_msg(p, msg);
 		break;
-	}
 	default:
 		break;
 	}
@@ -388,11 +488,18 @@ static gboolean on_position(gpointer d)
 	Player *p = d;
 	if (p->cur_state != GST_STATE_PLAYING || p->status == PlayerEndOfMedia)
 		return G_SOURCE_CONTINUE;
+	long was = p->pos_ms;
 	gint64 pos = 0, dur = 0;
 	if (gst_element_query_position(p->playbin, GST_FORMAT_TIME, &pos))
 		p->pos_ms = (long)(pos / GST_MSECOND);
 	if (gst_element_query_duration(p->playbin, GST_FORMAT_TIME, &dur))
 		p->dur_ms = (long)(dur / GST_MSECOND);
+	if (p->pos_ms != was)
+		p->retry = p->stuck = 0;
+	else if (p->next_error && ++p->stuck > 4) { // over: playbin tells no end after an error
+		fail(p, p->next_code, p->next_error);
+		return G_SOURCE_CONTINUE;
+	}
 	emit_if_changed(p);
 	return G_SOURCE_CONTINUE;
 }
@@ -401,10 +508,17 @@ static gboolean do_set_uri(gpointer d)
 {
 	Cmd *c = d;
 	Player *p = c->p;
-	g_mutex_lock(&p->lock);
-	rg_install(p, c->rg); // before the rebuild below, so the filter is in the new chain
-	g_mutex_unlock(&p->lock);
 	gst_element_set_state(p->playbin, GST_STATE_READY); // stop current, async preroll next
+	g_mutex_lock(&p->lock);
+	g_clear_pointer(&p->spliced, g_free);
+	p->gain = c->gain;
+	g_mutex_unlock(&p->lock);
+	forget_stream(p);
+	g_clear_pointer(&p->next_error, g_free);
+	g_free(p->uri);
+	p->uri = g_strdup(c->str);
+	p->reload_ms = -1;
+	p->retry = 0;
 	g_object_set(p->playbin, "uri", c->str, NULL);
 	p->status = PlayerLoading;
 	p->pos_ms = 0;
@@ -420,33 +534,32 @@ static gboolean do_set_next_uri(gpointer d)
 	g_mutex_lock(&p->lock);
 	g_free(p->next_uri);
 	p->next_uri = g_strdup(c->str && *c->str ? c->str : NULL);
-	p->next_rg = c->rg;
+	p->next_gain = c->gain;
 	g_mutex_unlock(&p->lock);
 	return G_SOURCE_REMOVE;
 }
 
-// The splice asked for a filter the current chain does not have (the setting
-// changed mid-song): install or remove it on the loop thread. playbin may hold
-// the change until the next rebuild; the album-mode flip already happened.
-static gboolean do_rg_at_splice(gpointer d)
-{
-	Cmd *c = d;
-	Player *p = c->p;
-	g_mutex_lock(&p->lock);
-	rg_install(p, c->rg);
-	g_mutex_unlock(&p->lock);
-	return G_SOURCE_REMOVE;
-}
-
-// Live settings change: mode + pre-amp on the current song.
+// Even volume on or off: the song is loaded again where it is, or it would go on as before.
+// The gain alone (the pre-amp) changes at once.
 static gboolean do_set_rg(gpointer d)
 {
 	Cmd *c = d;
 	Player *p = c->p;
+	int fresh = c->on != (p->rgvol != NULL);
 	g_mutex_lock(&p->lock);
-	p->preamp = c->preamp;
-	rg_install(p, c->rg);
+	p->gain = c->gain;
 	g_mutex_unlock(&p->lock);
+	if (fresh)
+		rg_install(p, c->on);
+	else if (p->rgvol)
+		set_gain(p->rgvol, c->gain);
+	else
+		return G_SOURCE_REMOVE;
+	int loaded = p->reload_ms >= 0 || p->status == PlayerLoading ||
+		(p->cur_state >= GST_STATE_PAUSED && p->status != PlayerEndOfMedia);
+	int play = p->reload_ms >= 0 ? p->reload_play : p->status == PlayerLoading || p->cur_state == GST_STATE_PLAYING;
+	if (loaded && (unsplice(p) || fresh)) // unsplice: the next song is in the filter already
+		reload(p, p->pos_ms, play);
 	return G_SOURCE_REMOVE;
 }
 
@@ -454,8 +567,18 @@ static gboolean do_play(gpointer d)
 {
 	Cmd *c = d;
 	Player *p = c->p;
-	if (p->status == PlayerEndOfMedia || p->status == PlayerInvalid)
+	if (p->status == PlayerInvalid) {
+		reload(p, p->pos_ms, 1);
+		return G_SOURCE_REMOVE;
+	}
+	if (p->reload_ms >= 0) {
+		p->reload_play = 1;
+		emit_if_changed(p);
+		return G_SOURCE_REMOVE;
+	}
+	if (p->status == PlayerEndOfMedia)
 		p->status = PlayerBuffered;
+	p->retry = p->cur_state == GST_STATE_PAUSED && p->status != PlayerLoading;
 	gst_element_set_state(p->playbin, GST_STATE_PLAYING);
 	emit_if_changed(p);
 	return G_SOURCE_REMOVE;
@@ -464,7 +587,13 @@ static gboolean do_play(gpointer d)
 static gboolean do_pause(gpointer d)
 {
 	Cmd *c = d;
-	gst_element_set_state(c->p->playbin, GST_STATE_PAUSED);
+	Player *p = c->p;
+	if (p->reload_ms >= 0) {
+		p->reload_play = 0;
+		emit_if_changed(p);
+	} else if (p->status != PlayerInvalid) { // failed: nothing to pause
+		gst_element_set_state(p->playbin, GST_STATE_PAUSED);
+	}
 	return G_SOURCE_REMOVE;
 }
 
@@ -472,7 +601,9 @@ static gboolean do_stop(gpointer d)
 {
 	Cmd *c = d;
 	Player *p = c->p;
+	p->reload_ms = -1;
 	gst_element_set_state(p->playbin, GST_STATE_READY);
+	unsplice(p); // Play starts the song shown, not the next one
 	p->status = PlayerLoaded;
 	p->pos_ms = 0;
 	emit_if_changed(p);
@@ -483,6 +614,17 @@ static gboolean do_seek(gpointer d)
 {
 	Cmd *c = d;
 	Player *p = c->p;
+	if (p->reload_ms >= 0 || p->status == PlayerInvalid) { // where it will start
+		p->pos_ms = c->ms;
+		if (p->reload_ms >= 0)
+			p->reload_ms = c->ms;
+		emit_if_changed(p);
+		return G_SOURCE_REMOVE;
+	}
+	if (unsplice(p)) { // playbin is at the next song already
+		reload(p, c->ms, p->cur_state == GST_STATE_PLAYING);
+		return G_SOURCE_REMOVE;
+	}
 	if (p->status == PlayerEndOfMedia)
 		p->status = PlayerBuffered;
 	gst_element_seek_simple(p->playbin, GST_FORMAT_TIME,
@@ -507,19 +649,19 @@ static gboolean do_set_device(gpointer d)
 
 // --- public API (any thread; commands run on the loop thread) ---------------
 
-void player_set_uri(Player *p, const char *uri, int rg)
+void player_set_uri(Player *p, const char *uri, double gain)
 {
-	post(p, do_set_uri, cmd_new(p, uri, 0, rg, 0));
+	post(p, do_set_uri, cmd_new(p, uri, 0, 0, gain));
 }
 
-void player_set_next_uri(Player *p, const char *uri, int rg)
+void player_set_next_uri(Player *p, const char *uri, double gain)
 {
-	post(p, do_set_next_uri, cmd_new(p, uri, 0, rg, 0));
+	post(p, do_set_next_uri, cmd_new(p, uri, 0, 0, gain));
 }
 
-void player_set_rg(Player *p, int rg, double preamp)
+void player_set_rg(Player *p, int on, double gain)
 {
-	post(p, do_set_rg, cmd_new(p, NULL, 0, rg, preamp));
+	post(p, do_set_rg, cmd_new(p, NULL, 0, on != 0, gain));
 }
 
 void player_play(Player *p)
@@ -569,9 +711,30 @@ static gpointer engine_thread(gpointer d)
 	return NULL;
 }
 
+// The songs a killed run left behind: the download flag's files, <program>-XXXXXX in the
+// user's cache folder. One still played by another window stays readable to it.
+static void sweep_downloads(void)
+{
+	const char *dir = g_get_user_cache_dir();
+	GDir *d = g_dir_open(dir, 0, NULL);
+	char *prefix = g_strdup_printf("%s-", g_get_prgname() ? g_get_prgname() : "(null)");
+	const char *name;
+	while (d && (name = g_dir_read_name(d))) {
+		char *path = g_build_filename(dir, name, NULL);
+		if (g_str_has_prefix(name, prefix) && strlen(name) == strlen(prefix) + 6 &&
+		    g_file_test(path, G_FILE_TEST_IS_REGULAR))
+			g_unlink(path);
+		g_free(path);
+	}
+	if (d)
+		g_dir_close(d);
+	g_free(prefix);
+}
+
 Player *player_new(PlayerStateFn sf, PlayerTrackFn tf, PlayerErrorFn ef, void *ud)
 {
 	gst_init(NULL, NULL);
+	sweep_downloads();
 	Player *p = g_new0(Player, 1);
 	p->on_state = sf;
 	p->on_track = tf;
@@ -583,6 +746,7 @@ Player *player_new(PlayerStateFn sf, PlayerTrackFn tf, PlayerErrorFn ef, void *u
 	p->device = g_strdup("");
 	p->status = PlayerNoMedia;
 	p->cur_state = GST_STATE_NULL;
+	p->reload_ms = -1;
 	p->last_state = -1; // force the first emit
 	p->last_status = -1;
 
@@ -627,6 +791,9 @@ void player_free(Player *p)
 	gst_element_set_state(p->playbin, GST_STATE_NULL);
 	gst_object_unref(p->playbin);
 	g_free(p->next_uri);
+	g_free(p->spliced);
+	g_free(p->uri);
+	g_free(p->next_error);
 	g_free(p->sink_factory);
 	g_free(p->device);
 	g_mutex_clear(&p->lock);
