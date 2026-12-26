@@ -198,8 +198,8 @@ Item {
                 }
                 Option {
                     visible: Api.configured
-                    title: /*% "Even volume (ReplayGain)" */ qsTrId("ryugin-la-replaygain")
-                    desc: /*% "The songs' own ReplayGain tags: album gain within an album, track gain otherwise" */ qsTrId("ryugin-de-replaygain")
+                    title: /*% "Even volume" */ qsTrId("ryugin-la-replaygain")
+                    desc: /*% "Every song at the same loudness. Each is measured once, after its first download" */ qsTrId("ryugin-de-replaygain")
                     Toggle {
                         objectName: "rgToggle"
                         checked: Player.settings.replayGain
@@ -210,7 +210,7 @@ Item {
                     objectName: "rgPreamp"
                     visible: Api.configured && Player.settings.replayGain
                     title: /*% "Pre-amp" */ qsTrId("ryugin-la-rg_preamp")
-                    desc: /*% "dB added to the tag's gain" */ qsTrId("ryugin-de-rg_preamp")
+                    desc: /*% "dB added to every song, as far as it can go without distortion" */ qsTrId("ryugin-de-rg_preamp")
                     Field {
                         objectName: "rgPreampField"
                         width: 84

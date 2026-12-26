@@ -33,16 +33,19 @@ import (
 // engine owns the C player and the bridge sender. The handle, not the Go pointer, is what C
 // holds as userdata (a Go pointer to a struct with a func field must not cross into C).
 type engine struct {
-	p    *C.Player
-	h    cgo.Handle
-	send func(map[string]any)
-	post func(func()) // onto the Qt main thread: mainthread.Start
+	p      *C.Player
+	h      cgo.Handle
+	send   func(map[string]any)
+	post   func(func()) // onto the Qt main thread: mainthread.Start
+	preamp float64      // dB (setRg): on top of each song's own gain
 }
 
 func newEngine(send func(map[string]any), post func(func())) *engine {
 	e := &engine{send: send, post: post}
 	e.h = cgo.NewHandle(e)
 	e.p = C.player_new_go(C.uintptr_t(e.h))
+	loud.told = func() { send(map[string]any{"cmd": "loudness"}) }
+	send(map[string]any{"cmd": "engine"}) // QML tells its settings: nothing it said while it loaded was heard
 	return e
 }
 
@@ -67,11 +70,13 @@ func (e *engine) route(handle func(string)) func(string) {
 func (e *engine) do(cmd playerCmd) {
 	switch cmd.Action {
 	case "setUri":
-		cString(cmd.URI, func(c *C.char) { C.player_set_uri(e.p, c, C.int(cmd.Rg)) })
+		cString(cmd.URI, func(c *C.char) { C.player_set_uri(e.p, c, e.gain(cmd.URI)) })
 	case "setNextUri":
-		cString(cmd.URI, func(c *C.char) { C.player_set_next_uri(e.p, c, C.int(cmd.Rg)) })
+		cString(cmd.URI, func(c *C.char) { C.player_set_next_uri(e.p, c, e.gain(cmd.URI)) })
 	case "setRg":
-		C.player_set_rg(e.p, C.int(cmd.Rg), C.double(cmd.Preamp))
+		e.preamp = cmd.Preamp
+		loud.set(cmd.Rg != 0)
+		C.player_set_rg(e.p, C.int(cmd.Rg), e.gain(cmd.URI))
 	case "play":
 		C.player_play(e.p)
 	case "pause":
@@ -84,6 +89,8 @@ func (e *engine) do(cmd playerCmd) {
 		cString(cmd.Sink, func(c *C.char) { C.player_set_device(e.p, c) })
 	}
 }
+
+func (e *engine) gain(uri string) C.double { return C.double(loud.gain(uri, e.preamp)) }
 
 // cString passes s to f as a C string, freed once f returns (the engine g_strdup's what it keeps).
 func cString(s string, f func(*C.char)) {

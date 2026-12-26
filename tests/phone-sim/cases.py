@@ -23,9 +23,11 @@ QUIET = r"hal level \d+ -1\d\d\."
 class Ryugin:
     """The program, connected to the mock Navidrome, driven over MPRIS."""
 
-    def __init__(self, ph, **files):
-        """files: another sound for a song (s0="untabled"), or none (s1=None: a 404)."""
+    def __init__(self, ph, conf="", levels=None, **files):
+        """files: another sound for a song (s0="untabled"), or none (s1=None: a 404).
+        conf: settings added to ryugin.conf; levels: as SONGS, for other sounds."""
         self.ph = ph
+        self.levels = levels or SONGS
         os.makedirs(ph.dir + "/audio")
         for song, name in {"s0": "s0", "s1": "s1", "s2": "s2", **files}.items():
             if name:
@@ -35,7 +37,7 @@ class Ryugin:
             wait("the mock Navidrome", lambda: s.connect_ex(("127.0.0.1", 4533)) == 0)
         os.makedirs(ph.dir + "/cfg/ryugin")
         with open(ph.dir + "/cfg/ryugin/ryugin.conf", "w", encoding="utf-8") as f:
-            f.write("[server]\nurl=http://127.0.0.1:4533\nuser=u\ntoken=t\nsalt=s\n")
+            f.write("[server]\nurl=http://127.0.0.1:4533\nuser=u\ntoken=t\nsalt=s\n" + conf)
         self.launch()
 
     def launch(self):
@@ -73,7 +75,7 @@ class Ryugin:
         """MPRIS says this song plays, and it is the one heard."""
         wait(song + " playing", lambda: self.get("PlaybackStatus") == "Playing" and
              self.title() == song, now=self.now)
-        self.ph.heard(device, db + SONGS[song])
+        self.ph.heard(device, db + self.levels[song])
 
     def reaches(self, seconds):
         wait("position %d s" % seconds, lambda: seconds <= self.position() < seconds + 5, now=self.now)
@@ -356,6 +358,45 @@ def missing_next(ph):
     r.plays("Feel")
 
 
+UNEVEN = {"s0": "loud", "s1": "tagged", "s2": "faint"}
+
+
+def even_volume(ph):
+    """even volume: a loud, a wrongly tagged and a faint song come out alike; a new one at a usual gain"""
+    def measured(n):
+        def lines():
+            path = ph.dir + "/.cache/ryugin/loudness"
+            return open(path, encoding="utf-8").read().splitlines() if os.path.exists(path) else []
+        wait("%d songs measured" % n, lambda: len(lines()) >= n, now=lines)
+    r = Ryugin(ph, "[player]\nreplayGain=true\n", {"Blink": -1.9, "Creek": -12, "Feel": -12}, **UNEVEN)
+    r.start()       # never seen: 7 dB down, as an unknown song
+    measured(2)     # it, and the next one
+    r.plays()       # no jump in the song
+    since = ph.mark()
+    r.seek(56)
+    r.plays("Creek")
+    ph.never(QUIET, since)
+    measured(3)
+    r.do("Next")
+    r.plays("Feel")
+    r.levels["Blink"] = -12
+    r.do("Previous")
+    r.plays("Creek")
+    r.do("Previous")
+    r.plays()       # known now
+
+
+def even_volume_off(ph):
+    """even volume off: each song as its file is, tag or not, and none is measured"""
+    r = Ryugin(ph, levels={"Blink": 5.1, "Creek": -4, "Feel": -20}, **UNEVEN).start()
+    r.do("Next")
+    r.plays("Creek")
+    r.do("Next")
+    r.plays("Feel")
+    if os.path.exists(ph.dir + "/.cache/ryugin/loudness"):
+        raise Failed("measured, with even volume off")
+
+
 CASES = [play, pause, gapless, gapless_title, skip, seek, seek_untabled, last_second, headphones, bluetooth,
          call, voip, call_paused_before, call_paused_in, alarm, restart, restart_paused, killed, missing,
-         missing_status, missing_next]
+         missing_status, missing_next, even_volume, even_volume_off]

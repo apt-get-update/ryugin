@@ -758,20 +758,20 @@
         <translation>ここで一時停止して別の端末で続きを再生：再生キュー、曲、再生位置を引き継ぎます（Navidrome 経由）</translation>
     </message>
     <message id="ryugin-la-replaygain">
-        <source>Even volume (ReplayGain)</source>
-        <translation>音量をそろえる（ReplayGain）</translation>
+        <source>Even volume</source>
+        <translation>音量をそろえる</translation>
     </message>
     <message id="ryugin-de-replaygain">
-        <source>The songs&apos; own ReplayGain tags: album gain within an album, track gain otherwise</source>
-        <translation>曲のReplayGainタグ：アルバム内はアルバムゲイン、それ以外はトラックゲイン</translation>
+        <source>Every song at the same loudness. Each is measured once, after its first download</source>
+        <translation>すべての曲を同じ音量で再生します。各曲は初回のダウンロード後に一度だけ測定されます</translation>
     </message>
     <message id="ryugin-la-rg_preamp">
         <source>Pre-amp</source>
         <translation>プリアンプ</translation>
     </message>
     <message id="ryugin-de-rg_preamp">
-        <source>dB added to the tag&apos;s gain</source>
-        <translation>タグのゲインに加えるdB</translation>
+        <source>dB added to every song, as far as it can go without distortion</source>
+        <translation>各曲に加えるdB（音が割れない範囲で）</translation>
     </message>
     <message id="ryugin-la-db_unit">
         <source>dB</source>

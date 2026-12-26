@@ -26,16 +26,21 @@ cp -r qml tests/phone-sim/cases.py "$tmp"
 mkdir "$tmp/audio"
 cd "$tmp/audio"
 pcm=audio/x-raw,rate=48000,channels=2
-flac() { # NAME SEEKPOINTS: from the file wav
-    gst-launch-1.0 -q filesrc location=wav ! wavparse ! flacenc seekpoints="$2" ! filesink location="$1.flac"
+flac() { # NAME SEEKPOINTS [TAGS]: from the file wav
+    gst-launch-1.0 -q filesrc location=wav ! wavparse ! taginject tags="${3:-title=$1}" ! \
+        flacenc seekpoints="$2" ! filesink location="$1.flac"
 }
-tone() { # NAME VOLUME FREQUENCY
+tone() { # NAME VOLUME FREQUENCY [TAGS]
     gst-launch-1.0 -q audiotestsrc volume="$2" freq="$3" samplesperbuffer=4800 num-buffers=600 ! "$pcm" ! wavenc ! filesink location=wav
-    flac "$1" -10
+    flac "$1" -10 "${4:-}"
 }
 tone s0 0.5 440
 tone s1 0.25 660
 tone s2 0.125 880
+# For the even volume: peaks of -1, -10 and -26 dBFS; the middle one's ReplayGain tag is 12 dB off.
+tone loud 0.9 997
+tone tagged 0.316 997 replaygain-track-gain=-20.0
+tone faint 0.05 997
 # As loud as s0, with no seek table (FFmpeg writes none): 10 s of noise (many bytes), then a tone (few).
 gst-launch-1.0 -q concat name=c ! wavenc ! filesink location=wav \
     audiotestsrc wave=white-noise volume=0.5 samplesperbuffer=4800 num-buffers=100 ! "$pcm" ! c. \

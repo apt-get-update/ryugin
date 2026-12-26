@@ -236,7 +236,6 @@
     </message>
     <message id="ryugin-de-keep_songs_disk">
         <source>Songs played play again from disk, also offline</source>
-        <oldsource>Songs played to the end play again from disk, also offline</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-covers">
@@ -427,12 +426,10 @@
     </message>
     <message id="ryugin-de-keep_songs">
         <source>Songs played stay on the phone, also for offline use</source>
-        <oldsource>Songs played to the end stay on the phone, also for offline use</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-cache_limit">
         <source>Cache size</source>
-        <oldsource>Songs, at most</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-songs">
@@ -604,7 +601,6 @@
     </message>
     <message id="ryugin-la-no_results">
         <source>No results</source>
-        <oldsource>No albums</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-clearing">
@@ -700,7 +696,6 @@
     </message>
     <message id="ryugin-de-share_links_server">
         <source>Off in Navidrome: its admin sets EnableSharing = true (ND_ENABLESHARING=true) and restarts it</source>
-        <oldsource>Turn sharing on in Navidrome first (EnableSharing)</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-de-share_links_phone">
@@ -768,11 +763,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-replaygain">
-        <source>Even volume (ReplayGain)</source>
+        <source>Even volume</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-de-replaygain">
-        <source>The songs&apos; own ReplayGain tags: album gain within an album, track gain otherwise</source>
+        <source>Every song at the same loudness. Each is measured once, after its first download</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-rg_preamp">
@@ -780,7 +775,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-de-rg_preamp">
-        <source>dB added to the tag&apos;s gain</source>
+        <source>dB added to every song, as far as it can go without distortion</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="ryugin-la-db_unit">

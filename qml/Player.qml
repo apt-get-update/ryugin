@@ -83,8 +83,8 @@ QtObject {
         property bool mobileData: false // the lyrics sweep and the next song's download on mobile data too
         property bool syncQueue: true // the queue shared with the other devices (Navidrome's play queue)
         property string queueStamp: "" // the server's "changed" of the last play queue seen there
-        property bool replayGain: false // even volume between songs: the engine's rgvolume reads the tags
-        property real rgPreamp: 0 // dB added to the tag's gain (-12..12)
+        property bool replayGain: false // even volume: every song at the same loudness (loudness.go)
+        property real rgPreamp: 0 // dB added to it (-12..12)
     }
     readonly property Prefs settings: Prefs {}
     // Navidrome only keeps recent albums.
@@ -333,7 +333,7 @@ QtObject {
             duration = 0;
             if (adopting)
                 return;
-            p.playerCmd(source === "" ? { action: "stop" } : { action: "setUri", uri: source, rg: p.rgModeFor(index) });
+            p.playerCmd(source === "" ? { action: "stop" } : { action: "setUri", uri: source });
         }
         onPositionChanged: p.tick()
         onDurationChanged: p.albumLyrics()
@@ -676,28 +676,16 @@ QtObject {
         const next = repeat === "one" ? null : nextSong();
         const uri = next && current && next.id !== current.id ? Api.stream(next.id) : "";
         media.nextUri = uri; // the mirror keeps it, so the host tests read it
-        playerCmd({ action: "setNextUri", uri: uri, rg: uri === "" ? 0 : rgModeFor(queue.indexOf(next)) });
+        playerCmd({ action: "setNextUri", uri: uri });
     }
-    // ReplayGain mode for the song at queue index i: off, or album gain when a
-    // neighbour in the queue is the same album (auto mode), else track gain.
-    // Songs without an album never match each other.
-    function rgModeFor(i) {
-        if (!settings.replayGain || i < 0 || i >= queue.length)
-            return 0;
-        const s = queue[i];
-        const album = s.albumId !== "" &&
-            ((i > 0 && queue[i - 1].albumId === s.albumId) ||
-             (i + 1 < queue.length && queue[i + 1].albumId === s.albumId));
-        return album ? 2 : 1;
-    }
-    // The setting applies live to the song playing; the next one is re-armed
-    // with its own mode. At start the saved pre-amp reaches the engine too.
+    // Even volume: Go gives each song its gain when the engine gets its uri. The setting
+    // applies live to the song playing, and the next one is armed again with its new gain.
     readonly property bool replayGain: settings.replayGain
     onReplayGainChanged: applyRg()
     readonly property real rgPreamp: settings.rgPreamp
     onRgPreampChanged: applyRg()
     function applyRg() {
-        playerCmd({ action: "setRg", rg: rgModeFor(index), preamp: settings.rgPreamp });
+        playerCmd({ action: "setRg", rg: settings.replayGain ? 1 : 0, preamp: settings.rgPreamp, uri: media.source });
         refreshNext();
     }
     // A command to the engine (Go routes cmd "player"); nonce: a new value each
@@ -738,11 +726,9 @@ QtObject {
     function ended() {
         if (!scrobbled && current)
             Api.scrobble(current.id, true);
-        if (repeat === "one") { // reload from the start: rgvolume clears its gain at EOS,
-            // and a seek back into the same stream never re-sends the tags — the second
-            // play would run at full volume. A fresh load brings the tags (and gain) again.
+        if (repeat === "one") { // a fresh load, with the gain measured while it played
             scrobbled = false;
-            playerCmd({ action: "setUri", uri: media.source, rg: rgModeFor(index) });
+            playerCmd({ action: "setUri", uri: media.source });
         } else {
             next();
         }
@@ -889,7 +875,6 @@ QtObject {
     onBridgeChanged: {
         lookServerCovers();
         sweep();
-        applyRg(); // the saved ReplayGain setting reaches the engine
     }
     readonly property Connections apiConfigured: Connections {
         target: Api
@@ -990,6 +975,13 @@ QtObject {
             break;
         case "playerTrack": // the gapless splice: the engine plays the next song already
             media.trackChanged(c.uri);
+            break;
+        case "engine": // it is there: the saved even volume reaches it
+            applyRg();
+            break;
+        case "loudness": // a song measured, often the next one: armed again with its own gain
+            if (settings.replayGain)
+                refreshNext();
             break;
         case "playerError":
             media.errorOccurred(c.code, c.errorString);

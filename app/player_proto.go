@@ -22,7 +22,7 @@ const (
 )
 
 // playerCmd is a command from QML: {cmd:"player", action:..., uri?, ms?, sink?, rg?, preamp?}.
-// rg is the ReplayGain mode (0 off, 1 track, 2 album); preamp the dB added to it.
+// setRg: rg is even volume (0 off, 1 on), preamp the dB added to it, uri the song playing.
 type playerCmd struct {
 	Cmd    string  `json:"cmd"`
 	Action string  `json:"action"`

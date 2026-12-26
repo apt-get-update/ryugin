@@ -988,69 +988,56 @@ TestCase {
         }
     }
 
-    // ---- ReplayGain: album gain beside the same album, track gain alone, off by default.
-    function test_rg_mode_follows_the_album_neighbours() {
-        Player.settings.replayGain = true;
-        const l = tracks(4);
-        l[1].albumId = "b";
-        l[2].albumId = "b"; // s1 and s2 share an album; s0 and s3 stand alone
-        Player.play(l, 0);
-        compare(Player.rgModeFor(0), 1);
-        compare(Player.rgModeFor(1), 2);
-        compare(Player.rgModeFor(2), 2);
-        compare(Player.rgModeFor(3), 1);
-        compare(Player.rgModeFor(-1), 0);
-        compare(Player.rgModeFor(4), 0);
-        Player.settings.replayGain = false;
-        compare(Player.rgModeFor(1), 0, "off: no mode at all");
-    }
-    function test_rg_no_album_never_matches() {
-        Player.settings.replayGain = true;
-        const l = tracks(2);
-        l[0].albumId = "";
-        l[1].albumId = "";
-        Player.play(l, 0);
-        compare(Player.rgModeFor(0), 1);
-        compare(Player.rgModeFor(1), 1);
-    }
-    function test_rg_play_sends_the_mode() {
-        Player.bridge = fakeBridge;
-        Player.settings.replayGain = true;
-        fakeBridge.cmds = [];
-        Player.play(tracks(2), 1); // a new source, so setUri goes out
-        const u = fakeBridge.cmds.filter(function (c) { return c.action === "setUri"; });
-        compare(u.length, 1);
-        compare(u[0].rg, 2, "the neighbour is the same album");
-        Player.settings.replayGain = false;
-        fakeBridge.cmds = [];
-        Player.play(tracks(2), 0);
-        const v = fakeBridge.cmds.filter(function (c) { return c.action === "setUri"; });
-        compare(v[0].rg, 0, "off: the engine gets no filter");
+    // ---- Even volume: Go knows each song's gain; the engine is told the setting and the songs.
+    function sent(action) {
+        return fakeBridge.cmds.filter(function (c) { return c.action === action; });
     }
     function test_rg_setting_applies_live() {
         Player.bridge = fakeBridge;
         Player.play(tracks(2), 0);
         fakeBridge.cmds = [];
         Player.settings.replayGain = true;
-        const set = fakeBridge.cmds.filter(function (c) { return c.action === "setRg"; });
-        compare(set.length, 1);
-        compare(set[0].rg, 2);
-        compare(set[0].preamp, 0);
-        const nxt = fakeBridge.cmds.filter(function (c) { return c.action === "setNextUri"; });
-        compare(nxt[nxt.length - 1].rg, 2, "the next song is re-armed with its own mode");
+        compare(sent("setRg").length, 1);
+        compare(sent("setRg")[0].rg, 1);
+        compare(sent("setRg")[0].preamp, 0);
+        compare(sent("setRg")[0].uri, Player.media.source, "the song playing");
+        compare(sent("setNextUri").length, 1, "the next song is armed again with its gain");
         Player.settings.rgPreamp = 3;
-        const all = fakeBridge.cmds.filter(function (c) { return c.action === "setRg"; });
-        compare(all[all.length - 1].preamp, 3);
+        compare(sent("setRg")[1].preamp, 3);
+        compare(sent("setNextUri").length, 2);
+        Player.settings.replayGain = false;
+        compare(sent("setRg")[2].rg, 0);
     }
-    function test_repeat_one_reload_keeps_replaygain() {
-        Player.bridge = fakeBridge;
+    function test_rg_saved_setting_told_once_the_engine_is_there() {
         Player.settings.replayGain = true;
+        Player.settings.rgPreamp = 6;
+        Player.bridge = fakeBridge;
+        fakeBridge.cmds = [];
+        Player.command({ cmd: "engine" });
+        compare(sent("setRg").length, 1);
+        compare(sent("setRg")[0].rg, 1);
+        compare(sent("setRg")[0].preamp, 6);
+    }
+    function test_rg_song_measured_rearms_the_next() {
+        Player.bridge = fakeBridge;
+        Player.play(tracks(2), 0);
+        fakeBridge.cmds = [];
+        Player.command({ cmd: "loudness" });
+        compare(fakeBridge.cmds.length, 0, "off: nothing");
+        Player.settings.replayGain = true;
+        fakeBridge.cmds = [];
+        Player.command({ cmd: "loudness" });
+        compare(sent("setNextUri").length, 1);
+        compare(sent("setNextUri")[0].uri, Player.media.nextUri);
+        compare(fakeBridge.cmds.length, 1, "the song playing keeps its gain");
+    }
+    function test_repeat_one_loads_the_song_again() {
+        Player.bridge = fakeBridge;
         Player.repeat = "one";
-        Player.play(tracks(2), 0); // same-album neighbours: album mode
+        Player.play(tracks(2), 0);
         fakeBridge.cmds = [];
         Player.ended();
-        const u = fakeBridge.cmds.filter(function (c) { return c.action === "setUri"; });
-        compare(u.length, 1, "the loop reloads, so the gain tags reach rgvolume again");
-        compare(u[0].rg, 2, "the reload re-arms the same ReplayGain mode");
+        compare(sent("setUri").length, 1);
+        compare(sent("setUri")[0].uri, Player.media.source);
     }
 }
