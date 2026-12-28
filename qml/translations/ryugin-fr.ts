@@ -444,10 +444,6 @@
         <source>Clear</source>
         <translation>Effacer</translation>
     </message>
-    <message id="ryugin-la-credits">
-        <source>Design and code after %1 by imsyy; lyrics after %2.</source>
-        <translation>Design et code inspirés de %1 (imsyy) ; paroles inspirées de %2.</translation>
-    </message>
     <message id="ryugin-me-show_hide_window">
         <source>Show / hide window</source>
         <translation>Afficher / masquer la fenêtre</translation>
@@ -856,6 +852,46 @@
     <message id="ryugin-la-not_offline">
         <source>Not available offline</source>
         <translation>Indisponible hors ligne</translation>
+    </message>
+    <message id="ryugin-me-licence">
+        <source>Licence</source>
+        <translation>Licence</translation>
+    </message>
+    <message id="ryugin-me-source_code">
+        <source>Source code</source>
+        <translation>Code source</translation>
+    </message>
+    <message id="ryugin-he-about_ryugin">
+        <source>About Ryūgin</source>
+        <translation>À propos de Ryūgin</translation>
+    </message>
+    <message id="ryugin-la-dragon_s_song">
+        <source>The dragon&apos;s song</source>
+        <translation>Le chant du dragon</translation>
+    </message>
+    <message id="ryugin-he-built_on">
+        <source>Built on</source>
+        <translation>Construit sur</translation>
+    </message>
+    <message id="ryugin-la-from_splayer">
+        <source>Design, layouts and code, by imsyy</source>
+        <translation>Design, mises en page et code, par imsyy</translation>
+    </message>
+    <message id="ryugin-la-from_amll">
+        <source>Lyrics</source>
+        <translation>Paroles</translation>
+    </message>
+    <message id="ryugin-la-from_keel">
+        <source>Silica on Qt 6</source>
+        <translation>Silica sur Qt 6</translation>
+    </message>
+    <message id="ryugin-la-from_miqt">
+        <source>Qt for Go</source>
+        <translation>Qt pour Go</translation>
+    </message>
+    <message id="ryugin-la-from_dragon">
+        <source>The icon&apos;s dragon, Wikimedia Commons, CC BY-SA 3.0</source>
+        <translation>Le dragon de l&apos;icône, Wikimedia Commons, CC BY-SA 3.0</translation>
     </message>
 </context>
 </TS>
