@@ -141,37 +141,30 @@ Item {
             black.destroy()
         }
 
-        // The song's cover is Lipstick's wallpaper, in another window: the pages are clear,
-        // so the bar draws the same picture under its glass, lined up with the screen's
-        // square, and the page under the bar never shows through (the phone's sharp bar).
-        function test_cover_under_the_glass() {
-            let wall = root.findName(root.app, "miniWall")
-            verify(wall !== null, "the cover's base")
-            verify(!wall.visible, "none without a cover")
-            R.Theme.coverFile = Qt.resolvedUrl("../../art/icon.png")
-            tryVerify(function () { return wall.visible }, 2000, "the cover under the glass")
-            let img = wall.children[0]
-            verify(/^FilteredImage/.test(String(img)), "a FilteredImage: " + img)
-            compare(String(img.source), "image://silica-square/" + encodeURIComponent(String(root.app.background.image)))
-            let light = Theme.colorScheme === Theme.DarkOnLight
-            verify(img.filters[0] === (light ? Filters.glassBlurLight : Filters.glassBlurDark), "Silica's glass filter")
-            compare(wall.width, Screen.height, "the screen's square")
-            let top = wall.mapToItem(root.app.contentItem, 0, 0)
-            fuzzyCompare(top.x, (root.app.contentItem.width - Screen.height) / 2, 0.5, "centred on the screen")
-            fuzzyCompare(top.y, 0, 0.5, "from the screen's top")
+        // The pages are clear (the wallpaper is Lipstick's, in its own window): a thin line
+        // of the page under the bar, as its text, comes out blurred flat, with a cover or without.
+        function test_page_only_blurred_under_the_bar() {
             if (GraphicsInfo.api !== GraphicsInfo.OpenGL && GraphicsInfo.api !== GraphicsInfo.Vulkan)
-                return
-            let glass = root.findName(root.app, "miniGlass")
-            let bar = glass.parent
+                skip("no GPU scene graph: " + GraphicsInfo.api)
+            let bar = root.findName(root.app, "miniGlass").parent
             tryVerify(function () { return bar.mapToItem(root.app, 0, bar.height).y <= root.app.height + 0.5 }, 3000, "the bar opened")
-            // A page the glass's own tone never has: white under the dark glass, black under the light.
-            let white = Qt.createQmlObject("import QtQuick; Rectangle { color: '" + (light ? "black" : "white") + "'; z: 1000; anchors.fill: parent }", root.app.pageStack.currentPage)
-            let at = bar.mapToItem(root.app, bar.width / 2, bar.height / 2)
-            tryVerify(function () {
-                let c = grabImage(root.app).pixel(Math.round(at.x), Math.round(at.y))
-                return c !== undefined && (light ? c.r + c.g + c.b > 0.6 : c.r + c.g + c.b < 2.4)
-            }, 3000, "the page does not show through the bar")
-            white.destroy()
+            let at = bar.mapToItem(root.app, Theme.paddingSmall, bar.height / 2) // over the empty cover
+            let x = Math.round(at.x), y = Math.round(at.y)
+            let page = root.app.pageStack.currentPage
+            let line = Qt.createQmlObject("import QtQuick; Rectangle { z: 1000; color: 'white'; width: parent.width; height: 2 }", page)
+            line.y = Math.round(page.mapFromItem(root.app, 0, y).y)
+            function contrast() { // the line against the bar 6 px above it
+                let img = grabImage(root.app), a = img.pixel(x, y), b = img.pixel(x, y - 6)
+                return Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b)
+            }
+            let covers = ["", Qt.resolvedUrl("../../art/icon.png")]
+            for (let i = 0; i < covers.length; ++i) {
+                R.Theme.coverFile = covers[i]
+                wait(500)
+                let c = contrast()
+                verify(c < 0.06, "cover '" + covers[i] + "': the page's line shows through, " + c)
+            }
+            line.destroy()
         }
 
         // Landscape: the capture is in the screen's frame (a tall strip beside the turned
