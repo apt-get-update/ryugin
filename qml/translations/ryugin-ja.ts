@@ -441,10 +441,6 @@
         <source>Clear</source>
         <translation>消去</translation>
     </message>
-    <message id="ryugin-la-credits">
-        <source>Design and code after %1 by imsyy; lyrics after %2.</source>
-        <translation>デザインとコードは imsyy の %1、歌詞表示は %2 を参考にしています。</translation>
-    </message>
     <message id="ryugin-me-show_hide_window">
         <source>Show / hide window</source>
         <translation>ウィンドウの表示/非表示</translation>
@@ -850,6 +846,46 @@
     <message id="ryugin-la-not_offline">
         <source>Not available offline</source>
         <translation>オフラインでは使えません</translation>
+    </message>
+    <message id="ryugin-me-licence">
+        <source>Licence</source>
+        <translation>ライセンス</translation>
+    </message>
+    <message id="ryugin-me-source_code">
+        <source>Source code</source>
+        <translation>ソースコード</translation>
+    </message>
+    <message id="ryugin-he-about_ryugin">
+        <source>About Ryūgin</source>
+        <translation>龍吟について</translation>
+    </message>
+    <message id="ryugin-la-dragon_s_song">
+        <source>The dragon&apos;s song</source>
+        <translation>龍の歌</translation>
+    </message>
+    <message id="ryugin-he-built_on">
+        <source>Built on</source>
+        <translation>使用しているプロジェクト</translation>
+    </message>
+    <message id="ryugin-la-from_splayer">
+        <source>Design, layouts and code, by imsyy</source>
+        <translation>デザイン、レイアウト、コード（imsyy 作）</translation>
+    </message>
+    <message id="ryugin-la-from_amll">
+        <source>Lyrics</source>
+        <translation>歌詞表示</translation>
+    </message>
+    <message id="ryugin-la-from_keel">
+        <source>Silica on Qt 6</source>
+        <translation>Qt 6 上の Silica</translation>
+    </message>
+    <message id="ryugin-la-from_miqt">
+        <source>Qt for Go</source>
+        <translation>Go 用の Qt</translation>
+    </message>
+    <message id="ryugin-la-from_dragon">
+        <source>The icon&apos;s dragon, Wikimedia Commons, CC BY-SA 3.0</source>
+        <translation>アイコンの龍、Wikimedia Commons、CC BY-SA 3.0</translation>
     </message>
 </context>
 </TS>

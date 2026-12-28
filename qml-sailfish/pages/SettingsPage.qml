@@ -19,6 +19,14 @@ Page {
         bottomMargin: R.Nav.playerRoom // the player docked over its end
         contentHeight: column.height + Theme.paddingLarge
 
+        PullDownMenu {
+            MenuItem {
+                //% "About Ryūgin"
+                text: qsTrId("ryugin-he-about_ryugin")
+                onClicked: R.Nav.openPage("AboutPage", {})
+            }
+        }
+
         Column {
             id: column
 
@@ -252,27 +260,6 @@ Page {
                         text: page.used && page.used[modelData.kind] !== undefined ? R.Theme.size(page.used[modelData.kind]) : ""
                     }
                 }
-            }
-
-            SectionHeader {
-                //% "About"
-                text: qsTrId("ryugin-he-about")
-            }
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                textFormat: Text.StyledText
-                linkColor: palette.highlightColor
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: palette.secondaryColor
-                //% ", the dragon's song."
-                text: "Ryūgin 龍吟" + (Qt.application.version ? " " + Qt.application.version : "") + qsTrId("ryugin-la-the_dragon_s_song") + "<br>"
-                      //% "Design and code after %1 by imsyy; lyrics after %2."
-                      + qsTrId("ryugin-la-credits")
-                        .arg("<a href=\"https://github.com/imsyy/SPlayer\">SPlayer</a>")
-                        .arg("<a href=\"https://github.com/amll-dev/applemusic-like-lyrics\">AMLL</a>")
-                onLinkActivated: Qt.openUrlExternally(link)
             }
         }
 

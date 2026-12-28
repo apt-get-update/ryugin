@@ -440,10 +440,6 @@
         <source>Clear</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="ryugin-la-credits">
-        <source>Design and code after %1 by imsyy; lyrics after %2.</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="ryugin-me-show_hide_window">
         <source>Show / hide window</source>
         <translation type="unfinished"></translation>
@@ -855,6 +851,46 @@
     </message>
     <message id="ryugin-la-not_offline">
         <source>Not available offline</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-me-licence">
+        <source>Licence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-me-source_code">
+        <source>Source code</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-he-about_ryugin">
+        <source>About Ryūgin</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-dragon_s_song">
+        <source>The dragon&apos;s song</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-he-built_on">
+        <source>Built on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-from_splayer">
+        <source>Design, layouts and code, by imsyy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-from_amll">
+        <source>Lyrics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-from_keel">
+        <source>Silica on Qt 6</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-from_miqt">
+        <source>Qt for Go</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="ryugin-la-from_dragon">
+        <source>The icon&apos;s dragon, Wikimedia Commons, CC BY-SA 3.0</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

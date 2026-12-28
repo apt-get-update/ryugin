@@ -85,6 +85,11 @@ Page {
         // the desktop's Home.
         function onIndexChanged() { refresh.restart() }
         function onQueueChanged() { page.syncPlaying() }
+        // The album to rediscover starts to play: another one takes its place.
+        function onCurrentChanged() {
+            if (page.pick && R.Player.current && R.Player.current.albumId === page.pick.id)
+                page.reroll()
+        }
         function onLiked() { R.Api.starredSongs(function (l) { page.add({ favorites: l.length }) }) }
         // A play that found nothing says so.
         function onNothing(what) {
@@ -132,86 +137,40 @@ Page {
                 title: "Ryūgin"
             }
 
-            // Landscape: two blocks a row, as Jolla's Settings (Rediscover | Play, Library |
-            // New), Resume under them at full width. Portrait: the order as before.
-            Grid {
-                columns: page.isLandscape ? 2 : 1
+            Component {
+                id: resumeBlock
 
                 Column {
-                    width: page.cell
-
                     SectionHeader {
-                        visible: page.pick !== null
-                        //% "Rediscover"
-                        text: qsTrId("ryugin-he-rediscover")
+                        //% "Resume"
+                        text: qsTrId("ryugin-he-resume")
                     }
-                    // The one large thing: an album to rediscover; the touch rows below, in the
-                    // thumb's reach.
                     Row {
-                        id: pickRow
+                        x: Theme.horizontalPageMargin - Theme.paddingSmall
 
-                        visible: page.pick !== null
-                        x: Theme.horizontalPageMargin
-                        spacing: Theme.paddingLarge
+                        Repeater {
+                            model: page.rows.resume
 
-                        R.Cover {
-                            id: art
-
-                            // As tall as the four Play rows beside it in landscape.
-                            width: Math.round(page.isLandscape ? Math.min(4 * Theme.itemSizeMedium, page.cell * 0.45) : page.width * 0.36)
-                            height: width
-                            radius: Theme.paddingSmall
-                            size: R.Api.albumCover // fetched ahead: at once
-                            coverId: page.pick ? page.pick.cover : ""
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: R.Nav.openAlbum(page.pick.id)
-                            }
-                        }
-                        Column {
-                            width: page.cell - 2 * Theme.horizontalPageMargin - art.width - pickRow.spacing
-                            anchors.verticalCenter: art.verticalCenter
-                            spacing: Theme.paddingSmall
-
-                            Label {
-                                width: parent.width
-                                font.pixelSize: Theme.fontSizeLarge
-                                color: palette.highlightColor
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
-                                text: page.pick ? page.pick.title : ""
-                            }
-                            Label {
-                                width: parent.width
-                                font.pixelSize: Theme.fontSizeSmall
-                                color: palette.secondaryHighlightColor
-                                truncationMode: TruncationMode.Fade
-                                text: page.pick ? page.pick.artist + (page.pick.year ? "  ·  " + page.pick.year : "") : ""
-                            }
-                            Item {
-                                width: 1
-                                height: Theme.paddingMedium
-                            }
-                            Row {
-                                spacing: Theme.paddingMedium
-
-                                Button {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    preferredWidth: Theme.buttonWidthExtraSmall
-                                    text: qsTrId("ryugin-me-play_album")
-                                    onClicked: R.Player.playAlbum(page.pick)
-                                }
-                                IconButton {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    icon.source: R.Icons.silica("refresh-cw", Theme.iconSizeMedium, Theme.primaryColor)
-                                    onClicked: page.reroll()
-                                }
+                            delegate: AlbumTile {
+                                width: (column.width - 2 * (Theme.horizontalPageMargin - Theme.paddingSmall)) / 5
+                                album: modelData
                             }
                         }
                     }
                 }
+            }
+            // Resume first in portrait: the Play rows stay in the thumb's reach. Landscape: two
+            // blocks a row, as Jolla's Settings (Play | Library, Rediscover | New), and Resume
+            // under them at full width: its covers are large there.
+            Loader {
+                width: column.width
+                active: !page.isLandscape && page.rows.resume.length > 0
+                visible: active // a Loader keeps its old height when off: out of the layout
+                sourceComponent: resumeBlock
+            }
+            Grid {
+                columns: page.isLandscape ? 2 : 1
+
                 Column {
                     width: page.cell
 
@@ -379,43 +338,87 @@ Page {
                         }
                     }
                 }
-                Loader {
+                // An album to rediscover: below, and its title in the plain colour, so it never
+                // passes for the song playing (the highlight marks that one in the lists).
+                Column {
                     width: page.cell
-                    active: page.isLandscape
-                    visible: active // a Loader keeps its old height when off: out of the layout
-                    sourceComponent: newBlock
-                }
-            }
+                    visible: page.pick !== null
 
-            SectionHeader {
-                visible: page.rows.resume.length > 0
-                //% "Resume"
-                text: qsTrId("ryugin-he-resume")
-            }
-            Row {
-                x: Theme.horizontalPageMargin - Theme.paddingSmall
+                    SectionHeader {
+                        //% "Rediscover"
+                        text: qsTrId("ryugin-he-rediscover")
+                    }
+                    BackgroundItem {
+                        id: pickItem
 
-                Repeater {
-                    model: page.rows.resume
+                        width: page.cell
+                        height: Math.max(art.height, words.height) // a title on two lines is the taller
+                        onClicked: R.Nav.openAlbum(page.pick.id)
 
-                    delegate: AlbumTile {
-                        width: (column.width - 2 * (Theme.horizontalPageMargin - Theme.paddingSmall)) / 5
-                        album: modelData
+                        R.Cover {
+                            id: art
+
+                            x: Theme.horizontalPageMargin
+                            anchors.verticalCenter: parent.verticalCenter
+                            // Landscape: as tall as the four new albums beside it.
+                            width: Math.round(page.isLandscape ? Math.min(4 * Theme.itemSizeSmall, page.cell * 0.45) : page.width * 0.36)
+                            height: width
+                            radius: Theme.paddingSmall
+                            size: R.Api.albumCover // fetched ahead: at once
+                            coverId: page.pick ? page.pick.cover : ""
+                        }
+                        Column {
+                            id: words
+
+                            anchors {
+                                left: art.right
+                                leftMargin: Theme.paddingLarge
+                                right: parent.right
+                                rightMargin: Theme.horizontalPageMargin
+                                verticalCenter: parent.verticalCenter
+                            }
+                            spacing: Theme.paddingSmall
+
+                            Label {
+                                width: parent.width
+                                color: pickItem.highlighted ? palette.highlightColor : palette.primaryColor
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                text: page.pick ? page.pick.title : ""
+                            }
+                            Label {
+                                width: parent.width
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: pickItem.highlighted ? palette.secondaryHighlightColor : palette.secondaryColor
+                                truncationMode: TruncationMode.Fade
+                                text: page.pick ? page.pick.artist + (page.pick.year ? "  ·  " + page.pick.year : "") : ""
+                            }
+                            Item {
+                                width: 1
+                                height: Theme.paddingMedium
+                            }
+                            Row {
+                                spacing: Theme.paddingMedium
+
+                                Button {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    preferredWidth: Theme.buttonWidthExtraSmall
+                                    text: qsTrId("ryugin-me-play_album")
+                                    onClicked: R.Player.playAlbum(page.pick)
+                                }
+                                IconButton {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    icon.source: R.Icons.silica("refresh-cw", Theme.iconSizeMedium, Theme.primaryColor)
+                                    onClicked: page.reroll()
+                                }
+                            }
+                        }
                     }
                 }
-            }
-
-            Loader {
-                width: page.cell
-                active: !page.isLandscape
-                visible: active
-                sourceComponent: newBlock
-            }
-
-            Component {
-                id: newBlock
-
                 Column {
+                    width: page.cell
+
                     SectionHeader {
                         visible: page.rows.news.length > 0
                         //% "New"
@@ -486,6 +489,12 @@ Page {
                         }
                     }
                 }
+            }
+            Loader {
+                width: column.width
+                active: page.isLandscape && page.rows.resume.length > 0
+                visible: active
+                sourceComponent: resumeBlock
             }
         }
 

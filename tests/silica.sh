@@ -26,7 +26,7 @@ cd "$(dirname "$0")/.."
 phone=${1:?usage: tests/silica.sh PHONE [PAGE...]}
 shift
 [ -n "$NOBUILD" ] || packaging/sailfish/build.sh >/dev/null
-tar cf - ryugin qml qml-sailfish | ssh "$phone" 'rm -rf ryugin-silica && mkdir ryugin-silica && tar xf - -C ryugin-silica'
+tar chf - ryugin qml qml-sailfish | ssh "$phone" 'rm -rf ryugin-silica && mkdir ryugin-silica && tar xf - -C ryugin-silica'
 mkdir -p tests/phone
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
