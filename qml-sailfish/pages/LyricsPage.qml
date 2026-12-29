@@ -1,10 +1,17 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import Nemo.KeepAlive 1.2
 import "../../qml" as R
 import "../components"
 
 Page {
     id: page
+
+    // The screen stays on while one reads along.
+    DisplayBlanking {
+        objectName: "screenOn"
+        preventBlanking: R.Player.playing && list.count > 0 && page.status === PageStatus.Active && Qt.application.active
+    }
 
     LyricLines {
         id: list
