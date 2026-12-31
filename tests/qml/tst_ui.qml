@@ -502,6 +502,70 @@ TestCase {
         tryVerify(function () { return home.pick !== null; }, 5000);
     }
 
+    // ---- Home as on the phone: Resume, what plays, the album to rediscover, New; a wide window
+    // has the album beside what plays, a narrow one under it.
+    function test_home_order_data() {
+        return [{ tag: "wide", width: 1200, side: true }, { tag: "narrow", width: 560, side: false }];
+    }
+    function test_home_order(data) {
+        const pick = Nav.homePick;
+        try {
+            Nav.homePick = { id: "pick", title: "Picked", artist: "A", cover: "" };
+            const home = create("HomePage.qml", { width: data.width, height: 800 });
+            tryVerify(function () { return home.recent.length === 4 && home.newest.length === 4; }, 5000);
+            home.recent = [{ id: "r1", title: "R", artist: "A", cover: "" }];
+            home.newest = [{ id: "n1", title: "N", artist: "A", cover: "" }];
+            const box = function (name) {
+                const o = findChild(home, name);
+                verify(o.visible, name);
+                const p = o.mapToItem(home.contentItem, 0, 0);
+                return { x: p.x, y: p.y, right: p.x + o.width, foot: p.y + o.height };
+            };
+            tryVerify(function () { return findChild(home, "lucky").opacity === 1; }, 3000);
+            const resume = box("resume"), lucky = box("lucky"), karaoke = box("karaoke"), art = box("pick"), news = box("news");
+            verify(resume.foot < lucky.y, "Resume first");
+            compare(lucky.x, resume.x);
+            if (data.side) {
+                verify(art.x > lucky.right, "the album beside what plays");
+                verify(art.y < karaoke.foot);
+            } else {
+                verify(art.y > karaoke.foot, "the album under what plays");
+                compare(art.x, resume.x);
+            }
+            verify(news.y > art.foot && news.y > karaoke.foot, "New last");
+        } finally {
+            Nav.homePick = pick;
+        }
+    }
+
+    // ---- The album to rediscover starts to play: another takes its place, also when Home was away.
+    function test_home_pick_played() {
+        const pick = Nav.homePick;
+        const ahead = Api.known.nextPick;
+        const other = function (id) { Api.known.nextPick = JSON.stringify({ id: id, title: id, artist: "A", cover: "" }); };
+        const song = function (albumId) { return { id: "s", title: "S", artist: "A", album: "P", albumId: albumId, cover: "", duration: 100, starred: false }; };
+        try {
+            Player.play([song("another")], 0);
+            Nav.homePick = { id: "pick", title: "Picked", artist: "A", cover: "" };
+            const home = create("HomePage.qml", { width: 1200, height: 800 });
+            other("next");
+            Player.play([song("elsewhere")], 0);
+            compare(home.pick.id, "pick", "another album plays: it stays");
+            Player.play([song("pick")], 0);
+            tryVerify(function () { return home.pick && home.pick.id === "next"; }, 2000, "it plays: another one");
+            home.destroy();
+            wait(50);
+            other("later");
+            Player.play([song("next")], 0);
+            const again = create("HomePage.qml", { width: 1200, height: 800 });
+            tryVerify(function () { return again.pick && again.pick.id === "later"; }, 2000, "played with Home away");
+        } finally {
+            Player.queue = [];
+            Nav.homePick = pick;
+            Api.known.nextPick = ahead;
+        }
+    }
+
     // ---- Home opened offline (with the session, before the network): filled once it answers.
     function test_home_late_network() {
         const url = Api.settings.url;
@@ -981,7 +1045,8 @@ TestCase {
         const home = create("HomePage.qml", { width: 1200, height: 800 });
         const albums = create("AlbumsPage.qml", { width: 1200, height: 800 });
         const artists = create("ArtistsPage.qml", { width: 1200, height: 800 });
-        tryVerify(function () { return home.newest && albums.albums.length > 0 && artists.artists.length > 0; }, 5000);
+        const artist = create("ArtistPage.qml", { artistId: "ar1", width: 1200, height: 800 });
+        tryVerify(function () { return artist.loaded && home.newest && albums.albums.length > 0 && artists.artists.length > 0; }, 5000);
         Api.lastScan = "";
         Api.checkLibrary(); // the mark
         tryVerify(function () { return Api.lastScan !== ""; }, 5000);
@@ -996,6 +1061,7 @@ TestCase {
         mock.scan();
         Api.checkLibrary();
         tryVerify(function () { return mock.called("getAlbumList2", "type=newest") && mock.called("getAlbumList2", "alphabeticalByName") && mock.called("getArtists"); }, 5000);
+        tryVerify(function () { return mock.called("getArtist", "id=ar1"); }, 5000, "the artist's page too");
         compare(scans, 1);
         Api.scanned.disconnect(count);
         verify(home.newest.length > 0 && albums.albums.length > 0, "the old lists stay while the new ones come");
