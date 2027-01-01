@@ -8,14 +8,15 @@ Page {
     property var recent: []
     property var newest: []
     property bool allNew: false // "and n more" clicked: the whole list
-    readonly property var pick: Nav.homePick // one a session: kept when Home comes back, changed by its button
+    readonly property var pick: Nav.homePick // one a session: kept when Home comes back, changed by its button or once it plays
 
     function load() {
         Api.albumList("recent", 20, 0, function (l) { if (home) home.recent = l; });
         Api.albumList("newest", 20, 0, function (l) { if (home) home.newest = l; });
-        if (!pick)
+        if (!pick || playing(pick)) // played while Home was away
             reroll();
     }
+    function playing(a) { return !!Player.current && Player.current.albumId === a.id; }
     function reroll() {
         Api.randomAlbum(function (a) { Nav.homePick = a; });
     }
@@ -24,6 +25,8 @@ Page {
         target: Player
         // Scrobbles change "recently played": refresh after a track starts.
         function onIndexChanged() { refresh.restart(); }
+        // The album to rediscover starts to play: another one takes its place.
+        function onCurrentChanged() { if (home.pick && home.playing(home.pick)) home.reroll(); }
     }
     Timer { id: refresh; interval: 4000; onTriggered: home.load() }
     Connections {
@@ -339,44 +342,30 @@ Page {
         id: stage
         width: parent.width
         height: news.y + news.height
-        // The actions beside the pick when its title keeps 200 px, under it when not.
-        readonly property bool side: home.pick !== null && width - pickRow.x - art.width - pickRow.spacing - actions.width - 96 >= 200
+        // As on the phone: Resume, what plays, the pick, New. The pick goes beside what plays
+        // when its title keeps 200 px, under it when not.
+        readonly property bool side: home.pick !== null && width - actions.x - art.width - pickRow.spacing - actions.width - 96 >= 200
 
-        Row {
-            id: pickRow
+        Column {
+            id: resume
+            objectName: "resume"
             x: 28
             y: 32
-            spacing: 40
-            visible: home.pick !== null
-            Cover {
-                id: art
-                objectName: "pick"
-                width: 136 // as Reprendre's: not louder than what was chosen
-                height: width
-                size: Api.albumCover // the size fetched ahead, on disk: at once (a 512 waited for Navidrome to resize it)
-                coverId: home.pick ? home.pick.cover : ""
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Nav.openAlbum(home.pick.id) }
-            }
-            Column {
-                anchors.verticalCenter: art.verticalCenter
-                // A long title wraps on two lines, not across the page.
-                width: Math.min(stage.side ? 320 : 640, stage.width - pickRow.x - art.width - pickRow.spacing - 40 - (stage.side ? actions.width + 56 : 0))
-                spacing: 10
-                Heading { text: /*% "Rediscover" */ qsTrId("ryugin-he-rediscover") }
-                Text { width: parent.width; text: home.pick ? home.pick.title : ""; color: Theme.text; font.pixelSize: 20; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
-                Text { width: parent.width; text: home.pick ? home.pick.artist + (home.pick.year ? "  ·  " + home.pick.year : "") : ""; color: Theme.dim; font.pixelSize: 15; elide: Text.ElideRight }
-                Item { width: 1; height: 16 }
-                Row {
-                    spacing: 10
-                    TextButton { icon: "play"; text: qsTrId("ryugin-me-play_album"); primary: true; onClicked: Player.playAlbum(home.pick) }
-                    IconButton { objectName: "reroll"; icon: "refresh-cw"; iconSize: 18; tip: /*% "Another album" */ qsTrId("ryugin-la-another_album"); anchors.verticalCenter: parent.verticalCenter; onClicked: home.reroll() }
+            spacing: 16
+            visible: home.rows.resume.length > 0
+            Heading { text: /*% "Resume" */ qsTrId("ryugin-he-resume") }
+            Row {
+                spacing: 24
+                Repeater {
+                    model: home.rows.resume.slice(0, Math.max(1, Math.floor((stage.width - resume.x) / 160)))
+                    AlbumCard { required property var modelData; width: 136; album: modelData }
                 }
             }
         }
         Column {
             id: actions
-            x: stage.side ? pickRow.x + pickRow.width + 56 : pickRow.x
-            y: stage.side ? pickRow.y : pickRow.y + pickRow.height + 40
+            x: resume.x
+            y: resume.y + (resume.visible ? resume.height + 40 : 0)
             spacing: 6
             Action { objectName: "lucky"; order: 0; busy: Player.starting === "lucky"; icon: "dices"; label: qsTrId("ryugin-la-roll_the_dice"); hint: qsTrId("ryugin-de-n_random_songs", 50); onClicked: Player.lucky() }
             Action { objectName: "radio"; order: 1; busy: Player.starting === "radio"; icon: "radio"; label: qsTrId("ryugin-la-library_radio"); hint: qsTrId("ryugin-de-n_random_songs", 500); onClicked: Player.radio() }
@@ -400,28 +389,42 @@ Page {
                 }
             }
         }
-
-        Column {
-            id: resume
-            objectName: "resume"
-            x: pickRow.x
-            y: Math.max(actions.y + actions.height, pickRow.y + pickRow.height) + 40
-            spacing: 16
-            visible: home.rows.resume.length > 0
-            Heading { text: /*% "Resume" */ qsTrId("ryugin-he-resume") }
-            Row {
-                spacing: 24
-                Repeater {
-                    model: home.rows.resume.slice(0, Math.max(1, Math.floor((stage.width - resume.x) / 160)))
-                    AlbumCard { required property var modelData; width: 136; album: modelData }
+        Row {
+            id: pickRow
+            x: stage.side ? actions.x + actions.width + 56 : actions.x
+            y: stage.side ? actions.y : actions.y + actions.height + 40
+            spacing: 40
+            visible: home.pick !== null
+            Cover {
+                id: art
+                objectName: "pick"
+                width: 136 // as Reprendre's: not louder than what was chosen
+                height: width
+                size: Api.albumCover // the size fetched ahead, on disk: at once (a 512 waited for Navidrome to resize it)
+                coverId: home.pick ? home.pick.cover : ""
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Nav.openAlbum(home.pick.id) }
+            }
+            Column {
+                anchors.verticalCenter: art.verticalCenter
+                // A long title wraps on two lines, not across the page.
+                width: Math.min(stage.side ? 320 : 640, stage.width - pickRow.x - art.width - pickRow.spacing - 40)
+                spacing: 10
+                Heading { text: /*% "Rediscover" */ qsTrId("ryugin-he-rediscover") }
+                Text { width: parent.width; text: home.pick ? home.pick.title : ""; color: Theme.text; font.pixelSize: 20; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+                Text { width: parent.width; text: home.pick ? home.pick.artist + (home.pick.year ? "  ·  " + home.pick.year : "") : ""; color: Theme.dim; font.pixelSize: 15; elide: Text.ElideRight }
+                Item { width: 1; height: 16 }
+                Row {
+                    spacing: 10
+                    TextButton { icon: "play"; text: qsTrId("ryugin-me-play_album"); primary: true; onClicked: Player.playAlbum(home.pick) }
+                    IconButton { objectName: "reroll"; icon: "refresh-cw"; iconSize: 18; tip: /*% "Another album" */ qsTrId("ryugin-la-another_album"); anchors.verticalCenter: parent.verticalCenter; onClicked: home.reroll() }
                 }
             }
         }
         Column {
             id: news
             objectName: "news"
-            x: pickRow.x
-            y: resume.y + (resume.visible ? resume.height + 40 : 0)
+            x: resume.x
+            y: Math.max(actions.y + actions.height, pickRow.visible ? pickRow.y + pickRow.height : 0) + 40
             spacing: 16
             visible: home.rows.news.length > 0
             Heading { text: /*% "New" */ qsTrId("ryugin-he-new") }
